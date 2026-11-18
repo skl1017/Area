@@ -6,7 +6,7 @@
 - [ ] New feature (Change that adds functionality)
 - [ ] Documentation (Adds documentation for a feature)
 
-# Checklist
+# Checklist:
 
 - [ ] I have assigned this PR to myself
 - [ ] I have added at least 1 reviewer
