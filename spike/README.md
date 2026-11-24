@@ -1,5 +1,8 @@
 Took 10 min to search, first built a webserver without any framework, then found out about gin.
 
+install golang: https://go.dev/doc/install
+
+
 Gin is a go framework used in web applications, it's used by importing `github.com/gin-gonic/gin`
 
 to run it,
