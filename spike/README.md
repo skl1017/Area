@@ -8,4 +8,6 @@ to run it,
 cd spike && go run main.go
 ```
 
+The server is running on port 8080 by default, exposing `GET /ping` route
+
 More infos: https://gin-gonic.com/en/docs/quickstart/
