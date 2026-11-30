@@ -9,10 +9,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-NS=("${@:-1 2 4 8}"); [[ $# -eq 0 ]] && NS=(1 2 4 8)
+NS=("$@"); (( $# )) || NS=(1 2 4 8)
 RUNS=${RUNS:-200} STEPS=${STEPS:-5} STEP_MS=${STEP_MS:-200} WATCHERS=${WATCHERS:-1}
 export WORKER_CONCURRENCY=${WORKER_CONCURRENCY:-4}
-export API_PORT=${API_PORT:-8080} API_URL="http://localhost:${API_PORT:-8080}"
+export API_PORT=${API_PORT:-8080}
+export API_URL="http://localhost:$API_PORT"
 OUT="results/bench-$(date +%Y%m%d-%H%M%S).md"
 
 psql() { docker compose exec -T db psql -U spike -d spike -tAq -c "$1"; }

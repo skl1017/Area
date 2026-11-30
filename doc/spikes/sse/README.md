@@ -19,6 +19,21 @@ navigateur ──SSE──▶ api ◀── LISTEN ── Postgres ◀── INS
 - **Reconnexion** : `Last-Event-ID` → l'API rejoue l'historique depuis la DB, puis passe au direct.
 - **Crash d'un worker** : un run sans heartbeat depuis 10 s est remis en file (`requeued`).
 
+## Structure
+
+```
+src/
+  lib.rs           partagé : connexion + migration, emit / finish, helpers d'env
+  schema.sql       tables runs, run_events, workers
+  bin/api/
+    main.rs        routes HTTP + flux SSE (replay puis direct)
+    hub.rs         LISTEN Postgres -> broadcast par run
+  bin/worker.rs    claim SKIP LOCKED, exécution, heartbeat, reaper
+  bin/loadgen.rs   crée des runs, suit les flux SSE, vérifie et mesure
+static/index.html  mini viewer (EventSource)
+scripts/bench.sh   bench N workers -> results/
+```
+
 ## Lancer
 
 ```bash

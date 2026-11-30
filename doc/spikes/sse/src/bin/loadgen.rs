@@ -34,12 +34,8 @@ struct Args {
     timeout_s: u64,
 }
 
-struct Outcome {
-    first_event_ms: f64,
-    done_ms: f64,
-    ok: bool,
-    error: Option<String>,
-}
+/// Résultat d'un client SSE : `(1er événement, fin)` en ms depuis la création du run.
+type Outcome = Result<(f64, f64), String>;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -62,17 +58,16 @@ async fn main() -> anyhow::Result<()> {
     for t in tasks {
         match t.await? {
             Ok(v) => outcomes.extend(v),
-            Err(e) => outcomes.push(Outcome { first_event_ms: 0.0, done_ms: 0.0, ok: false, error: Some(e.to_string()) }),
+            Err(e) => outcomes.push(Err(e.to_string())),
         }
     }
     let wall = t0.elapsed().as_secs_f64();
 
-    let failures: Vec<_> = outcomes.iter().filter(|o| !o.ok).collect();
+    let failures: Vec<&String> = outcomes.iter().filter_map(|o| o.as_ref().err()).collect();
     for f in failures.iter().take(5) {
-        eprintln!("  FAIL: {}", f.error.as_deref().unwrap_or("?"));
+        eprintln!("  FAIL: {f}");
     }
-    let mut first: Vec<f64> = outcomes.iter().filter(|o| o.ok).map(|o| o.first_event_ms).collect();
-    let mut done: Vec<f64> = outcomes.iter().filter(|o| o.ok).map(|o| o.done_ms).collect();
+    let (mut first, mut done): (Vec<f64>, Vec<f64>) = outcomes.iter().filter_map(|o| o.as_ref().ok()).copied().unzip();
 
     let stats: Value = client.get(format!("{}/stats", args.api)).send().await?.json().await?;
 
@@ -119,9 +114,8 @@ async fn one_run(client: &reqwest::Client, args: &Args) -> anyhow::Result<Vec<Ou
         let (steps, timeout) = (args.steps, Duration::from_secs(args.timeout_s));
         async move {
             match tokio::time::timeout(timeout, watch(&client, &url, steps, t0)).await {
-                Ok(Ok((first_event_ms, done_ms))) => Outcome { first_event_ms, done_ms, ok: true, error: None },
-                Ok(Err(e)) => Outcome { first_event_ms: 0.0, done_ms: 0.0, ok: false, error: Some(format!("{id}: {e}")) },
-                Err(_) => Outcome { first_event_ms: 0.0, done_ms: 0.0, ok: false, error: Some(format!("{id}: timeout")) },
+                Ok(res) => res.map_err(|e| format!("{id}: {e}")),
+                Err(_) => Err(format!("{id}: timeout")),
             }
         }
     });
@@ -144,17 +138,7 @@ async fn watch(client: &reqwest::Client, url: &str, steps: i32, t0: Instant) -> 
         buf.push_str(&String::from_utf8_lossy(&chunk?));
         while let Some(pos) = buf.find("\n\n") {
             let block: String = buf.drain(..pos + 2).collect();
-            let (mut id, mut kind, mut data) = (None, String::new(), String::new());
-            for line in block.lines() {
-                if let Some(v) = line.strip_prefix("id:") {
-                    id = v.trim().parse::<i64>().ok();
-                } else if let Some(v) = line.strip_prefix("event:") {
-                    kind = v.trim().to_string();
-                } else if let Some(v) = line.strip_prefix("data:") {
-                    data.push_str(v.trim());
-                }
-            }
-            let Some(id) = id else { continue }; // keep-alive / commentaire
+            let Some((id, kind, data)) = parse_sse(&block) else { continue }; // keep-alive / commentaire
             anyhow::ensure!(id > last_id, "event id not increasing ({id} after {last_id})");
             last_id = id;
             first_event_ms.get_or_insert_with(|| ms(t0));
@@ -189,6 +173,21 @@ async fn watch(client: &reqwest::Client, url: &str, steps: i32, t0: Instant) -> 
         }
     }
     anyhow::bail!("stream closed before terminal event")
+}
+
+/// Parse un bloc SSE en `(id, event, data)`. `None` si le bloc n'a pas d'id.
+fn parse_sse(block: &str) -> Option<(i64, String, String)> {
+    let (mut id, mut kind, mut data) = (None, String::new(), String::new());
+    for line in block.lines() {
+        if let Some(v) = line.strip_prefix("id:") {
+            id = v.trim().parse().ok();
+        } else if let Some(v) = line.strip_prefix("event:") {
+            kind = v.trim().to_string();
+        } else if let Some(v) = line.strip_prefix("data:") {
+            data.push_str(v.trim());
+        }
+    }
+    Some((id?, kind, data))
 }
 
 fn ms(t0: Instant) -> f64 {

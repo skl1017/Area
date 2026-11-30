@@ -1,54 +1,21 @@
 //! Code partagé entre `api`, `worker` et `loadgen`.
 //!
-//! Modèle :
-//! - `runs`        : la file de jobs (claim via `FOR UPDATE SKIP LOCKED`).
-//! - `run_events`  : journal append-only des événements d'un run (source de vérité
-//!                   pour le replay SSE / `Last-Event-ID`).
-//! - `workers`     : chaque worker s'y enregistre une fois prêt (mesure du démarrage).
+//! Tables (cf. `schema.sql`) : `runs` (la file), `run_events` (journal des
+//! événements), `workers` (mesure du démarrage).
 //!
 //! Canaux `LISTEN/NOTIFY` :
-//! - `runs_queued` : réveille les workers quand un run est créé (évite le polling serré).
+//! - `runs_queued` : réveille les workers quand un run est créé ou remis en file.
 //! - `run_events`  : pousse chaque événement vers les API, qui le diffusent en SSE.
 
-use std::time::Duration;
+use std::{str::FromStr, time::Duration};
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use sqlx::{PgExecutor, PgPool, postgres::PgPoolOptions};
 use uuid::Uuid;
 
 pub const CH_RUNS_QUEUED: &str = "runs_queued";
 pub const CH_RUN_EVENTS: &str = "run_events";
-
-const SCHEMA: &str = r#"
-CREATE TABLE IF NOT EXISTS runs (
-    id          UUID PRIMARY KEY,
-    status      TEXT NOT NULL DEFAULT 'queued',  -- queued | running | succeeded | failed
-    steps       INT  NOT NULL,
-    step_ms     INT  NOT NULL,
-    worker      TEXT,
-    attempts    INT  NOT NULL DEFAULT 0,
-    heartbeat_at TIMESTAMPTZ,                    -- bail : renouvelé tant que le worker vit
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
-    started_at  TIMESTAMPTZ,
-    finished_at TIMESTAMPTZ
-);
-CREATE INDEX IF NOT EXISTS runs_queued_idx ON runs (created_at) WHERE status = 'queued';
-
-CREATE TABLE IF NOT EXISTS run_events (
-    id         BIGSERIAL PRIMARY KEY,
-    run_id     UUID  NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
-    kind       TEXT  NOT NULL,
-    data       JSONB NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
-);
-CREATE INDEX IF NOT EXISTS run_events_run_idx ON run_events (run_id, id);
-
-CREATE TABLE IF NOT EXISTS workers (
-    id       TEXT PRIMARY KEY,
-    boot_ms  INT  NOT NULL,
-    ready_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
-);
-"#;
 
 /// Événement d'un run, tel que stocké, notifié et envoyé en SSE.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -56,11 +23,16 @@ pub struct RunEvent {
     pub id: i64,
     pub run_id: Uuid,
     pub kind: String,
-    pub data: serde_json::Value,
+    pub data: Value,
 }
 
 pub fn is_terminal(kind: &str) -> bool {
     matches!(kind, "succeeded" | "failed")
+}
+
+/// Variable d'env parsée, ou `default` si absente / invalide.
+pub fn env_or<T: FromStr>(key: &str, default: T) -> T {
+    std::env::var(key).ok().and_then(|v| v.parse().ok()).unwrap_or(default)
 }
 
 pub fn init_tracing() {
@@ -72,17 +44,19 @@ pub fn init_tracing() {
         .init();
 }
 
-/// Connexion avec retry : en conteneur, la DB peut ne pas être encore prête.
-pub async fn connect(url: &str, max_connections: u32) -> anyhow::Result<PgPool> {
+/// Connexion (avec retry : en conteneur, la DB peut ne pas être encore prête)
+/// puis migration.
+pub async fn connect(max_connections: u32) -> anyhow::Result<PgPool> {
+    let url = std::env::var("DATABASE_URL")?;
     let mut attempt = 0;
-    loop {
+    let pool = loop {
         match PgPoolOptions::new()
             .max_connections(max_connections)
             .acquire_timeout(Duration::from_secs(5))
-            .connect(url)
+            .connect(&url)
             .await
         {
-            Ok(pool) => return Ok(pool),
+            Ok(pool) => break pool,
             Err(e) if attempt < 30 => {
                 attempt += 1;
                 tracing::warn!(attempt, error = %e, "db not ready, retrying");
@@ -90,17 +64,17 @@ pub async fn connect(url: &str, max_connections: u32) -> anyhow::Result<PgPool> 
             }
             Err(e) => return Err(e.into()),
         }
-    }
+    };
+    migrate(&pool).await?;
+    Ok(pool)
 }
 
 /// Migration idempotente, sérialisée par un advisory lock : N workers + l'API
 /// peuvent démarrer en même temps sans se marcher dessus.
-pub async fn migrate(pool: &PgPool) -> anyhow::Result<()> {
+async fn migrate(pool: &PgPool) -> anyhow::Result<()> {
     let mut tx = pool.begin().await?;
-    sqlx::query("SELECT pg_advisory_xact_lock(4242)")
-        .execute(&mut *tx)
-        .await?;
-    sqlx::raw_sql(SCHEMA).execute(&mut *tx).await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(4242)").execute(&mut *tx).await?;
+    sqlx::raw_sql(include_str!("schema.sql")).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -108,20 +82,14 @@ pub async fn migrate(pool: &PgPool) -> anyhow::Result<()> {
 /// Insère un événement et le notifie dans la même requête (donc la même
 /// transaction) : la notification n'est délivrée qu'au commit, jamais avant que
 /// l'événement soit lisible pour un replay.
-pub async fn emit<'e>(
-    ex: impl PgExecutor<'e>,
-    run_id: Uuid,
-    kind: &str,
-    data: serde_json::Value,
-) -> anyhow::Result<()> {
+pub async fn emit<'e>(ex: impl PgExecutor<'e>, run_id: Uuid, kind: &str, data: Value) -> anyhow::Result<()> {
     sqlx::query(
         r#"
         WITH e AS (
             INSERT INTO run_events (run_id, kind, data) VALUES ($1, $2, $3)
             RETURNING id, run_id, kind, data
         )
-        SELECT pg_notify($4, json_build_object(
-            'id', id, 'run_id', run_id, 'kind', kind, 'data', data)::text)
+        SELECT pg_notify($4, json_build_object('id', id, 'run_id', run_id, 'kind', kind, 'data', data)::text)
         FROM e
         "#,
     )
@@ -131,5 +99,24 @@ pub async fn emit<'e>(
     .bind(CH_RUN_EVENTS)
     .execute(ex)
     .await?;
+    Ok(())
+}
+
+/// Passe un run dans un état terminal et émet l'événement correspondant, atomiquement.
+pub async fn finish(pool: &PgPool, run_id: Uuid, status: &str, data: Value) -> anyhow::Result<()> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("UPDATE runs SET status = $2, finished_at = clock_timestamp() WHERE id = $1")
+        .bind(run_id)
+        .bind(status)
+        .execute(&mut *tx)
+        .await?;
+    emit(&mut *tx, run_id, status, data).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Réveille les workers en attente.
+pub async fn notify_queued<'e>(ex: impl PgExecutor<'e>) -> anyhow::Result<()> {
+    sqlx::query("SELECT pg_notify($1, '')").bind(CH_RUNS_QUEUED).execute(ex).await?;
     Ok(())
 }
