@@ -1,0 +1,46 @@
+services:
+  rabbitmq:
+    image: rabbitmq:4-management
+    container_name: rabbitmq
+    hostname: rabbitmq # stable node name, so data survives restarts
+    environment:
+      RABBITMQ_DEFAULT_USER: area
+      RABBITMQ_DEFAULT_PASS: area
+    ports:
+      - "5672:5672"
+      - "15672:15672" # management UI
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  worker:
+    build:
+      context: .
+      args:
+        SERVICE: worker
+    environment:
+      AMQP_URL: amqp://area:area@rabbitmq:5672/
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    deploy:
+      replicas: 2
+
+  producer:
+    build:
+      context: .
+      args:
+        SERVICE: producer
+    environment:
+      AMQP_URL: amqp://area:area@rabbitmq:5672/
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    profiles: ["tools"]
+
+volumes:
+  rabbitmq-data:
