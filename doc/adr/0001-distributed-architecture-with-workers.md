@@ -2,7 +2,7 @@
 
 - **Date** : 2026-11-30
 - **Statut** : Accepté
-- **Décideurs** : [à compléter : les 4 membres de l'équipe]
+- **Décideurs** : rayan-ouer, Valtyyy, aludnier, skl1017
 
 ## Pourquoi un ADR
 
@@ -22,7 +22,7 @@ Une seule application et une seule base, organisée en couches : controllers (HT
 
 **Ce qu'on a observé** : c'est la solution la plus simple à opérer et à déboguer. Un seul déploiement, des transactions locales au lieu de l'outbox et de la cohérence à terme, pas de bus de messages à surveiller, des appels de fonction au lieu d'appels réseau. Pour 4 personnes en 4 semaines, c'est un vrai atout.
 
-**Rejetée pour ce projet** parce que l'exécution des workflows (polling, webhooks, appels aux API tierces, retries) tournerait dans le même processus que l'API : un node lent ou une vague de triggers ralentit les utilisateurs, et on ne peut pas augmenter la capacité d'exécution sans dupliquer toute l'application. Les retries et la dead-letter seraient à réimplémenter à la main. [à compléter : autres raisons de l'équipe, par ex. objectif pédagogique ou attente du sujet sur les systèmes distribués]
+**Rejetée pour ce projet** parce que l'exécution des workflows (polling, webhooks, appels aux API tierces, retries) tournerait dans le même processus que l'API : un node lent ou une vague de triggers ralentit les utilisateurs, et on ne peut pas augmenter la capacité d'exécution sans dupliquer toute l'application. Les retries et la dead-letter seraient à réimplémenter à la main. Le sujet demande aussi un produit qui « tourne seul et survit à ses propres pannes » : séparer l'exécution de l'API va dans ce sens.
 
 Ce rejet porte sur le déploiement en un seul bloc, pas sur l'organisation du code : la séparation controller / service / domaine / repository reste applicable, et conseillée, **à l'intérieur de chaque micro-service**.
 
@@ -40,7 +40,7 @@ Schéma manuscrit de l'équipe :
 - Pour le temps réel, plutôt que d'interroger les nodes en boucle, le master expose une route sur laquelle les nodes actions font un `POST` dès qu'elles reçoivent un message, « un peu comme une queue ».
 - **Entrées/sorties** : les jobs ne communiquent jamais entre eux ; le master les appelle et récupère leur valeur de retour. Un job dans le graphe porte `in` (job précédent), `out: [Job]` (jobs suivants), `nodeId` et `output` (résultat, lu par les jobs suivants). Le format de passage du payload restait ouvert.
 
-**Ce qu'on a observé** : l'isolation par node est nette et le modèle est lisible, mais le master concentre l'orchestration, le cycle de vie des containers, le health-check, le routage et la réception des événements : c'est un point unique de défaillance et un composant lourd à écrire. Chaque nouvelle action ou réaction implique un container, une image, une route HTTP et sa supervision, ce qui multiplie le travail pour atteindre ≥ 10 actions/réactions. Le temps réel repose sur des `POST` sans file durable, donc sans retry ni dead-letter natifs. [à compléter : résultats concrets d'un éventuel PoC, s'il y en a eu]
+**Ce qu'on a observé** : l'isolation par node est nette et le modèle est lisible, mais le master concentre l'orchestration, le cycle de vie des containers, le health-check, le routage et la réception des événements : c'est un point unique de défaillance et un composant lourd à écrire. Chaque nouvelle action ou réaction implique un container, une image, une route HTTP et sa supervision, ce qui multiplie le travail pour atteindre ≥ 10 actions/réactions. Le temps réel repose sur des `POST` sans file durable, donc sans retry ni dead-letter natifs.
 
 **Rejetée pour ce projet**, pas en général : avec 4 personnes et 4 semaines, le coût d'un orchestrateur de containers maison et d'un container par node n'est pas soutenable. L'approche resterait défendable pour des nodes aux dépendances très hétérogènes ou nécessitant une isolation forte.
 
@@ -69,7 +69,7 @@ Décrite ci-dessous.
 
 **Négatives (assumées)**
 
-- Pas d'isolation par node : un node buggé ou gourmand partage le processus Worker avec les autres. [à compléter : timeouts / limites prévus]
+- Pas d'isolation par node : un node buggé ou gourmand partage le processus Worker avec les autres. Pour limiter l'impact, chaque node a un timeout de 30 s et chaque run un timeout de 5 min.
 - Toutes les dépendances des nodes vivent dans une même image Worker, qui grossit avec le catalogue.
 - RabbitMQ devient une brique d'infrastructure critique à opérer et à surveiller.
 - Par rapport au monolithe, on perd en simplicité : cinq bases et un bus d'événements imposent de la cohérence à terme (outbox, idempotence) et compliquent le débogage.
