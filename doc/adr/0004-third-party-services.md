@@ -5,8 +5,6 @@
 - **Décideurs** : rayan-ouer, Valtyyy, aludnier, skl1017
 - **Détail** : `doc/services.md` (à venir : accès, détection, limites, catalogue, démo)
 
-> **Numérotation.** Des propositions précédentes réservaient les numéros 0004 à 0006, d'abord pour l'exécution des runs, puis pour les choix front / back / persistance. Aucun de ces ADR n'est écrit. On garde la règle « un numéro est attribué quand la décision est prise » : ce choix, décidé en premier, prend **0004**. Les suivants prendront 0005, 0006… dans l'ordre où ils seront décidés.
-
 ## Pourquoi un ADR
 
 Les services conditionnent le barème (S, part d'OAuth2, A + R), le travail de `connector-service` et de `hook-service`, et la démo finale. Changer de service après le MVP coûte des nodes, des écrans et des tests.
