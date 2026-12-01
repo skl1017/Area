@@ -1,0 +1,14 @@
+services:
+  apk-builder:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        BUILD_UID: ${LOCAL_UID:-1000}
+        BUILD_GID: ${LOCAL_GID:-1000}
+    volumes:
+      - ./app:/workspace/app
+      - gradle-cache:/home/android/.gradle
+
+volumes:
+  gradle-cache:
