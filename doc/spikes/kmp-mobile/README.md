@@ -1,23 +1,23 @@
-# Android APK build with Docker Compose
+# Compilation d'un APK Android avec Docker Compose
 
-From this directory, build a debug APK with:
+Depuis ce répertoire, compilez un APK de débogage avec :
 
 ```sh
 LOCAL_UID=$(id -u) LOCAL_GID=$(id -g) docker compose run --build --rm apk-builder
 ```
 
-The first run downloads the Android SDK and Gradle dependencies and can take a while. Later runs reuse the Docker image and the `gradle-cache` volume.
+La première exécution télécharge le SDK Android et les dépendances Gradle, et peut prendre un certain temps. Les exécutions suivantes réutilisent l'image Docker et le volume `gradle-cache`.
 
-The `app/` directory is bind-mounted into the container, so the APK is written to the host at:
+Le répertoire `app/` est monté en bind mount dans le conteneur, de sorte que l'APK est écrit sur l'hôte à l'emplacement suivant :
 
 ```text
 app/build/outputs/apk/debug/app-debug.apk
 ```
 
-To run the local unit tests in the same container:
+Pour exécuter les tests unitaires locaux dans le même conteneur :
 
 ```sh
 LOCAL_UID=$(id -u) LOCAL_GID=$(id -g) docker compose run --build --rm apk-builder ./gradlew --no-daemon testDebugUnitTest
 ```
 
-The container uses Java 25, the Android 37 SDK platform, and Build-Tools 36 and 37. The Android SDK's preview repository is enabled because API 37 is currently distributed there. The SDK is writable by the build user in case Gradle needs additional SDK components. Local `local.properties` and generated build files are excluded from the Docker build context.
+Le conteneur utilise Java 25, la plateforme SDK Android 37, ainsi que les Build-Tools 36 et 37. Le dépôt de préversions du SDK Android est activé, car l'API 37 y est actuellement distribuée. Le SDK est accessible en écriture pour l'utilisateur de compilation, au cas où Gradle aurait besoin de composants SDK supplémentaires. Le fichier local `local.properties` et les fichiers de compilation générés sont exclus du contexte de build Docker.
