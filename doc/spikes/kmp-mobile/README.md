@@ -8,7 +8,7 @@ LOCAL_UID=$(id -u) LOCAL_GID=$(id -g) docker compose run --build --rm apk-builde
 
 The first run downloads the Android SDK and Gradle dependencies and can take a while. Later runs reuse the Docker image and the `gradle-cache` volume.
 
-The APK is written to:
+The `app/` directory is bind-mounted into the container, so the APK is written to the host at:
 
 ```text
 app/build/outputs/apk/debug/app-debug.apk
