@@ -1,4 +1,4 @@
-# ADR 0005 : Stack du client web : React + TypeScript
+# ADR 0007 : Stack du client web : React + TypeScript
 
 - **Date** : 2026-12-01
 - **Statut** : Proposé
