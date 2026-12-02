@@ -1,0 +1,253 @@
+openapi: 3.1.0
+info:
+  title: AREA run-service
+  version: 0.1.0
+  summary: History of workflow runs and of their steps.
+  description: |
+    Contract v0 (MVP, milestone M2). Owner: run-service.
+    Conventions shared by every AREA spec are described in `doc/api/README.md`.
+
+    run-service builds runs from the `run.*` events published by the Worker.
+    A finished run is never modified. Live tracking (SSE on
+    `GET /api/v1/runs/{runId}/events`) comes in M3.
+servers:
+  - url: http://localhost:8080
+    description: Gateway (docker compose)
+tags:
+  - name: runs
+security:
+  - bearerAuth: []
+
+paths:
+  /api/v1/runs:
+    get:
+      tags: [runs]
+      operationId: listRuns
+      summary: List the current user's runs
+      parameters:
+        - name: workflowId
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/RunStatus' }
+        - name: mode
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/RunMode' }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: cursor
+          in: query
+          required: false
+          description: '`nextCursor` of the previous page. Opaque.'
+          schema: { type: string, maxLength: 256 }
+      responses:
+        '200':
+          description: Runs, most recent first.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RunPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /api/v1/runs/{runId}:
+    get:
+      tags: [runs]
+      operationId: getRun
+      summary: Get a run and its steps, with inputs and outputs
+      description: |
+        Right after `POST /api/v1/workflows/{id}/test`, the run may answer 404 for
+        a short time (the event has not reached run-service yet): retry with a
+        backoff. While the run is not finished, poll this endpoint (SSE in M3).
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Run.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Run' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  responses:
+    Unauthorized:
+      description: '`UNAUTHORIZED`: missing, invalid or expired access token.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: '`NOT_FOUND`: the resource does not exist or belongs to another user.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ValidationFailed:
+      description: '`VALIDATION_FAILED`: the request does not match the schema. `errors` lists each field.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    RunStatus:
+      type: string
+      enum: [queued, running, succeeded, failed, cancelled]
+
+    RunMode:
+      type: string
+      enum: [live, test]
+      description: '`live`: triggered by an event. `test`: started from the builder.'
+
+    StepStatus:
+      type: string
+      enum: [pending, running, succeeded, failed, skipped]
+      description: '`skipped`: not run because an earlier node failed with a non-retryable error.'
+
+    RunSummary:
+      type: object
+      additionalProperties: false
+      required: [id, workflowId, workflowVersion, mode, status, triggerEventKey, createdAt, startedAt, finishedAt, durationMs]
+      properties:
+        id: { type: string, format: uuid }
+        workflowId: { type: string, format: uuid }
+        workflowVersion: { type: integer, minimum: 1 }
+        mode: { $ref: '#/components/schemas/RunMode' }
+        status: { $ref: '#/components/schemas/RunStatus' }
+        triggerEventKey:
+          type: [string, 'null']
+          description: Provider event id, e.g. `123456:opened`. `null` in test mode.
+        createdAt: { type: string, format: date-time }
+        startedAt: { type: [string, 'null'], format: date-time }
+        finishedAt: { type: [string, 'null'], format: date-time }
+        durationMs: { type: [integer, 'null'], minimum: 0 }
+
+    Run:
+      type: object
+      additionalProperties: false
+      description: '`RunSummary` plus `error` and `steps` (flat on purpose: generated clients handle `allOf` poorly).'
+      required: [id, workflowId, workflowVersion, mode, status, triggerEventKey, createdAt, startedAt, finishedAt, durationMs, error, steps]
+      properties:
+        id: { type: string, format: uuid }
+        workflowId: { type: string, format: uuid }
+        workflowVersion: { type: integer, minimum: 1 }
+        mode: { $ref: '#/components/schemas/RunMode' }
+        status: { $ref: '#/components/schemas/RunStatus' }
+        triggerEventKey: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        startedAt: { type: [string, 'null'], format: date-time }
+        finishedAt: { type: [string, 'null'], format: date-time }
+        durationMs: { type: [integer, 'null'], minimum: 0 }
+        error:
+          description: Error that stopped the run, `null` otherwise.
+          oneOf:
+            - $ref: '#/components/schemas/RunError'
+            - type: 'null'
+        steps:
+          type: array
+          description: One step per node of the version, in execution order, trigger first.
+          items: { $ref: '#/components/schemas/RunStep' }
+
+    RunStep:
+      type: object
+      additionalProperties: false
+      required: [nodeId, nodeType, status, attempt, itemsIn, itemsOut, truncated, error, startedAt, finishedAt, durationMs]
+      properties:
+        nodeId: { type: string, example: node_1 }
+        nodeType: { type: string, example: discord.send_message }
+        status: { $ref: '#/components/schemas/StepStatus' }
+        attempt: { type: integer, minimum: 0, description: 0 while pending. }
+        itemsIn:
+          type: array
+          description: Inputs after template resolution. Inputs declared `secret` are replaced by `"***"`.
+          items: { type: object, additionalProperties: true }
+        itemsOut:
+          type: array
+          description: Items published by the node, by output key.
+          items: { type: object, additionalProperties: true }
+        truncated:
+          type: boolean
+          description: '`true` when `itemsIn` or `itemsOut` were cut because they exceeded the stored size limit.'
+        error:
+          oneOf:
+            - $ref: '#/components/schemas/NodeError'
+            - type: 'null'
+        startedAt: { type: [string, 'null'], format: date-time }
+        finishedAt: { type: [string, 'null'], format: date-time }
+        durationMs: { type: [integer, 'null'], minimum: 0 }
+
+    NodeError:
+      type: object
+      additionalProperties: false
+      required: [code, message, retryable]
+      properties:
+        code:
+          type: string
+          example: MISSING_VALUE
+          description: '`NodeError` code from `area-nodes`, e.g. `MISSING_VALUE`, `TIMEOUT`, `AUTH_REVOKED`.'
+        message: { type: string }
+        retryable: { type: boolean }
+
+    RunError:
+      type: object
+      additionalProperties: false
+      required: [nodeId, code, message]
+      properties:
+        nodeId: { type: [string, 'null'], description: '`null` for a run-level error (run timeout).' }
+        code: { type: string, example: TIMEOUT }
+        message: { type: string }
+
+    RunPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/RunSummary' }
+        nextCursor:
+          type: [string, 'null']
+          description: '`null` on the last page.'
+
+    Problem:
+      type: object
+      description: RFC 9457 Problem Details, with AREA extensions `code` and `errors`.
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: '`/problems/<code in kebab-case>`.'
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string, format: uri-reference }
+        code:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]*$'
+          description: Stable machine code. Clients translate it (i18n key `errors.<code>`).
+        errors:
+          type: array
+          items: { $ref: '#/components/schemas/ProblemError' }
+
+    ProblemError:
+      type: object
+      required: [location, code, message]
+      properties:
+        location: { type: string }
+        code: { type: string, pattern: '^[A-Z][A-Z0-9_]*$' }
+        message: { type: string }
+        value: {}

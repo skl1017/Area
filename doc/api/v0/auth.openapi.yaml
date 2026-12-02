@@ -1,0 +1,511 @@
+openapi: 3.1.0
+info:
+  title: AREA auth-service
+  version: 0.1.0
+  summary: Accounts, local and OIDC login, user JWTs and JWKS.
+  description: |
+    Contract v0 (MVP, milestone M2). Owner: auth-service.
+    Conventions shared by every AREA spec are described in `doc/api/README.md`.
+
+    Access tokens are EdDSA (Ed25519) JWTs with a `kid` header, audience
+    `area-api`, valid 15 minutes. Refresh tokens are opaque, valid 30 days,
+    rotated on every use; reusing a rotated refresh token revokes its whole
+    family.
+servers:
+  - url: http://localhost:8080
+    description: Gateway (docker compose)
+tags:
+  - name: account
+  - name: session
+  - name: oidc
+  - name: keys
+security:
+  - bearerAuth: []
+
+paths:
+  /api/v1/auth/register:
+    post:
+      tags: [account]
+      operationId: register
+      summary: Create a local account and send the confirmation e-mail
+      description: |
+        The password is hashed with Argon2id. The account cannot log in until the
+        e-mail address is confirmed (link valid 24 h, single use).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterInput' }
+      responses:
+        '201':
+          description: Account created, confirmation e-mail sent.
+          headers:
+            Location:
+              description: '`/api/v1/auth/me` of the new account.'
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '409':
+          description: '`EMAIL_TAKEN`: an account already uses this e-mail address.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /api/v1/auth/verify-email:
+    post:
+      tags: [account]
+      operationId: verifyEmail
+      summary: Confirm an e-mail address with the token from the e-mail
+      description: |
+        The e-mail links to the web client (`/verify-email?token=…`), which calls
+        this endpoint. A token is single use.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VerifyEmailInput' }
+      responses:
+        '204':
+          description: E-mail address confirmed.
+        '400': { $ref: '#/components/responses/InvalidToken' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /api/v1/auth/verify-email/resend:
+    post:
+      tags: [account]
+      operationId: resendVerificationEmail
+      summary: Send a new confirmation e-mail
+      description: |
+        Always answers 202, whether or not the address exists or is already
+        confirmed, so that it cannot be used to discover accounts.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResendInput' }
+      responses:
+        '202':
+          description: Request accepted.
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /api/v1/auth/login:
+    post:
+      tags: [session]
+      operationId: login
+      summary: Log in with e-mail and password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginInput' }
+      responses:
+        '200':
+          description: Logged in.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenPair' }
+        '401':
+          description: '`INVALID_CREDENTIALS`: unknown e-mail or wrong password (same answer for both).'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '403':
+          description: '`EMAIL_NOT_VERIFIED`: the password is right but the e-mail address is not confirmed yet.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429':
+          description: '`TOO_MANY_ATTEMPTS`: progressive slowdown after failed attempts.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next attempt.
+              schema: { type: integer, minimum: 1 }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  /api/v1/auth/refresh:
+    post:
+      tags: [session]
+      operationId: refreshTokens
+      summary: Exchange a refresh token for a new token pair
+      description: |
+        The refresh token sent is revoked and replaced. Sending an already rotated
+        token revokes the whole family (theft detection): the user must log in again.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshInput' }
+      responses:
+        '200':
+          description: New token pair.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenPair' }
+        '401':
+          description: '`INVALID_REFRESH_TOKEN`: unknown, expired, revoked or reused.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /api/v1/auth/logout:
+    post:
+      tags: [session]
+      operationId: logout
+      summary: Revoke a refresh token and its family
+      description: Always answers 204, even if the token is unknown or already revoked.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshInput' }
+      responses:
+        '204':
+          description: Logged out.
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /api/v1/auth/me:
+    get:
+      tags: [account]
+      operationId: getMe
+      summary: Get the current user
+      responses:
+        '200':
+          description: Current user.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/auth/oidc/{provider}/start:
+    get:
+      tags: [oidc]
+      operationId: startOidcLogin
+      summary: Start an OIDC login (browser navigation)
+      description: |
+        Opened by the browser (web) or a custom tab (mobile), not by `fetch`.
+        The client generates its own PKCE pair and `state`, then navigates here.
+        auth-service stores the request, runs its own code flow + PKCE with the
+        provider, and redirects to the provider.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Provider'
+        - name: redirectUri
+          in: query
+          required: true
+          description: |
+            Where to send the user back. Must be in the allowlist:
+            `http://localhost:8081/auth/callback` (web), `area://auth/callback` (mobile).
+          schema: { type: string, format: uri }
+        - name: state
+          in: query
+          required: true
+          description: Opaque value from the client, returned as is (CSRF protection).
+          schema: { type: string, minLength: 16, maxLength: 128 }
+        - name: codeChallenge
+          in: query
+          required: true
+          description: BASE64URL(SHA256(codeVerifier)), without padding.
+          schema: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+        - name: codeChallengeMethod
+          in: query
+          required: true
+          schema: { type: string, enum: [S256] }
+      responses:
+        '302':
+          description: Redirect to the provider's authorization page.
+          headers:
+            Location:
+              schema: { type: string, format: uri }
+        '422':
+          description: |
+            `VALIDATION_FAILED`, or `REDIRECT_URI_NOT_ALLOWED` when `redirectUri` is not in the allowlist.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  /api/v1/auth/oidc/{provider}/callback:
+    get:
+      tags: [oidc]
+      operationId: oidcCallback
+      summary: Provider callback (called by the provider, not by clients)
+      description: |
+        auth-service checks `state` and `nonce`, exchanges the code with its PKCE
+        verifier, then finds or creates the user:
+
+        - known `(provider, subject)`: log in;
+        - unknown identity, e-mail verified by the provider and by AREA: the
+          identity is linked to the existing account;
+        - unknown identity, no account with this e-mail: an account is created,
+          e-mail considered verified;
+        - otherwise: `account_link_required`.
+
+        It then redirects to the client's `redirectUri` with either
+        `?code=<area code>&state=<client state>` (code single use, valid 60 s) or
+        `?error=<error>&state=<client state>`, where `error` is one of
+        `access_denied`, `account_link_required`, `email_not_verified`, `server_error`.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Provider'
+        - name: code
+          in: query
+          required: false
+          schema: { type: string }
+        - name: state
+          in: query
+          required: true
+          schema: { type: string }
+        - name: error
+          in: query
+          required: false
+          description: Set by the provider when the user refuses.
+          schema: { type: string }
+      responses:
+        '302':
+          description: Redirect to the client's `redirectUri`, with `code` or `error`.
+          headers:
+            Location:
+              schema: { type: string, format: uri }
+        '400':
+          description: |
+            `INVALID_STATE`: unknown or expired `state`. The client's `redirectUri`
+            is unknown, so there is no redirect.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  /api/v1/auth/oidc/token:
+    post:
+      tags: [oidc]
+      operationId: exchangeOidcCode
+      summary: Exchange the AREA code returned to the client for a token pair
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OidcTokenInput' }
+      responses:
+        '200':
+          description: Logged in.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenPair' }
+        '400':
+          description: '`INVALID_GRANT`: unknown, expired or used code, wrong verifier, or different `redirectUri`.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /.well-known/jwks.json:
+    get:
+      tags: [keys]
+      operationId: getJwks
+      summary: Public keys used to verify AREA JWTs
+      description: |
+        Contains the active key and the keys being retired. Services cache it
+        10 minutes and reload it at most once a minute when a `kid` is unknown.
+      security: []
+      responses:
+        '200':
+          description: JSON Web Key Set.
+          headers:
+            Cache-Control:
+              schema: { type: string, example: 'public, max-age=600' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Jwks' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    Provider:
+      name: provider
+      in: path
+      required: true
+      description: OIDC identity provider. `microsoft` will be added after the MVP.
+      schema: { type: string, enum: [google] }
+
+  responses:
+    Unauthorized:
+      description: '`UNAUTHORIZED`: missing, invalid or expired access token.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    InvalidToken:
+      description: '`INVALID_TOKEN`: unknown, expired or already used token.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ValidationFailed:
+      description: '`VALIDATION_FAILED`: the request does not match the schema. `errors` lists each field.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    Locale:
+      type: string
+      enum: [fr, en]
+
+    RegisterInput:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password:
+          type: string
+          minLength: 12
+          maxLength: 128
+          writeOnly: true
+        locale:
+          $ref: '#/components/schemas/Locale'
+          description: Language of the e-mails. Defaults to `fr`.
+
+    VerifyEmailInput:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token: { type: string, minLength: 1, maxLength: 256 }
+
+    ResendInput:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+
+    LoginInput:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 1, maxLength: 128, writeOnly: true }
+
+    RefreshInput:
+      type: object
+      additionalProperties: false
+      required: [refreshToken]
+      properties:
+        refreshToken: { type: string, minLength: 1, maxLength: 512 }
+
+    OidcTokenInput:
+      type: object
+      additionalProperties: false
+      required: [code, codeVerifier, redirectUri]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 256 }
+        codeVerifier:
+          type: string
+          description: PKCE verifier (RFC 7636).
+          pattern: '^[A-Za-z0-9._~-]{43,128}$'
+        redirectUri:
+          type: string
+          format: uri
+          description: Same value as in `start`.
+
+    TokenPair:
+      type: object
+      additionalProperties: false
+      required: [accessToken, tokenType, expiresIn, refreshToken, refreshExpiresIn]
+      properties:
+        accessToken: { type: string, description: 'EdDSA JWT, audience `area-api`.' }
+        tokenType: { type: string, const: Bearer }
+        expiresIn: { type: integer, description: Seconds, example: 900 }
+        refreshToken: { type: string }
+        refreshExpiresIn: { type: integer, description: Seconds, example: 2592000 }
+
+    User:
+      type: object
+      additionalProperties: false
+      required: [id, email, emailVerified, locale, identities, createdAt]
+      properties:
+        id: { type: string, format: uuid, description: UUIDv7, also the JWT `sub`. }
+        email: { type: string, format: email }
+        emailVerified: { type: boolean }
+        locale: { $ref: '#/components/schemas/Locale' }
+        identities:
+          type: array
+          description: Linked OIDC identities. Empty for a local-only account.
+          items: { $ref: '#/components/schemas/Identity' }
+        createdAt: { type: string, format: date-time }
+
+    Identity:
+      type: object
+      additionalProperties: false
+      required: [provider, email, linkedAt]
+      properties:
+        provider: { type: string, example: google }
+        email: { type: string, format: email }
+        linkedAt: { type: string, format: date-time }
+
+    Jwks:
+      type: object
+      required: [keys]
+      properties:
+        keys:
+          type: array
+          items: { $ref: '#/components/schemas/Jwk' }
+
+    Jwk:
+      type: object
+      required: [kty, crv, x, kid, alg, use]
+      properties:
+        kty: { type: string, const: OKP }
+        crv: { type: string, const: Ed25519 }
+        x: { type: string, description: Public key, base64url. }
+        kid: { type: string }
+        alg: { type: string, const: EdDSA }
+        use: { type: string, const: sig }
+
+    Problem:
+      type: object
+      description: RFC 9457 Problem Details, with AREA extensions `code` and `errors`.
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: '`/problems/<code in kebab-case>`, e.g. `/problems/invalid-credentials`.'
+        title: { type: string, description: Short summary in English, stable per `code`. }
+        status: { type: integer }
+        detail: { type: string, description: Explanation of this occurrence, in English. }
+        instance: { type: string, format: uri-reference }
+        code:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]*$'
+          description: Stable machine code. Clients translate it (i18n key `errors.<code>`).
+        errors:
+          type: array
+          items: { $ref: '#/components/schemas/ProblemError' }
+
+    ProblemError:
+      type: object
+      required: [location, code, message]
+      properties:
+        location:
+          type: string
+          description: Path of the faulty value, e.g. `body.password` or `query.redirectUri`.
+        code: { type: string, pattern: '^[A-Z][A-Z0-9_]*$' }
+        message: { type: string }
+        value: { description: The faulty value, omitted for secrets. }
