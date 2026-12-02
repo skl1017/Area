@@ -1,0 +1,246 @@
+openapi: 3.1.0
+info:
+  title: AREA connector-service
+  version: 0.1.0
+  summary: Connections to third-party services (OAuth2).
+  description: |
+    Contract v0 (MVP, milestone M2). Owner: connector-service.
+    Conventions shared by every AREA spec are described in `doc/api/README.md`.
+
+    Connectable services come from the catalog (`GET /api/v1/catalog`, `auth.type`):
+    clients never hard-code them. MVP: `github`, `discord`.
+    Delegated tokens never leave connector-service through this API: the Worker
+    gets them through an `/internal` route, outside this contract.
+servers:
+  - url: http://localhost:8080
+    description: Gateway (docker compose)
+tags:
+  - name: connections
+security:
+  - bearerAuth: []
+
+paths:
+  /api/v1/connections:
+    get:
+      tags: [connections]
+      operationId: listConnections
+      summary: List the current user's connections
+      responses:
+        '200':
+          description: Connections, most recent first.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConnectionList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/connections/{service}/authorize:
+    post:
+      tags: [connections]
+      operationId: authorizeConnection
+      summary: Get the provider URL to connect a service
+      description: |
+        A `POST` with the access token, because a browser navigation cannot carry it.
+        The client then opens `authorizationUrl` (same tab on web, custom tab on
+        mobile). connector-service binds the OAuth2 `state` to the user (single
+        use, valid 10 min) and uses PKCE when the provider supports it.
+
+        Connecting the same provider account again (for example after
+        `paused_auth`) updates the existing connection instead of creating a new one.
+      parameters:
+        - $ref: '#/components/parameters/Service'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AuthorizeInput' }
+      responses:
+        '200':
+          description: URL to open.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthorizeOutput' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: '`SERVICE_NOT_FOUND`: unknown service, or not connectable with OAuth2.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422':
+          description: '`VALIDATION_FAILED`, or `REDIRECT_URI_NOT_ALLOWED`.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  /api/v1/connections/{service}/callback:
+    get:
+      tags: [connections]
+      operationId: connectionCallback
+      summary: Provider callback (called by the provider, not by clients)
+      description: |
+        connector-service checks `state`, exchanges the code, encrypts the tokens
+        (AES-256-GCM, envelope encryption) and stores the connection. It then
+        redirects to the client's `redirectUri` with:
+
+        - `?status=connected&connectionId=<uuid>`;
+        - or `?status=error&error=<error>`, `error` being one of `access_denied`,
+          `missing_scopes`, `server_error`.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Service'
+        - name: code
+          in: query
+          required: false
+          schema: { type: string }
+        - name: state
+          in: query
+          required: true
+          schema: { type: string }
+        - name: error
+          in: query
+          required: false
+          description: Set by the provider when the user refuses.
+          schema: { type: string }
+      responses:
+        '302':
+          description: Redirect to the client's `redirectUri`.
+          headers:
+            Location:
+              schema: { type: string, format: uri }
+        '400':
+          description: |
+            `INVALID_STATE`: unknown, expired or used `state`. The client's
+            `redirectUri` is unknown, so there is no redirect.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  /api/v1/connections/{connectionId}:
+    delete:
+      tags: [connections]
+      operationId: deleteConnection
+      summary: Delete a connection
+      description: |
+        Revokes the token at the provider when it allows it, deletes the
+        credentials and publishes `connection.revoked`. Workflows using this
+        connection stop triggering (their subscription goes `paused_auth`).
+      parameters:
+        - name: connectionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204':
+          description: Connection deleted.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    Service:
+      name: service
+      in: path
+      required: true
+      description: Service id from the catalog, e.g. `github`.
+      schema: { type: string, pattern: '^[a-z][a-z0-9_]*$', maxLength: 64 }
+
+  responses:
+    Unauthorized:
+      description: '`UNAUTHORIZED`: missing, invalid or expired access token.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: '`NOT_FOUND`: the resource does not exist or belongs to another user.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    AuthorizeInput:
+      type: object
+      additionalProperties: false
+      required: [redirectUri]
+      properties:
+        redirectUri:
+          type: string
+          format: uri
+          description: |
+            Where to send the user back. Must be in the allowlist:
+            `http://localhost:8081/connections/callback` (web),
+            `area://connections/callback` (mobile).
+
+    AuthorizeOutput:
+      type: object
+      additionalProperties: false
+      required: [authorizationUrl]
+      properties:
+        authorizationUrl: { type: string, format: uri }
+
+    ConnectionList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Connection' }
+
+    Connection:
+      type: object
+      additionalProperties: false
+      required: [id, service, accountLabel, scopes, status, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        service: { type: string, example: github }
+        accountLabel:
+          type: string
+          description: What the user recognises, e.g. GitHub login or Discord channel name.
+          example: octocat
+        scopes:
+          type: array
+          items: { type: string }
+          example: [repo]
+        status:
+          type: string
+          enum: [active, paused_auth]
+          description: |
+            `paused_auth`: refresh failed (`invalid_grant`) or access revoked at the
+            provider. The user must connect the service again.
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    Problem:
+      type: object
+      description: RFC 9457 Problem Details, with AREA extensions `code` and `errors`.
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: '`/problems/<code in kebab-case>`.'
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string, format: uri-reference }
+        code:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]*$'
+          description: Stable machine code. Clients translate it (i18n key `errors.<code>`).
+        errors:
+          type: array
+          items: { $ref: '#/components/schemas/ProblemError' }
+
+    ProblemError:
+      type: object
+      required: [location, code, message]
+      properties:
+        location: { type: string }
+        code: { type: string, pattern: '^[A-Z][A-Z0-9_]*$' }
+        message: { type: string }
+        value: {}
