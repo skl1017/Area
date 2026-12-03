@@ -16,6 +16,15 @@ FROM dev AS lint
 COPY . .
 RUN bundle exec rubocop
 
+# docker build --target test: runs the minitest suite. The URLs are only read
+# at boot; no test connects to PostgreSQL or RabbitMQ.
+FROM dev AS test
+ENV RAILS_ENV=test \
+    DATABASE_URL=postgres://test:test@localhost:5432/workflow_test \
+    AMQP_URL=amqp://guest:guest@localhost:5672
+COPY . .
+RUN bin/rails test
+
 # Production gems only.
 FROM base AS build
 ENV BUNDLE_DEPLOYMENT=1 BUNDLE_WITHOUT=development:test
