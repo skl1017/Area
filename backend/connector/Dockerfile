@@ -13,6 +13,15 @@ COPY rustfmt.toml ./
 COPY src ./src
 RUN cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings
 
+# docker build --target test: runs the cargo test suite. Dependencies are
+# compiled in the test profile first, in their own cached layer.
+FROM base AS test
+COPY Cargo.toml Cargo.lock ./
+RUN mkdir src && echo 'fn main() {}' > src/main.rs \
+    && cargo test --locked --no-run && rm -rf src
+COPY src ./src
+RUN touch src/main.rs && cargo test --locked
+
 FROM deps AS build
 COPY src ./src
 RUN touch src/main.rs && cargo build --release --locked
