@@ -10,9 +10,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # One job per service, all in parallel: lint + format check, then build the
-  # runtime image. Docker layers are cached in the GitHub Actions cache, per
-  # service, so dependencies are only rebuilt when a manifest changes.
+  # One job per service, all in parallel: lint + format check, tests, then
+  # build the runtime image. Docker layers are cached in the GitHub Actions
+  # cache, per service, so dependencies are only rebuilt when a manifest changes.
   service:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
@@ -20,13 +20,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: auth, dir: authentification, lint: docker, build: true }
-          - { name: connector, dir: connector, lint: docker, build: true }
-          - { name: workflow, dir: workflow, lint: docker, build: true }
-          - { name: run, dir: run, lint: docker, build: true }
-          - { name: hook, dir: hook, lint: go, build: true }
-          - { name: worker, dir: worker, lint: go, build: true }
-          - { name: shared-node, dir: shared-node, lint: go, build: false }
+          - { name: auth, dir: authentification, kind: docker, build: true }
+          - { name: connector, dir: connector, kind: docker, build: true }
+          - { name: workflow, dir: workflow, kind: docker, build: true }
+          - { name: run, dir: run, kind: docker, build: true }
+          - { name: hook, dir: hook, kind: go, build: true }
+          - { name: worker, dir: worker, kind: go, build: true }
+          - { name: shared-node, dir: shared-node, kind: go, build: false }
     steps:
       - uses: actions/checkout@v4
 
@@ -34,7 +34,7 @@ jobs:
 
       # Same Dockerfile stage as `make lint-<lang>`, with a cache.
       - name: Lint and format check
-        if: matrix.lint == 'docker'
+        if: matrix.kind == 'docker'
         uses: docker/build-push-action@v6
         with:
           context: backend/${{ matrix.dir }}
@@ -43,8 +43,22 @@ jobs:
           cache-to: type=gha,scope=${{ matrix.name }}-lint,mode=max
 
       - name: Lint and format check (Go)
-        if: matrix.lint == 'go'
+        if: matrix.kind == 'go'
         run: make lint-go GO_MODULES=${{ matrix.dir }}
+
+      # Same Dockerfile stage as `make test-<lang>`, with a cache.
+      - name: Tests
+        if: matrix.kind == 'docker'
+        uses: docker/build-push-action@v6
+        with:
+          context: backend/${{ matrix.dir }}
+          target: test
+          cache-from: type=gha,scope=${{ matrix.name }}-test
+          cache-to: type=gha,scope=${{ matrix.name }}-test,mode=max
+
+      - name: Tests (Go)
+        if: matrix.kind == 'go'
+        run: make test-go GO_MODULES=${{ matrix.dir }}
 
       # Tagged with the name Compose gives it (<project>-<service>), and
       # exported as an artifact so the compose job does not build it again.
@@ -97,3 +111,33 @@ jobs:
       - name: Tear down
         if: always()
         run: docker compose down -v
+
+  # Web client: lint, tests and production build. Each target is skipped while
+  # frontend/web does not exist yet.
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lint and format check
+        run: make lint-web
+
+      - name: Tests
+        run: make test-web
+
+      - name: Build
+        run: make build-web
+
+  # The only check required by the "Guard Main" ruleset. Its name does not
+  # depend on the matrix, so adding a service or a job does not change the rule.
+  ci-ok:
+    name: CI OK
+    if: always()
+    needs: [service, compose, web]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail if a required job failed or was cancelled
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: |
+          echo "service=${{ needs.service.result }} compose=${{ needs.compose.result }} web=${{ needs.web.result }}"
+          exit 1
