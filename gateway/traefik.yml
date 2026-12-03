@@ -1,0 +1,28 @@
+# Static configuration of the AREA gateway (Traefik v3).
+# Routes are declared explicitly in dynamic.yml (file provider): the Docker
+# socket is never mounted, and nothing that is not listed there is exposed.
+
+entryPoints:
+  web:
+    address: ":8000"
+  # Internal only (not published): used by the container healthcheck.
+  ping:
+    address: ":8082"
+
+ping:
+  entryPoint: ping
+
+providers:
+  file:
+    filename: /etc/traefik/dynamic.yml
+    watch: true
+
+api:
+  dashboard: false
+
+log:
+  level: INFO
+  format: json
+
+accessLog:
+  format: json

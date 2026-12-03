@@ -13,10 +13,26 @@ Suite d'automatisation inspirée d'IFTTT / Zapier : un serveur d'application en 
 | `backend/hook` | polling, webhooks, déduplication | Go, pgx |
 | `backend/worker` | exécution des nodes | Go |
 | `backend/shared-node` | `area-nodes` : seule implémentation des nodes | Go |
+| `backend/postgres` | script d'init : une base et un utilisateur par service | |
 | `frontend/web` | client web | React, Vite, TypeScript |
 | `frontend/mobile` | client Android | Kotlin Multiplatform (M3) |
+| `gateway` | configuration Traefik | |
 
-Chaque service a son `Dockerfile` et expose `/health/live` et `/health/ready`.
+Chaque service a son `Dockerfile` et son `docker-compose.yml`, inclus par le `docker-compose.yml` racine.
+
+## Lancer la stack
+
+Prérequis : Docker et Docker Compose v2.20 ou plus.
+
+```sh
+docker compose up --build        # ou : make up (attend que tout soit healthy)
+```
+
+- Gateway : <http://localhost:8080> (`/api/v1/...`, `/hooks/...`, `/.well-known/jwks.json`, `/about.json`).
+- `make dev` publie aussi PostgreSQL (`127.0.0.1:5432`) et l'interface RabbitMQ (<http://127.0.0.1:15672>, `area` / `area`).
+- Les mots de passe ont des valeurs de développement par défaut. Pour les changer, copier `.env.example` vers `.env`.
+
+Chaque service expose `/health/live` et `/health/ready` sur son port interne. Ces routes ne passent pas par la gateway, pas plus que `/internal/*`.
 
 ## Lint et format
 

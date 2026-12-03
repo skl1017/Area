@@ -1,0 +1,78 @@
+# AREA: whole stack with `docker compose up --build`.
+# Server (gateway) on http://localhost:8080.
+# Each backend service owns its compose file; infrastructure lives here.
+
+name: area
+
+include:
+  - backend/authentification/docker-compose.yml
+  - backend/connector/docker-compose.yml
+  - backend/workflow/docker-compose.yml
+  - backend/hook/docker-compose.yml
+  - backend/worker/docker-compose.yml
+  - backend/run/docker-compose.yml
+
+services:
+  gateway:
+    image: traefik:v3.8
+    restart: unless-stopped
+    ports:
+      - "${GATEWAY_PORT:-8080}:8000"
+    volumes:
+      - ./gateway:/etc/traefik:ro
+    depends_on:
+      auth:
+        condition: service_healthy
+      connector:
+        condition: service_healthy
+      workflow:
+        condition: service_healthy
+      hook:
+        condition: service_healthy
+      run:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # One instance, one database and one SQL user per service (ADR 0008).
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev-postgres}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:-dev-auth}
+      CONNECTOR_DB_PASSWORD: ${CONNECTOR_DB_PASSWORD:-dev-connector}
+      WORKFLOW_DB_PASSWORD: ${WORKFLOW_DB_PASSWORD:-dev-workflow}
+      RUN_DB_PASSWORD: ${RUN_DB_PASSWORD:-dev-run}
+      HOOK_DB_PASSWORD: ${HOOK_DB_PASSWORD:-dev-hook}
+    volumes:
+      - ./backend/postgres/init:/docker-entrypoint-initdb.d:ro
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  rabbitmq:
+    image: rabbitmq:4.4-management
+    hostname: rabbitmq # stable node name, so data survives restarts
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-area}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-area}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  postgres-data:
+  rabbitmq-data:

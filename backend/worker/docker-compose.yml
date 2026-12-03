@@ -1,0 +1,18 @@
+services:
+  worker:
+    build: .
+    restart: unless-stopped
+    deploy:
+      replicas: 2
+    environment:
+      PORT: "8080"
+      AMQP_URL: amqp://${RABBITMQ_USER:-area}:${RABBITMQ_PASSWORD:-area}@rabbitmq:5672/
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8080/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 15s
