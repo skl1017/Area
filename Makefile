@@ -73,7 +73,7 @@ fmt-rust:
 fmt-python:
 	docker run --rm $(AS_USER) -e UV_CACHE_DIR=/tmp/uv -e UV_LINK_MODE=copy -e UV_PROJECT_ENVIRONMENT=/tmp/venv \
 		-v $(CURDIR)/backend/run:/app -w /app $(UV_IMAGE) \
-		sh -c 'uv run --frozen ruff check --fix . && uv run --frozen ruff format .'
+		sh -c 'uv run ruff check --fix . && uv run ruff format .'
 
 fmt-ruby:
 	docker build -q --target dev -t area-workflow-dev backend/workflow
