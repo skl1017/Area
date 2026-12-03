@@ -1,0 +1,57 @@
+name: Deploy
+
+# Redeploys the Dokploy compose of the branch once CI is green on a push
+# (ADR 0009): main -> production, staging -> staging. The images are built on
+# the Dokploy host; the build log and status are in Dokploy.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main, staging]
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ github.event.workflow_run.head_branch == 'main' && 'production' || 'staging' }}
+      url: ${{ github.event.workflow_run.head_branch == 'main' && 'https://area.valty.dev' || 'https://area-staging.valty.dev' }}
+    # One deployment per environment at a time; a newer push waits.
+    concurrency:
+      group: deploy-${{ github.event.workflow_run.head_branch }}
+      cancel-in-progress: false
+    env:
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      BASE_URL: ${{ github.event.workflow_run.head_branch == 'main' && 'https://area.valty.dev' || 'https://area-staging.valty.dev' }}
+      HOOK: ${{ github.event.workflow_run.head_branch == 'main' && secrets.DOKPLOY_WEBHOOK_PRODUCTION || secrets.DOKPLOY_WEBHOOK_STAGING }}
+    steps:
+      # Dokploy's compose webhook expects a GitHub push payload and checks the
+      # branch against the one configured on the compose.
+      - name: Trigger the Dokploy deployment
+        run: |
+          if [ -z "$HOOK" ]; then echo "::error::Dokploy webhook secret missing for $BRANCH"; exit 1; fi
+          payload=$(jq -nc --arg ref "refs/heads/$BRANCH" --arg sha "$SHA" \
+            '{ref: $ref, after: $sha, head_commit: {id: $sha, message: ("deploy " + $sha)}}')
+          curl -fsS -X POST "$HOOK" \
+            -H 'Content-Type: application/json' \
+            -H 'X-GitHub-Event: push' \
+            -d "$payload"
+          echo
+
+      # Smoke test only: the previous stack keeps answering while the new one
+      # builds, so a 200 here does not prove the new commit is live. A failed
+      # build shows up in Dokploy, not in this job.
+      - name: Smoke test the public gateway
+        run: |
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$BASE_URL/about.json" || true)
+            echo "attempt $i: $code"
+            if [ "$code" = "200" ]; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::$BASE_URL/about.json did not answer 200 within 10 minutes"
+          exit 1
