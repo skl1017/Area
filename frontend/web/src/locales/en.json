@@ -1,0 +1,27 @@
+{
+  "app": {
+    "name": "AREA",
+    "skipToContent": "Skip to content"
+  },
+  "nav": {
+    "label": "Main navigation",
+    "home": "Home"
+  },
+  "language": {
+    "label": "Language",
+    "fr": "Français",
+    "en": "English"
+  },
+  "home": {
+    "title": "Automate your services",
+    "intro": "Connect a trigger to reactions on the services you use.",
+    "servicesTitle": "Available services",
+    "loading": "Loading the catalog…",
+    "error": "The server cannot be reached. Try again later.",
+    "empty": "No service available yet."
+  },
+  "notFound": {
+    "title": "Page not found",
+    "back": "Back to home"
+  }
+}

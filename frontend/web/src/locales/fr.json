@@ -1,0 +1,27 @@
+{
+  "app": {
+    "name": "AREA",
+    "skipToContent": "Aller au contenu"
+  },
+  "nav": {
+    "label": "Navigation principale",
+    "home": "Accueil"
+  },
+  "language": {
+    "label": "Langue",
+    "fr": "Français",
+    "en": "English"
+  },
+  "home": {
+    "title": "Automatisez vos services",
+    "intro": "Reliez un déclencheur à des réactions sur vos services préférés.",
+    "servicesTitle": "Services disponibles",
+    "loading": "Chargement du catalogue…",
+    "error": "Le serveur est injoignable. Réessayez plus tard.",
+    "empty": "Aucun service disponible pour le moment."
+  },
+  "notFound": {
+    "title": "Page introuvable",
+    "back": "Retour à l'accueil"
+  }
+}
