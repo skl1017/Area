@@ -6,7 +6,15 @@ COPY pyproject.toml uv.lock ./
 FROM base AS lint
 RUN uv sync --frozen --only-group dev
 COPY app ./app
+COPY tests ./tests
 RUN /opt/venv/bin/ruff check . && /opt/venv/bin/ruff format --check .
+
+# docker build --target test: runs the pytest suite with every dependency group.
+FROM base AS test
+RUN uv sync --frozen
+COPY app ./app
+COPY tests ./tests
+RUN /opt/venv/bin/pytest
 
 FROM base AS deps
 RUN uv sync --frozen --no-dev
