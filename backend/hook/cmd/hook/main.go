@@ -12,8 +12,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
+	"github.com/rayan-ouer/Area/backend/hook/internal/db"
 	"github.com/rayan-ouer/Area/backend/hook/internal/health"
 	"github.com/rayan-ouer/Area/backend/hook/internal/rabbit"
 )
@@ -45,10 +44,9 @@ func run(logger *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 
-	// NewWithConfig does not connect, so the service starts without postgres.
-	pool, err := pgxpool.New(ctx, dbURL)
+	pool, err := db.New(ctx, dbURL)
 	if err != nil {
-		return fmt.Errorf("invalid DATABASE_URL: %w", err)
+		return err
 	}
 	defer pool.Close()
 
