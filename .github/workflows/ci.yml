@@ -46,11 +46,54 @@ jobs:
         if: matrix.lint == 'go'
         run: make lint-go GO_MODULES=${{ matrix.dir }}
 
+      # Tagged with the name Compose gives it (<project>-<service>), and
+      # exported as an artifact so the compose job does not build it again.
       - name: Build runtime image
         if: matrix.build
         uses: docker/build-push-action@v6
         with:
           context: backend/${{ matrix.dir }}
           tags: area-${{ matrix.name }}:latest
+          outputs: type=docker,dest=${{ runner.temp }}/area-${{ matrix.name }}.tar
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,scope=${{ matrix.name }},mode=max
+
+      - name: Upload image
+        if: matrix.build
+        uses: actions/upload-artifact@v4
+        with:
+          name: image-${{ matrix.name }}
+          path: ${{ runner.temp }}/area-${{ matrix.name }}.tar
+          retention-days: 1
+          compression-level: 1
+
+  # Loads the images built above and checks that the whole stack becomes healthy.
+  compose:
+    needs: service
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: image-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/images
+
+      - name: Load service images
+        run: for f in "$RUNNER_TEMP"/images/*.tar; do docker load -i "$f"; done
+
+      - name: Start the whole stack and wait until every container is healthy
+        run: docker compose up --no-build -d --wait --wait-timeout 300
+
+      - name: Show container status
+        if: always()
+        run: docker compose ps
+
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
