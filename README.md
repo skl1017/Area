@@ -34,6 +34,21 @@ docker compose up --build        # ou : make up (attend que tout soit healthy)
 
 Chaque service expose `/health/live` et `/health/ready` sur son port interne. Ces routes ne passent pas par la gateway, pas plus que `/internal/*`.
 
+## Déploiement
+
+La stack est déployée sur Dokploy ([ADR 0009](doc/adr/0009-continuous-deployment-dokploy.md)) une fois la CI verte :
+
+| Environnement | Branche | URL |
+|---|---|---|
+| production | `main` | <https://area.valty.dev> |
+| staging | `staging` | <https://area-staging.valty.dev> |
+
+Pour tester sa branche sur le staging avant de merger, on prévient dans le chat (ADR 0003), puis :
+
+```sh
+git push --force-with-lease origin <ma-branche>:staging
+```
+
 ## Lint et format
 
 Aucune toolchain locale n'est nécessaire : tout tourne dans Docker.

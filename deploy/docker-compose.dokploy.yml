@@ -1,0 +1,12 @@
+# Dokploy overrides (prod and staging), loaded after the root docker-compose.yml
+# by the custom command of each Dokploy compose (ADR 0009). Not used locally.
+
+services:
+  gateway:
+    # Exposed by Dokploy's Traefik through the domain only: no host port, so
+    # prod and staging can share the host.
+    ports: !reset []
+    # Dokploy attaches the gateway to dokploy-network; keep the project network
+    # too, or the gateway can no longer reach the services.
+    networks:
+      - default
