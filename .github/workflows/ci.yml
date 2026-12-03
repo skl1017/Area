@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # One job per service, all in parallel: lint + format check, then build the
+  # runtime image. Docker layers are cached in the GitHub Actions cache, per
+  # service, so dependencies are only rebuilt when a manifest changes.
+  service:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: auth, dir: authentification, lint: docker, build: true }
+          - { name: connector, dir: connector, lint: docker, build: true }
+          - { name: workflow, dir: workflow, lint: docker, build: true }
+          - { name: run, dir: run, lint: docker, build: true }
+          - { name: hook, dir: hook, lint: go, build: true }
+          - { name: worker, dir: worker, lint: go, build: true }
+          - { name: shared-node, dir: shared-node, lint: go, build: false }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      # Same Dockerfile stage as `make lint-<lang>`, with a cache.
+      - name: Lint and format check
+        if: matrix.lint == 'docker'
+        uses: docker/build-push-action@v6
+        with:
+          context: backend/${{ matrix.dir }}
+          target: lint
+          cache-from: type=gha,scope=${{ matrix.name }}-lint
+          cache-to: type=gha,scope=${{ matrix.name }}-lint,mode=max
+
+      - name: Lint and format check (Go)
+        if: matrix.lint == 'go'
+        run: make lint-go GO_MODULES=${{ matrix.dir }}
+
+      - name: Build runtime image
+        if: matrix.build
+        uses: docker/build-push-action@v6
+        with:
+          context: backend/${{ matrix.dir }}
+          tags: area-${{ matrix.name }}:latest
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,scope=${{ matrix.name }},mode=max

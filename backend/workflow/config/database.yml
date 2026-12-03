@@ -1,0 +1,17 @@
+# The connection is configured from DATABASE_URL only. Nothing connects at boot.
+default: &default
+  adapter: postgresql
+  encoding: unicode
+  url: <%= ENV["DATABASE_URL"] %>
+  max_connections: <%= ENV.fetch("RAILS_MAX_THREADS", 3) %>
+  connect_timeout: 2
+  checkout_timeout: 2
+
+development:
+  <<: *default
+
+test:
+  <<: *default
+
+production:
+  <<: *default
