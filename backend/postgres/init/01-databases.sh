@@ -6,10 +6,7 @@ set -eu
 for svc in auth connector workflow run hook; do
   var="$(echo "$svc" | tr '[:lower:]' '[:upper:]')_DB_PASSWORD"
   eval "password=\${$var:?$var is not set}"
-  psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres <<SQL
-CREATE ROLE ${svc}_svc LOGIN PASSWORD '${password}';
-CREATE DATABASE ${svc}_db OWNER ${svc}_svc;
-REVOKE ALL ON DATABASE ${svc}_db FROM PUBLIC;
-GRANT CONNECT ON DATABASE ${svc}_db TO ${svc}_svc;
-SQL
+  psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres \
+    -v role="${svc}_svc" -v db="${svc}_db" -v password="$password" \
+    -f /docker-entrypoint-initdb.d/sql/create-service-database.sql
 done
