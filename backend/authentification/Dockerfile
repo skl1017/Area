@@ -7,6 +7,11 @@ FROM deps AS lint
 COPY . .
 RUN npm run typecheck && npm run lint && npm run format:check
 
+# docker build --target test: runs the vitest suite.
+FROM deps AS test
+COPY . .
+RUN npm test
+
 FROM deps AS build
 COPY . .
 RUN npm run build
