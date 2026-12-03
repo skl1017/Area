@@ -14,12 +14,10 @@ include:
 
 services:
   gateway:
-    image: traefik:v3.8
+    build: ./gateway
     restart: unless-stopped
     ports:
       - "${GATEWAY_PORT:-8080}:8000"
-    volumes:
-      - ./gateway:/etc/traefik:ro
     depends_on:
       auth:
         condition: service_healthy
