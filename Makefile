@@ -6,18 +6,22 @@ GID := $(shell id -g)
 AS_USER := -u $(UID):$(GID) -e HOME=/tmp
 
 GOLANGCI := golangci/golangci-lint:v2.15.0
+GO_IMAGE := golang:1.27-alpine
 GO_MODULES := shared-node hook worker
 
 UV_IMAGE := ghcr.io/astral-sh/uv:python3.14-bookworm-slim
 WEB_DIR := frontend/web
 
 .PHONY: help lint lint-go lint-ts lint-rust lint-python lint-ruby lint-web \
+	test test-go test-ts test-rust test-python test-ruby test-web build-web \
 	fmt fmt-go fmt-ts fmt-rust fmt-python fmt-ruby fmt-web \
 	up dev down ps logs
 
 help:
 	@echo "make lint | lint-{go,ts,rust,python,ruby,web}   check lint + format"
+	@echo "make test | test-{go,ts,rust,python,ruby,web} run the test suites"
 	@echo "make fmt  | fmt-{go,ts,rust,python,ruby,web}    rewrite files in place"
+	@echo "make build-web                                 build the web client"
 	@echo "make up | dev | down | ps | logs               docker compose stack"
 
 ## Lint (format checked too) ---------------------------------------------------
@@ -51,6 +55,45 @@ lint-web:
 		docker run --rm $(AS_USER) -v $(CURDIR)/$(WEB_DIR):/app -w /app node:24-alpine \
 			sh -c 'npm ci --no-audit --no-fund && npm run lint && npm run format:check'; \
 	else echo "==> $(WEB_DIR) absent, lint-web skipped"; fi
+
+## Tests ----------------------------------------------------------------------
+
+test: test-go test-ts test-rust test-python test-ruby test-web
+
+test-go:
+	@for m in $(GO_MODULES); do \
+		echo "==> go test backend/$$m"; \
+		docker run --rm $(AS_USER) -e GOCACHE=/tmp/gocache -e GOMODCACHE=/tmp/gomod -e GOFLAGS=-mod=readonly \
+			-v $(CURDIR)/backend:/src -w /src/$$m $(GO_IMAGE) \
+			go test ./... \
+			|| exit 1; \
+	done
+
+test-ts:
+	docker build --target test --progress=plain backend/authentification
+
+test-rust:
+	docker build --target test --progress=plain backend/connector
+
+test-python:
+	docker build --target test --progress=plain backend/run
+
+test-ruby:
+	docker build --target test --progress=plain backend/workflow
+
+# The web client generates its API client from doc/api/v0 before testing and
+# building, so the whole repository is mounted.
+test-web:
+	@if [ -f $(WEB_DIR)/package.json ]; then \
+		docker run --rm $(AS_USER) -v $(CURDIR):/repo -w /repo/$(WEB_DIR) node:24-alpine \
+			sh -c 'npm ci --no-audit --no-fund && npm test'; \
+	else echo "==> $(WEB_DIR) absent, test-web skipped"; fi
+
+build-web:
+	@if [ -f $(WEB_DIR)/package.json ]; then \
+		docker run --rm $(AS_USER) -v $(CURDIR):/repo -w /repo/$(WEB_DIR) node:24-alpine \
+			sh -c 'npm ci --no-audit --no-fund && npm run build'; \
+	else echo "==> $(WEB_DIR) absent, build-web skipped"; fi
 
 ## Format (rewrite in place) ---------------------------------------------------
 
