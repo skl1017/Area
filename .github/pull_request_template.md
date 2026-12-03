@@ -12,6 +12,8 @@
 
 **Expected result:**
 
+- [ ] Tested on staging (https://area-staging.valty.dev), see ADR 0003 and ADR 0009
+
 # Dependencies
 
 <!-- Issues to close and PRs this one depends on. Remove unused lines. -->
