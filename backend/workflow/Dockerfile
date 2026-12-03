@@ -8,7 +8,7 @@ RUN apt-get update -qq \
 
 # Development gems (rubocop). Used by `make fmt` and as the base of the lint stage.
 FROM base AS dev
-COPY Gemfile ./
+COPY Gemfile Gemfile.lock ./
 RUN bundle install
 
 # docker build --target lint: fails on any RuboCop offense (style and layout).
@@ -18,8 +18,8 @@ RUN bundle exec rubocop
 
 # Production gems only.
 FROM base AS build
-ENV BUNDLE_WITHOUT=development:test
-COPY Gemfile ./
+ENV BUNDLE_DEPLOYMENT=1 BUNDLE_WITHOUT=development:test
+COPY Gemfile Gemfile.lock ./
 RUN bundle install && rm -rf "${BUNDLE_PATH}"/ruby/*/cache
 COPY . .
 
@@ -27,6 +27,7 @@ COPY . .
 FROM ruby:3.4-slim AS runtime
 ENV RAILS_ENV=production \
     BUNDLE_PATH=/usr/local/bundle \
+    BUNDLE_DEPLOYMENT=1 \
     BUNDLE_WITHOUT=development:test \
     PORT=8080
 RUN apt-get update -qq \

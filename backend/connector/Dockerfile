@@ -3,19 +3,19 @@ RUN apk add --no-cache musl-dev
 WORKDIR /app
 
 FROM base AS deps
-COPY Cargo.toml ./
+COPY Cargo.toml Cargo.lock ./
 RUN mkdir src && echo 'fn main() {}' > src/main.rs \
-    && cargo build --release && rm -rf src
+    && cargo build --release --locked && rm -rf src
 
 FROM deps AS lint
 RUN rustup component add rustfmt clippy
 COPY rustfmt.toml ./
 COPY src ./src
-RUN cargo fmt --check && cargo clippy --all-targets -- -D warnings
+RUN cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings
 
 FROM deps AS build
 COPY src ./src
-RUN touch src/main.rs && cargo build --release
+RUN touch src/main.rs && cargo build --release --locked
 
 FROM alpine:3.22
 RUN adduser -D -u 10001 app
