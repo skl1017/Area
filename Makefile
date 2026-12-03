@@ -1,4 +1,4 @@
-# AREA monorepo: lint and format every language.
+# AREA monorepo: lint, format and run the stack.
 # Every toolchain runs in Docker: nothing but Docker is needed locally.
 
 UID := $(shell id -u)
@@ -12,11 +12,13 @@ UV_IMAGE := ghcr.io/astral-sh/uv:python3.14-bookworm-slim
 WEB_DIR := frontend/web
 
 .PHONY: help lint lint-go lint-ts lint-rust lint-python lint-ruby lint-web \
-	fmt fmt-go fmt-ts fmt-rust fmt-python fmt-ruby fmt-web
+	fmt fmt-go fmt-ts fmt-rust fmt-python fmt-ruby fmt-web \
+	up dev down ps logs
 
 help:
 	@echo "make lint | lint-{go,ts,rust,python,ruby,web}   check lint + format"
 	@echo "make fmt  | fmt-{go,ts,rust,python,ruby,web}    rewrite files in place"
+	@echo "make up | dev | down | ps | logs               docker compose stack"
 
 ## Lint (format checked too) ---------------------------------------------------
 
@@ -84,3 +86,20 @@ fmt-web:
 		docker run --rm $(AS_USER) -v $(CURDIR)/$(WEB_DIR):/app -w /app node:24-alpine \
 			sh -c 'npm ci --no-audit --no-fund && npm run format'; \
 	else echo "==> $(WEB_DIR) absent, fmt-web skipped"; fi
+
+## Stack -----------------------------------------------------------------------
+
+up:
+	docker compose up --build -d --wait
+
+dev:
+	docker compose -f docker-compose.yml -f backend/docker-compose.override.yml up --build -d --wait
+
+down:
+	docker compose down
+
+ps:
+	docker compose ps
+
+logs:
+	docker compose logs -f

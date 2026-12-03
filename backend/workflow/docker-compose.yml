@@ -1,0 +1,25 @@
+services:
+  workflow:
+    build: .
+    restart: unless-stopped
+    environment:
+      PORT: "8080"
+      DATABASE_URL: postgres://workflow_svc:${WORKFLOW_DB_PASSWORD:-dev-workflow}@postgres:5432/workflow_db
+      AMQP_URL: amqp://${RABBITMQ_USER:-area}:${RABBITMQ_PASSWORD:-area}@rabbitmq:5672/
+      SECRET_KEY_BASE: ${WORKFLOW_SECRET_KEY_BASE:-dev-only-insecure-secret-key-base-change-me}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - ruby
+        - -rnet/http
+        - -e
+        - 'exit(Net::HTTP.get_response(URI("http://localhost:8080/health/ready")).is_a?(Net::HTTPSuccess) ? 0 : 1)'
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 15s

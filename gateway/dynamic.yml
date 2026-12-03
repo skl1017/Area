@@ -1,0 +1,47 @@
+# Public routes of the AREA gateway. Only these prefixes are exposed:
+# /internal/* and /health/* are never routed, and the worker has no route.
+
+http:
+  routers:
+    auth:
+      entryPoints: [web]
+      rule: "PathPrefix(`/api/v1/auth`) || Path(`/.well-known/jwks.json`)"
+      service: auth
+    connector:
+      entryPoints: [web]
+      rule: "PathPrefix(`/api/v1/connections`)"
+      service: connector
+    workflow:
+      entryPoints: [web]
+      rule: "PathPrefix(`/api/v1/workflows`) || PathPrefix(`/api/v1/catalog`) || Path(`/about.json`)"
+      service: workflow
+    run:
+      entryPoints: [web]
+      rule: "PathPrefix(`/api/v1/runs`)"
+      service: run
+    hook:
+      entryPoints: [web]
+      rule: "PathPrefix(`/hooks`)"
+      service: hook
+
+  services:
+    auth:
+      loadBalancer:
+        servers:
+          - url: "http://auth:8080"
+    connector:
+      loadBalancer:
+        servers:
+          - url: "http://connector:8080"
+    workflow:
+      loadBalancer:
+        servers:
+          - url: "http://workflow:8080"
+    run:
+      loadBalancer:
+        servers:
+          - url: "http://run:8080"
+    hook:
+      loadBalancer:
+        servers:
+          - url: "http://hook:8080"
