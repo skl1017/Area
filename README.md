@@ -39,7 +39,7 @@ Chaque service expose `/health/live` et `/health/ready` sur son port interne. Ce
 Aucune toolchain locale n'est nécessaire : tout tourne dans Docker.
 
 ```sh
-make lint          # tous les langages (c'est aussi ce que lance la CI)
+make lint          # tous les langages (la CI lance les mêmes cibles)
 make lint-go       # ou lint-ts, lint-rust, lint-python, lint-ruby, lint-web
 make fmt           # reformate les fichiers en place
 ```
@@ -51,3 +51,32 @@ make fmt           # reformate les fichiers en place
 | Rust | clippy (`-D warnings`) | rustfmt |
 | Python | ruff | ruff format |
 | Ruby | RuboCop (rails-omakase) | RuboCop |
+
+## Tests
+
+Comme le lint, les tests tournent dans Docker (stage `test` de chaque Dockerfile, `golang` pour Go).
+
+```sh
+make test          # tous les langages
+make test-go       # ou test-ts, test-rust, test-python, test-ruby, test-web
+```
+
+| Service | Runner | Emplacement des tests |
+|---|---|---|
+| `hook`, `worker`, `shared-node` | `go test` | `*_test.go` à côté du code |
+| `authentification` | vitest | `src/**/*.test.ts` |
+| `connector` | `cargo test` | modules `#[cfg(test)]` |
+| `run` | pytest | `tests/` |
+| `workflow` | minitest (`bin/rails test`) | `test/` |
+| `frontend/web` | vitest | `src/**/*.test.ts(x)` |
+
+## CI
+
+`.github/workflows/ci.yml` tourne sur chaque PR et sur chaque push sur `main` :
+
+- `service` (un job par service) : lint et format, tests, puis build de l'image ;
+- `compose` : lance toute la stack avec ces images et attend que chaque conteneur soit healthy ;
+- `web` : lint, tests et build du client web ;
+- `CI OK` : échoue si un des jobs précédents a échoué ou a été annulé.
+
+Le ruleset « Guard Main » exige le check `CI OK` : une PR rouge n'est pas mergeable. C'est le seul check requis, donc ajouter un service ou un job ne demande pas de toucher au ruleset.
