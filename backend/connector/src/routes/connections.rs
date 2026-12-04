@@ -1,0 +1,197 @@
+use axum::{
+    Json, Router,
+    extract::{Path, Query, State, rejection::JsonRejection},
+    http::{HeaderMap, HeaderValue, StatusCode, header::CONTENT_TYPE},
+    response::{IntoResponse, Redirect, Response},
+    routing::{get, post},
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use url::Url;
+
+use crate::{
+    auth::JwtError,
+    oauth2::{OAuth2Error, OAuth2ProviderConfig},
+    state::AppState,
+};
+
+const ALLOWED_CLIENT_REDIRECTS: [&str; 2] = [
+    "http://localhost:8081/connections/callback",
+    "area://connections/callback",
+];
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/api/v1/connections/{service}/authorize", post(authorize))
+        .route("/api/v1/connections/{service}/callback", get(callback))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AuthorizeInput {
+    redirect_uri: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AuthorizeOutput {
+    authorization_url: String,
+}
+
+#[derive(Deserialize)]
+struct CallbackQuery {
+    state: Option<String>,
+    code: Option<String>,
+    error: Option<String>,
+}
+
+async fn authorize(
+    State(state): State<AppState>,
+    Path(service): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<AuthorizeInput>, JsonRejection>,
+) -> Response {
+    let authorization = headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok());
+    let user_id = match state.jwt.user_id(authorization).await {
+        Ok(user_id) => user_id,
+        Err(JwtError::Invalid) => return problem(StatusCode::UNAUTHORIZED, "UNAUTHORIZED"),
+        Err(JwtError::Unavailable) => {
+            return problem(StatusCode::SERVICE_UNAVAILABLE, "AUTH_UNAVAILABLE");
+        }
+    };
+    let Json(input) = match payload {
+        Ok(payload) => payload,
+        Err(_) => return problem(StatusCode::UNPROCESSABLE_ENTITY, "VALIDATION_FAILED"),
+    };
+    if !ALLOWED_CLIENT_REDIRECTS.contains(&input.redirect_uri.as_str()) {
+        return problem(StatusCode::UNPROCESSABLE_ENTITY, "REDIRECT_URI_NOT_ALLOWED");
+    }
+    let provider = match OAuth2ProviderConfig::from_env(&service) {
+        Ok(provider) => provider,
+        Err(OAuth2Error::ProviderNotFound) => {
+            return problem(StatusCode::NOT_FOUND, "SERVICE_NOT_FOUND");
+        }
+        Err(_) => return problem(StatusCode::INTERNAL_SERVER_ERROR, "SERVER_ERROR"),
+    };
+    match state
+        .oauth2
+        .authorization_url(user_id, &provider, &input.redirect_uri)
+        .await
+    {
+        Ok(authorization_url) => Json(AuthorizeOutput { authorization_url }).into_response(),
+        Err(_) => problem(StatusCode::INTERNAL_SERVER_ERROR, "SERVER_ERROR"),
+    }
+}
+
+async fn callback(
+    State(state): State<AppState>,
+    Path(service): Path<String>,
+    Query(query): Query<CallbackQuery>,
+) -> Response {
+    let Some(state_token) = query.state.as_deref() else {
+        return problem(StatusCode::BAD_REQUEST, "INVALID_STATE");
+    };
+    let client_redirect_uri = match state
+        .oauth2
+        .pending_redirect_uri(&service, state_token)
+        .await
+    {
+        Ok(uri) => uri,
+        Err(_) => return problem(StatusCode::BAD_REQUEST, "INVALID_STATE"),
+    };
+
+    if let Some(provider_error) = query.error.as_deref() {
+        if state
+            .oauth2
+            .consume_state(&service, state_token)
+            .await
+            .is_err()
+        {
+            return problem(StatusCode::BAD_REQUEST, "INVALID_STATE");
+        }
+        return redirect_with_error(&client_redirect_uri, callback_error(provider_error));
+    }
+
+    let Some(code) = query.code.as_deref() else {
+        if state
+            .oauth2
+            .consume_state(&service, state_token)
+            .await
+            .is_err()
+        {
+            return problem(StatusCode::BAD_REQUEST, "INVALID_STATE");
+        }
+        return redirect_with_error(&client_redirect_uri, "server_error");
+    };
+
+    let provider = match OAuth2ProviderConfig::from_env(&service) {
+        Ok(provider) => provider,
+        Err(_) => {
+            let _ = state.oauth2.consume_state(&service, state_token).await;
+            return redirect_with_error(&client_redirect_uri, "server_error");
+        }
+    };
+    match state
+        .oauth2
+        .exchange_code(&provider, state_token, code)
+        .await
+    {
+        Ok(result) => redirect_with_connection(&result.client_redirect_uri, result.connection_id),
+        Err(OAuth2Error::InvalidState) => problem(StatusCode::BAD_REQUEST, "INVALID_STATE"),
+        Err(_) => redirect_with_error(&client_redirect_uri, "server_error"),
+    }
+}
+
+fn callback_error(provider_error: &str) -> &'static str {
+    match provider_error {
+        "access_denied" => "access_denied",
+        "invalid_scope" | "missing_scopes" => "missing_scopes",
+        _ => "server_error",
+    }
+}
+
+fn redirect_with_connection(client_redirect_uri: &str, connection_id: uuid::Uuid) -> Response {
+    let Ok(mut url) = Url::parse(client_redirect_uri) else {
+        return problem(StatusCode::BAD_REQUEST, "INVALID_STATE");
+    };
+    url.query_pairs_mut()
+        .append_pair("status", "connected")
+        .append_pair("connectionId", &connection_id.to_string());
+    Redirect::to(url.as_str()).into_response()
+}
+
+fn redirect_with_error(client_redirect_uri: &str, error: &str) -> Response {
+    let Ok(mut url) = Url::parse(client_redirect_uri) else {
+        return problem(StatusCode::BAD_REQUEST, "INVALID_STATE");
+    };
+    url.query_pairs_mut()
+        .append_pair("status", "error")
+        .append_pair("error", error);
+    Redirect::to(url.as_str()).into_response()
+}
+
+fn problem(status: StatusCode, code: &str) -> Response {
+    let title = match code {
+        "UNAUTHORIZED" => "Unauthorized",
+        "AUTH_UNAVAILABLE" => "Authentication service unavailable",
+        "SERVICE_NOT_FOUND" => "Service not found",
+        "REDIRECT_URI_NOT_ALLOWED" => "Redirect URI not allowed",
+        "VALIDATION_FAILED" => "Validation failed",
+        "INVALID_STATE" => "Invalid OAuth2 state",
+        _ => "Server error",
+    };
+    let problem: Value = json!({
+        "type": format!("/problems/{}", code.to_ascii_lowercase().replace('_', "-")),
+        "title": title,
+        "status": status.as_u16(),
+        "code": code,
+    });
+    let mut response = (status, Json(problem)).into_response();
+    response.headers_mut().insert(
+        CONTENT_TYPE,
+        HeaderValue::from_static("application/problem+json"),
+    );
+    response
+}

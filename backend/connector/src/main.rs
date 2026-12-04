@@ -1,5 +1,7 @@
+mod auth;
 mod config;
 mod db;
+pub mod oauth2;
 mod routes;
 mod state;
 
@@ -33,10 +35,23 @@ async fn main() {
 
     let config = Config::from_env();
     let pool = db::connect_lazy(&config.database_url);
+    if let Err(e) = db::migrate(&pool).await {
+        eprintln!("cannot run database migrations: {e}");
+        process::exit(1);
+    }
+    let oauth2 = oauth2::OAuth2Service::from_env(pool.clone()).unwrap_or_else(|e| {
+        eprintln!("cannot initialize OAuth2 service: {e}");
+        process::exit(1);
+    });
+    let jwt = auth::JwtVerifier::from_env().unwrap_or_else(|e| {
+        eprintln!("cannot initialize JWT verifier: {e}");
+        process::exit(1);
+    });
 
     let app = Router::new()
         .merge(routes::health::router())
-        .with_state(AppState { pool })
+        .merge(routes::connections::router())
+        .with_state(AppState { pool, oauth2, jwt })
         .layer(TraceLayer::new_for_http())
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
