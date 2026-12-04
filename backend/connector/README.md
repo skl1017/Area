@@ -1,0 +1,134 @@
+# Connector Service: OAuth2 Providers
+
+This guide covers two separate tasks:
+
+1. Registering an OAuth2 provider so an AREA user can connect an account.
+2. Adding workflow nodes that read or write data through that provider's API.
+
+OAuth2 connection only obtains and securely stores credentials. It does not
+implement provider API calls or add provider actions to the workflow catalog.
+
+## Register a Provider
+
+Choose a stable service ID that matches the catalog entry and the URL path. It
+must be lowercase, begin with a letter, contain only lowercase letters, digits,
+or underscores, and be at most 64 characters. For example, `github`.
+
+Create an OAuth application in the provider's developer console. Configure its
+callback URL as:
+
+```text
+http://localhost:8080/api/v1/connections/<service-id>/callback
+```
+
+Replace the local URL with the public gateway URL in a deployed environment.
+The provider's callback URL must exactly match `OAUTH2_<SERVICE>_REDIRECT_URI`.
+
+Copy `backend/connector/.env.example` to `backend/connector/.env` and add a
+variable group for the service. Compose loads this file into the connector
+container. For GitHub:
+
+```dotenv
+OAUTH2_GITHUB_CLIENT_ID=your-client-id
+OAUTH2_GITHUB_CLIENT_SECRET=your-client-secret
+OAUTH2_GITHUB_AUTHORIZATION_URL=https://github.com/login/oauth/authorize
+OAUTH2_GITHUB_TOKEN_URL=https://github.com/login/oauth/access_token
+OAUTH2_GITHUB_REDIRECT_URI=http://localhost:8080/api/v1/connections/github/callback
+OAUTH2_GITHUB_SCOPES=repo
+OAUTH2_GITHUB_PKCE=true
+OAUTH2_GITHUB_CLIENT_AUTH_METHOD=client_secret_post
+```
+
+Configuration fields:
+
+| Variable suffix | Meaning |
+|---|---|
+| `CLIENT_ID` | OAuth application client ID. |
+| `CLIENT_SECRET` | Client secret; required unless auth method is `none`. |
+| `AUTHORIZATION_URL` | Provider authorization endpoint. |
+| `TOKEN_URL` | Provider token and refresh endpoint. |
+| `REDIRECT_URI` | Connector callback URL registered with the provider. |
+| `SCOPES` | Space-separated provider permissions requested during authorization. |
+| `PKCE` | Enables PKCE; defaults to `true`. Set `false` only if the provider cannot use it. |
+| `CLIENT_AUTH_METHOD` | `client_secret_post`, `client_secret_basic`, or `none`; defaults to `client_secret_post`. |
+
+Use the prefix `OAUTH2_<SERVICE-ID-IN-UPPERCASE>_` for each provider. Do not
+commit `backend/connector/.env` or put provider secrets in web or mobile
+configuration. The root `.env` separately needs `CONNECTOR_ENCRYPTION_KEY`, a
+base64-encoded 32-byte key. Generate it with `openssl rand -base64 32` and do
+not change it while encrypted connections still need to be read.
+
+## OAuth Connection Flow
+
+The client return URL is different from the provider callback URL. The current
+route accepts only these client return URLs:
+
+- `http://localhost:8081/connections/callback` (web)
+- `area://connections/callback` (mobile)
+
+The flow is:
+
+1. The signed-in client calls `POST /api/v1/connections/<service-id>/authorize`
+   with its AREA bearer token and JSON body:
+
+   ```json
+   { "redirectUri": "http://localhost:8081/connections/callback" }
+   ```
+
+2. The connector validates the bearer token, validates that client return URL,
+   creates single-use state bound to the user for ten minutes, and returns
+   `{ "authorizationUrl": "..." }`. PKCE is enabled according to provider
+   configuration.
+3. The client opens `authorizationUrl`. The provider redirects the browser to
+   the connector callback with `code` and `state` (or an OAuth error).
+4. The connector validates and consumes the state, exchanges the code, encrypts
+   the token set using AES-256-GCM envelope encryption, and stores the
+   connection in the connector database.
+5. The connector redirects to the client return URL with
+   `?status=connected&connectionId=<uuid>`, or `?status=error&error=<reason>`.
+
+The connector API does not return provider access or refresh tokens. Token
+refresh is performed by the connector service using the provider's token
+endpoint.
+
+## Fetch Provider Data
+
+Connecting an account is only the credential step. Provider data retrieval
+belongs in workflow nodes executed by Workers, not in frontend code and not in
+the connector's public API. Follow the shared `Node<T, U>` / `TriggerNode`
+contracts described in [the architecture](../../doc/ARCHITECTURE.md) and keep
+each provider operation in the shared node implementation so all Workers use
+the same code.
+
+For each provider operation:
+
+1. Decide what data the node reads or writes and which provider API endpoint
+   supports it. Check the provider's required scopes, pagination, rate limits,
+   and error responses.
+2. Add the node's metadata, declared inputs and outputs, and implementation to
+   the shared node registry. Keep the node's API client call in the Worker-side
+   node implementation; use request timeouts and handle provider pagination
+   explicitly.
+3. Give the Worker a secure way to obtain the user's token for a connection.
+   The contract reserves this for an authenticated `/internal` connector route,
+   not a public client route. **That token handoff is not implemented yet in
+   this connector.** Add it as a separate internal contract, authenticate the
+   Worker with service credentials, authorize access to the requested
+   connection, decrypt the token only inside connector, and never expose it to
+   web or mobile clients. Do not implement a public endpoint that returns
+   tokens.
+4. Use the access token only for the provider API request. When the provider
+   returns an expired-token response, refresh through connector and retry only
+   when the operation is safe to retry. If refresh returns `invalid_grant`,
+   mark the connection `paused_auth` so the user can reconnect.
+5. For trigger nodes, implement polling or webhook parsing through the
+   `TriggerNode` contract. Persist polling cursors/checkpoints through the
+   workflow execution design, deduplicate events, and respect provider rate
+   limits. Do not make a per-user provider poller in the connector.
+6. Add tests for node inputs/outputs, provider response parsing, pagination,
+   errors, and refresh behavior. Add the node to the generated catalog; clients
+   discover it from the catalog rather than maintaining a provider list.
+
+The public connection list and delete operations are also part of
+`doc/api/v0/connector.openapi.yaml`; they are separate from implementing a
+provider's data API node.
