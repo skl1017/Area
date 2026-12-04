@@ -14,3 +14,7 @@ pub fn connect_lazy(database_url: &str) -> PgPool {
             process::exit(1);
         })
 }
+
+pub async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
+    sqlx::migrate!("./migrations").run(pool).await
+}

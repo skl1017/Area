@@ -11,10 +11,12 @@ FROM deps AS lint
 RUN rustup component add rustfmt clippy
 COPY rustfmt.toml ./
 COPY src ./src
+COPY migrations ./migrations
 RUN cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings
 
 FROM deps AS build
 COPY src ./src
+COPY migrations ./migrations
 RUN touch src/main.rs && cargo build --release --locked
 
 FROM alpine:3.22
