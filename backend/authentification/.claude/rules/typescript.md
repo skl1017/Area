@@ -18,10 +18,14 @@ One file per shared resource in `src/lib/`, instantiated once: `env.ts`, `drizzl
 
 `process.env` is read only in `src/lib/env.ts`, which exports typed constants and exits at startup when a required variable is missing.
 
-| Variable       | Required                                         |
-| -------------- | ------------------------------------------------ |
-| `DATABASE_URL` | Yes                                              |
-| `PORT`         | No (default `8080`)                              |
-| `PUBLIC_URL`   | No (default `http://localhost:8080/api/v1/auth`) |
+| Variable               | Required                                         |
+| ---------------------- | ------------------------------------------------ |
+| `DATABASE_URL`         | Yes                                              |
+| `PORT`                 | No (default `8080`)                              |
+| `PUBLIC_URL`           | No (default `http://localhost:8080/api/v1/auth`) |
+| `WEB_URL`              | No (default `http://localhost:8081`)             |
+| `SMTP_URL`             | No (empty: e-mails are logged, not sent)         |
+| `MAIL_FROM`            | No (default `AREA <no-reply@area.local>`)        |
+| `JWT_PRIVATE_KEY_FILE` | No (empty: ephemeral key, development only)      |
 
 Add every new variable to `env.ts`, to `.env.example` and to this table. Never hardcode secrets, never commit `.env`.

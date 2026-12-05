@@ -59,11 +59,13 @@ export function problemResponse(description: string): ProblemResponse {
   };
 }
 
-export function problem(
+// Returns a typed response so that handlers of routes that also declare
+// JSON responses still type-check against their declared statuses.
+export function problem<S extends ContentfulStatusCode>(
   c: Context,
-  status: ContentfulStatusCode,
+  status: S,
   body: Omit<Problem, "type" | "status">,
-): Response {
+) {
   const type = `/problems/${body.code.toLowerCase().replaceAll("_", "-")}`;
   const payload: Problem = { type, status, ...body };
   return c.json(payload, status, { "Content-Type": PROBLEM_CONTENT_TYPE });
