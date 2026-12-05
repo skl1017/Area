@@ -1,31 +1,59 @@
-import { sql } from "drizzle-orm";
-import { Hono } from "hono";
-import { db } from "../lib/drizzle.js";
+import { createRoute, z } from "@hono/zod-openapi";
+import { checkPostgres } from "../lib/health.js";
+import { createRouter } from "../lib/openapi.js";
 
-const CHECK_TIMEOUT_MS = 2000;
+// ── Schemas ─────────────────────────────────────────────────────────────
 
-async function checkPostgres(): Promise<string> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error("timeout")), CHECK_TIMEOUT_MS);
-  });
-  try {
-    await Promise.race([db.execute(sql`select 1`), timeout]);
-    return "ok";
-  } catch (err) {
-    const reason = err instanceof Error ? err.message : String(err);
-    return `error: ${reason.slice(0, 100)}`;
-  } finally {
-    clearTimeout(timer);
-  }
-}
+const LiveSchema = z.object({ status: z.literal("ok") });
 
-export const health = new Hono();
-
-health.get("/live", (c) => c.json({ status: "ok" }));
-
-health.get("/ready", async (c) => {
-  const checks = { postgres: await checkPostgres() };
-  const ok = Object.values(checks).every((v) => v === "ok");
-  return c.json({ status: ok ? "ok" : "error", checks }, ok ? 200 : 503);
+const ReadySchema = z.object({
+  status: z.enum(["ok", "error"]),
+  checks: z.record(z.string(), z.string()),
 });
+
+// ── Routes ──────────────────────────────────────────────────────────────
+
+// The gateway never routes /health/*: these routes are hidden from the
+// public OpenAPI document, but still declared and typed like the others.
+const liveRoute = createRoute({
+  method: "get",
+  path: "/live",
+  hide: true,
+  responses: {
+    200: {
+      description: "Process is up",
+      content: { "application/json": { schema: LiveSchema } },
+    },
+  },
+});
+
+const readyRoute = createRoute({
+  method: "get",
+  path: "/ready",
+  hide: true,
+  responses: {
+    200: {
+      description: "All dependencies are reachable",
+      content: { "application/json": { schema: ReadySchema } },
+    },
+    503: {
+      description: "At least one dependency is unreachable",
+      content: { "application/json": { schema: ReadySchema } },
+    },
+  },
+});
+
+// ── Router ──────────────────────────────────────────────────────────────
+
+export const health = createRouter()
+  // [GET] /live
+  .openapi(liveRoute, (c) => c.json({ status: "ok" as const }, 200))
+
+  // [GET] /ready
+  .openapi(readyRoute, async (c) => {
+    const checks = { postgres: await checkPostgres() };
+    const ok = Object.values(checks).every((v) => v === "ok");
+    return ok
+      ? c.json({ status: "ok" as const, checks }, 200)
+      : c.json({ status: "error" as const, checks }, 503);
+  });
