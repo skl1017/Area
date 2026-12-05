@@ -13,23 +13,13 @@ import {
 } from "drizzle-orm/pg-core";
 import { uuidv7 } from "../lib/uuid.js";
 
-// Column names are camelCase here and snake_case in the database
-// (casing: "snake_case" in src/lib/drizzle.ts and drizzle.config.ts).
-//
-// Secrets: the local password is hashed with Argon2id; every other secret
-// (refresh token, e-mail token, AREA code, client secret) is random with high
-// entropy and stored as its SHA-256 in hex, never in clear.
-
 const tstz = () => timestamp({ withTimezone: true });
 const createdAt = () => tstz().notNull().defaultNow();
 const id = () => uuid().primaryKey().$defaultFn(uuidv7);
 
-// ── Enums ───────────────────────────────────────────────────────────────
-
 export const locale = pgEnum("locale", ["fr", "en"]);
 const OIDC_PROVIDERS = ["google", "microsoft"] as const;
 export const oidcProvider = pgEnum("oidc_provider", OIDC_PROVIDERS);
-// How an account logs in: "local" is e-mail + password, the others are OIDC.
 export const accountProvider = pgEnum("account_provider", [
   "local",
   ...OIDC_PROVIDERS,
@@ -40,9 +30,6 @@ export const signingKeyStatus = pgEnum("signing_key_status", [
   "retired",
 ]);
 
-// ── User to machine ─────────────────────────────────────────────────────
-
-// A person. id is the JWT `sub`. How they log in lives in accounts.
 export const users = pgTable(
   "users",
   {
@@ -59,10 +46,6 @@ export const users = pgTable(
   (t) => [uniqueIndex("users_email_lower_key").on(sql`lower(${t.email})`)],
 );
 
-// One way for a user to log in, at most one per provider:
-// - "local": passwordHash (Argon2id) set, providerAccountId and email null;
-// - OIDC ("google", …): providerAccountId (the provider's `sub`) and email
-//   (as given by the provider) set, passwordHash null.
 export const accounts = pgTable(
   "accounts",
   {
@@ -96,9 +79,6 @@ export const accounts = pgTable(
   ],
 );
 
-// Opaque refresh tokens, rotated on every use. replacedBy points to the token
-// issued by the rotation: presenting a token that was already replaced is a
-// reuse, and revokes its whole family.
 export const refreshTokens = pgTable(
   "refresh_tokens",
   {
@@ -119,7 +99,6 @@ export const refreshTokens = pgTable(
   ],
 );
 
-// Single-use e-mail confirmation tokens, valid 24 h.
 export const emailVerificationTokens = pgTable(
   "email_verification_tokens",
   {
@@ -134,9 +113,6 @@ export const emailVerificationTokens = pgTable(
   (t) => [index("email_verification_tokens_user_id_idx").on(t.userId)],
 );
 
-// Pending OIDC login, from /oidc/{provider}/start to /callback. state, nonce
-// and codeVerifier belong to auth-service's own flow with the provider; the
-// client* columns are what the client sent, checked again on /oidc/token.
 export const oidcLoginRequests = pgTable("oidc_login_requests", {
   state: text().primaryKey(),
   provider: oidcProvider().notNull(),
@@ -149,8 +125,6 @@ export const oidcLoginRequests = pgTable("oidc_login_requests", {
   createdAt: createdAt(),
 });
 
-// Single-use AREA code returned to the client after an OIDC login, valid
-// 60 s, exchanged on /oidc/token with the client's PKCE verifier.
 export const oidcAuthorizationCodes = pgTable(
   "oidc_authorization_codes",
   {
@@ -167,11 +141,6 @@ export const oidcAuthorizationCodes = pgTable(
   (t) => [index("oidc_authorization_codes_user_id_idx").on(t.userId)],
 );
 
-// ── Machine to machine ──────────────────────────────────────────────────
-
-// Internal services authenticated with client_credentials on /oauth/token.
-// A token gets `sub = svc:<clientId>`, an `aud` taken from allowedAudiences
-// (the target service) and a `scope` within allowedScopes.
 export const serviceClients = pgTable("service_clients", {
   clientId: text().primaryKey(),
   secretHash: text().notNull(),
@@ -187,8 +156,6 @@ export const serviceClients = pgTable("service_clients", {
   disabledAt: tstz(),
 });
 
-// ── Signing keys ────────────────────────────────────────────────────────
-
 export type PublicJwk = {
   kty: "OKP";
   crv: "Ed25519";
@@ -198,9 +165,6 @@ export type PublicJwk = {
   use: "sig";
 };
 
-// Public half of the Ed25519 keys published on /.well-known/jwks.json.
-// Private keys are Docker secrets and never stored here. At most one key is
-// active; retiring keys stay in the JWKS until every token they signed expired.
 export const signingKeys = pgTable(
   "signing_keys",
   {
