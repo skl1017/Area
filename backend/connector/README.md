@@ -91,6 +91,23 @@ The connector API does not return provider access or refresh tokens. Token
 refresh is performed by the connector service using the provider's token
 endpoint.
 
+### Local OAuth Testing Without an AREA Token
+
+The normal authorize route requires a valid AREA bearer token. For local
+provider-flow testing only, set both variables in the ignored
+`backend/connector/.env` file:
+
+```dotenv
+APP_ENV=development
+CONNECTOR_DEV_AUTH_BYPASS=true
+```
+
+Restart the connector after changing the file. The connector uses the fixed
+local test user ID `00000000-0000-0000-0000-000000000001` for authorization
+state and the resulting connection. The bypass is off by default and startup
+fails if it is enabled unless `APP_ENV=development`. Remove the bypass setting
+after testing so that route access again requires a valid AREA bearer token.
+
 ## Fetch Provider Data
 
 Connecting an account is only the credential step. Provider data retrieval

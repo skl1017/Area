@@ -54,7 +54,7 @@ async fn authorize(
     let authorization = headers
         .get(axum::http::header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok());
-    let user_id = match state.jwt.user_id(authorization).await {
+    let user_id = match state.auth.user_id(authorization).await {
         Ok(user_id) => user_id,
         Err(JwtError::Invalid) => return problem(StatusCode::UNAUTHORIZED, "UNAUTHORIZED"),
         Err(JwtError::Unavailable) => {

@@ -15,7 +15,12 @@ use uuid::Uuid;
 const JWKS_CACHE_TTL: Duration = Duration::from_secs(300);
 
 #[derive(Clone)]
-pub struct JwtVerifier {
+pub struct Authenticator {
+    verifier: Option<JwtVerifier>,
+}
+
+#[derive(Clone)]
+struct JwtVerifier {
     client: Client,
     jwks_url: Url,
     issuer: Option<String>,
@@ -74,7 +79,7 @@ pub enum JwtError {
 }
 
 impl JwtVerifier {
-    pub fn from_env() -> Result<Self, String> {
+    fn from_env() -> Result<Self, String> {
         let jwks_url = env::var("AUTH_JWKS_URL")
             .unwrap_or_else(|_| "http://auth:8080/.well-known/jwks.json".into());
         let jwks_url = Url::parse(&jwks_url).map_err(|_| "invalid AUTH_JWKS_URL".to_owned())?;
@@ -192,9 +197,56 @@ impl JwtVerifier {
     }
 }
 
+impl Authenticator {
+    pub fn from_env() -> Result<Self, String> {
+        let development_bypass = development_bypass_enabled(
+            env::var("APP_ENV").ok().as_deref(),
+            env::var("CONNECTOR_DEV_AUTH_BYPASS").ok().as_deref(),
+        )?;
+        let verifier = if development_bypass {
+            None
+        } else {
+            Some(JwtVerifier::from_env()?)
+        };
+        Ok(Self { verifier })
+    }
+
+    pub async fn user_id(&self, authorization: Option<&str>) -> Result<Uuid, JwtError> {
+        match &self.verifier {
+            Some(verifier) => verifier.user_id(authorization).await,
+            None => Ok(Uuid::from_u128(1)),
+        }
+    }
+}
+
+fn development_bypass_enabled(
+    app_environment: Option<&str>,
+    bypass_setting: Option<&str>,
+) -> Result<bool, String> {
+    match bypass_setting {
+        None | Some("false") => Ok(false),
+        Some("true") if app_environment == Some("development") => Ok(true),
+        Some("true") => Err("CONNECTOR_DEV_AUTH_BYPASS requires APP_ENV=development".into()),
+        Some(_) => Err("CONNECTOR_DEV_AUTH_BYPASS must be true or false".into()),
+    }
+}
+
 fn decode_json<T: for<'de> Deserialize<'de>>(segment: &str) -> Result<T, JwtError> {
     let decoded = URL_SAFE_NO_PAD
         .decode(segment)
         .map_err(|_| JwtError::Invalid)?;
     serde_json::from_slice(&decoded).map_err(|_| JwtError::Invalid)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::development_bypass_enabled;
+
+    #[test]
+    fn development_bypass_requires_explicit_development_environment() {
+        assert!(!development_bypass_enabled(None, None).unwrap());
+        assert!(development_bypass_enabled(Some("development"), Some("true")).unwrap());
+        assert!(development_bypass_enabled(Some("production"), Some("true")).is_err());
+        assert!(development_bypass_enabled(Some("development"), Some("yes")).is_err());
+    }
 }

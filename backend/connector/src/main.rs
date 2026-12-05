@@ -43,15 +43,15 @@ async fn main() {
         eprintln!("cannot initialize OAuth2 service: {e}");
         process::exit(1);
     });
-    let jwt = auth::JwtVerifier::from_env().unwrap_or_else(|e| {
-        eprintln!("cannot initialize JWT verifier: {e}");
+    let auth = auth::Authenticator::from_env().unwrap_or_else(|e| {
+        eprintln!("cannot initialize connector authentication: {e}");
         process::exit(1);
     });
 
     let app = Router::new()
         .merge(routes::health::router())
         .merge(routes::connections::router())
-        .with_state(AppState { pool, oauth2, jwt })
+        .with_state(AppState { pool, oauth2, auth })
         .layer(TraceLayer::new_for_http())
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
