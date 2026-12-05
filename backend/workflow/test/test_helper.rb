@@ -48,6 +48,7 @@ class ActiveSupport::TestCase
   parallelize(workers: 1)
 
   setup do
+    Outbox.delete_all
     WorkflowVersion.delete_all
     Workflow.delete_all
   end

@@ -10,6 +10,7 @@ services:
       JWKS_URL: ${JWKS_URL:-http://authentification:8080/.well-known/jwks.json}
       JWT_ISSUER: ${JWT_ISSUER:-https://area.local/auth}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-area-api}
+      OUTBOX_RELAY: ${WORKFLOW_OUTBOX_RELAY:-true}
     depends_on:
       postgres:
         condition: service_healthy

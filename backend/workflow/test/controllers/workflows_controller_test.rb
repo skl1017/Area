@@ -20,6 +20,7 @@ class WorkflowsControllerTest < ActionDispatch::IntegrationTest
          headers: auth_headers(sub: USER_A).merge("Content-Type" => "application/json")
     assert_response :created
     assert_response_schema_confirm
+    location = response.headers["Location"]
     workflow_id = JSON.parse(response.body)["id"]
 
     get "/api/v1/workflows/#{workflow_id}", headers: auth_headers(sub: USER_A)
@@ -88,6 +89,39 @@ class WorkflowsControllerTest < ActionDispatch::IntegrationTest
     assert_raises(ActiveRecord::ReadOnlyRecord) do
       version.update!(definition: {})
     end
+  end
+
+  test "test enqueue workflow.run with mode test" do
+    post "/api/v1/workflows",
+         params: sample_payload.to_json,
+         headers: auth_headers(sub: USER_A).merge("Content-Type" => "application/json")
+    workflow_id = JSON.parse(response.body)["id"]
+
+    post "/api/v1/workflows/#{workflow_id}/test",
+         params: { triggerData: { title: "demo" } }.to_json,
+         headers: auth_headers(sub: USER_A).merge("Content-Type" => "application/json")
+    assert_response :accepted
+    assert_response_schema_confirm(202)
+    body = JSON.parse(response.body)
+    assert_equal workflow_id, body["workflowId"]
+    assert response.headers["Location"].include?(body["runId"])
+
+    outbox = Outbox.pending.sole
+    assert_equal "workflow.run", outbox.routing_key
+    assert_equal "test", outbox.payload.dig("data", "mode")
+    assert_equal body["runId"], outbox.payload.dig("data", "runId")
+  end
+
+  test "test returns 409 when workflow needs update" do
+    post "/api/v1/workflows",
+         params: sample_payload.to_json,
+         headers: auth_headers(sub: USER_A).merge("Content-Type" => "application/json")
+    workflow_id = JSON.parse(response.body)["id"]
+    Workflow.find(workflow_id).update!(status: "needs_update")
+
+    post "/api/v1/workflows/#{workflow_id}/test", headers: auth_headers(sub: USER_A)
+    assert_response :conflict
+    assert_equal "WORKFLOW_NEEDS_UPDATE", JSON.parse(response.body)["code"]
   end
 
   private
