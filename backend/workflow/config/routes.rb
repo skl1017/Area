@@ -5,6 +5,10 @@ Rails.application.routes.draw do
   get "/about.json", to: "about#show", format: false
 
   scope "/api/v1" do
-    resources :workflows, only: %i[index show create update destroy]
+    resources :workflows, only: %i[index show create update destroy] do
+      member do
+        post :test
+      end
+    end
   end
 end

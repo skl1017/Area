@@ -55,6 +55,27 @@ class WorkflowsController < ApplicationController
     head :no_content
   end
 
+  def test
+    workflow = find_owned_workflow!
+    payload = parse_optional_body
+
+    trigger_data = payload["triggerData"]
+    if trigger_data && !trigger_data.is_a?(Hash)
+      raise ApiProblem.validation_failed(
+        [ { location: "body.triggerData", code: "VALIDATION_FAILED", message: "must be an object" } ]
+      )
+    end
+
+    result = WorkflowTestRunner.new(
+      workflow: workflow,
+      user_id: current_user_id,
+      trigger_data: trigger_data
+    ).call
+
+    response.set_header("Location", "/api/v1/runs/#{result[:runId]}")
+    render json: result, status: :accepted
+  end
+
   private
 
   def find_owned_workflow!
@@ -64,6 +85,23 @@ class WorkflowsController < ApplicationController
   def parsed_body
     raw = request.raw_post
     JSON.parse(raw)
+  rescue JSON::ParserError
+    raise ApiProblem.validation_failed(
+      [ { location: "body", code: "VALIDATION_FAILED", message: "invalid JSON" } ]
+    )
+  end
+
+  def parse_optional_body
+    raw = request.raw_post
+    return {} if raw.blank?
+
+    payload = JSON.parse(raw)
+    unless payload.is_a?(Hash)
+      raise ApiProblem.validation_failed(
+        [ { location: "body", code: "VALIDATION_FAILED", message: "must be a JSON object" } ]
+      )
+    end
+    payload
   rescue JSON::ParserError
     raise ApiProblem.validation_failed(
       [ { location: "body", code: "VALIDATION_FAILED", message: "invalid JSON" } ]

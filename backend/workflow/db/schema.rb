@@ -10,11 +10,20 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2025_12_05_120000) do
+ActiveRecord::Schema[8.1].define(version: 2025_12_05_130000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
-  create_table "workflow_versions", primary_key: [ "workflow_id", "version" ], force: :cascade do |t|
+  create_table "outbox", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.string "exchange", null: false
+    t.string "routing_key", null: false
+    t.jsonb "payload", default: {}, null: false
+    t.datetime "created_at", default: -> { "CURRENT_TIMESTAMP" }, null: false
+    t.datetime "sent_at"
+    t.index ["created_at"], name: "index_outbox_pending", where: "(sent_at IS NULL)"
+  end
+
+  create_table "workflow_versions", primary_key: ["workflow_id", "version"], force: :cascade do |t|
     t.uuid "workflow_id", null: false
     t.integer "version", null: false
     t.jsonb "definition", default: {}, null: false
@@ -31,7 +40,7 @@ ActiveRecord::Schema[8.1].define(version: 2025_12_05_120000) do
     t.datetime "deleted_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.index [ "user_id", "updated_at", "id" ], name: "index_workflows_on_user_pagination", order: { updated_at: :desc, id: :desc }, where: "(deleted_at IS NULL)"
+    t.index ["user_id", "updated_at", "id"], name: "index_workflows_on_user_pagination", order: { updated_at: :desc, id: :desc }, where: "(deleted_at IS NULL)"
   end
 
   add_foreign_key "workflow_versions", "workflows", on_delete: :cascade
