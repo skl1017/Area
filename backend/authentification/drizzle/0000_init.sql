@@ -1,7 +1,6 @@
 CREATE TYPE "public"."account_provider" AS ENUM('local', 'google', 'microsoft');--> statement-breakpoint
 CREATE TYPE "public"."locale" AS ENUM('fr', 'en');--> statement-breakpoint
 CREATE TYPE "public"."oidc_provider" AS ENUM('google', 'microsoft');--> statement-breakpoint
-CREATE TYPE "public"."signing_key_status" AS ENUM('active', 'retiring', 'retired');--> statement-breakpoint
 CREATE TABLE "accounts" (
 	"id" uuid PRIMARY KEY NOT NULL,
 	"user_id" uuid NOT NULL,
@@ -70,14 +69,6 @@ CREATE TABLE "service_clients" (
 	"disabled_at" timestamp with time zone
 );
 --> statement-breakpoint
-CREATE TABLE "signing_keys" (
-	"kid" text PRIMARY KEY NOT NULL,
-	"public_jwk" jsonb NOT NULL,
-	"status" "signing_key_status" DEFAULT 'active' NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"retired_at" timestamp with time zone
-);
---> statement-breakpoint
 CREATE TABLE "users" (
 	"id" uuid PRIMARY KEY NOT NULL,
 	"email" text NOT NULL,
@@ -95,5 +86,4 @@ CREATE INDEX "email_verification_tokens_user_id_idx" ON "email_verification_toke
 CREATE INDEX "oidc_authorization_codes_user_id_idx" ON "oidc_authorization_codes" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "refresh_tokens_family_id_idx" ON "refresh_tokens" USING btree ("family_id");--> statement-breakpoint
 CREATE INDEX "refresh_tokens_user_id_idx" ON "refresh_tokens" USING btree ("user_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "signing_keys_single_active_key" ON "signing_keys" USING btree ("status") WHERE "signing_keys"."status" = 'active';--> statement-breakpoint
 CREATE UNIQUE INDEX "users_email_lower_key" ON "users" USING btree (lower("email"));

@@ -1,5 +1,5 @@
 {
-  "id": "7a1c0631-ca85-4ecd-897e-1395ca8e3d67",
+  "id": "3c7fd973-ed06-4181-bdda-c27b4d089331",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -500,69 +500,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.signing_keys": {
-      "name": "signing_keys",
-      "schema": "",
-      "columns": {
-        "kid": {
-          "name": "kid",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "public_jwk": {
-          "name": "public_jwk",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "signing_key_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'active'"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "retired_at": {
-          "name": "retired_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "signing_keys_single_active_key": {
-          "name": "signing_keys_single_active_key",
-          "columns": [
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"signing_keys\".\"status\" = 'active'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.users": {
       "name": "users",
       "schema": "",
@@ -657,15 +594,6 @@
       "values": [
         "google",
         "microsoft"
-      ]
-    },
-    "public.signing_key_status": {
-      "name": "signing_key_status",
-      "schema": "public",
-      "values": [
-        "active",
-        "retiring",
-        "retired"
       ]
     }
   },

@@ -2,7 +2,6 @@ import { sql } from "drizzle-orm";
 import {
   check,
   index,
-  jsonb,
   pgTable,
   text,
   timestamp,
@@ -11,13 +10,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { uuidv7 } from "../lib/uuid.js";
-import {
-  accountProvider,
-  locale,
-  oidcProvider,
-  signingKeyStatus,
-} from "./enums.js";
-import type { PublicJwk } from "./types.js";
+import { accountProvider, locale, oidcProvider } from "./enums.js";
 
 const tstz = () => timestamp({ withTimezone: true });
 const createdAt = () => tstz().notNull().defaultNow();
@@ -148,19 +141,3 @@ export const serviceClients = pgTable("service_clients", {
   createdAt: createdAt(),
   disabledAt: tstz(),
 });
-
-export const signingKeys = pgTable(
-  "signing_keys",
-  {
-    kid: text().primaryKey(),
-    publicJwk: jsonb().$type<PublicJwk>().notNull(),
-    status: signingKeyStatus().notNull().default("active"),
-    createdAt: createdAt(),
-    retiredAt: tstz(),
-  },
-  (t) => [
-    uniqueIndex("signing_keys_single_active_key")
-      .on(t.status)
-      .where(sql`${t.status} = 'active'`),
-  ],
-);

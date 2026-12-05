@@ -7,8 +7,3 @@ export const accountProvider = pgEnum("account_provider", [
   "local",
   ...OIDC_PROVIDERS,
 ]);
-export const signingKeyStatus = pgEnum("signing_key_status", [
-  "active",
-  "retiring",
-  "retired",
-]);
