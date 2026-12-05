@@ -18,10 +18,10 @@ One file per shared resource in `src/lib/`, instantiated once: `env.ts`, `drizzl
 
 `process.env` is read only in `src/lib/env.ts`, which exports typed constants and exits at startup when a required variable is missing.
 
-| Variable       | Required                             |
-| -------------- | ------------------------------------ |
-| `DATABASE_URL` | Yes                                  |
-| `PORT`         | No (default `8080`)                  |
-| `PUBLIC_URL`   | No (default `http://localhost:8080`) |
+| Variable       | Required                                         |
+| -------------- | ------------------------------------------------ |
+| `DATABASE_URL` | Yes                                              |
+| `PORT`         | No (default `8080`)                              |
+| `PUBLIC_URL`   | No (default `http://localhost:8080/api/v1/auth`) |
 
-Add every new variable to `env.ts` and to this table. Never hardcode secrets, never commit `.env`.
+Add every new variable to `env.ts`, to `.env.example` and to this table. Never hardcode secrets, never commit `.env`.
