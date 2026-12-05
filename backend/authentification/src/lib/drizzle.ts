@@ -1,6 +1,7 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import * as schema from "../db/schema.js";
+import * as relations from "../db/relations.js";
+import * as tables from "../db/schema.js";
 import { DATABASE_URL } from "./env.js";
 import { log } from "./logger.js";
 
@@ -12,4 +13,7 @@ export const client = postgres(DATABASE_URL, {
   onnotice: (notice) => log("postgres notice", { message: notice.message }),
 });
 // camelCase in TypeScript, snake_case in the database (same as drizzle.config.ts).
-export const db = drizzle(client, { schema, casing: "snake_case" });
+export const db = drizzle(client, {
+  schema: { ...tables, ...relations },
+  casing: "snake_case",
+});
