@@ -3,7 +3,6 @@ import {
   check,
   index,
   jsonb,
-  pgEnum,
   pgTable,
   text,
   timestamp,
@@ -12,23 +11,17 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { uuidv7 } from "../lib/uuid.js";
+import {
+  accountProvider,
+  locale,
+  oidcProvider,
+  signingKeyStatus,
+} from "./enums.js";
+import type { PublicJwk } from "./types.js";
 
 const tstz = () => timestamp({ withTimezone: true });
 const createdAt = () => tstz().notNull().defaultNow();
 const id = () => uuid().primaryKey().$defaultFn(uuidv7);
-
-export const locale = pgEnum("locale", ["fr", "en"]);
-const OIDC_PROVIDERS = ["google", "microsoft"] as const;
-export const oidcProvider = pgEnum("oidc_provider", OIDC_PROVIDERS);
-export const accountProvider = pgEnum("account_provider", [
-  "local",
-  ...OIDC_PROVIDERS,
-]);
-export const signingKeyStatus = pgEnum("signing_key_status", [
-  "active",
-  "retiring",
-  "retired",
-]);
 
 export const users = pgTable(
   "users",
@@ -155,15 +148,6 @@ export const serviceClients = pgTable("service_clients", {
   createdAt: createdAt(),
   disabledAt: tstz(),
 });
-
-export type PublicJwk = {
-  kty: "OKP";
-  crv: "Ed25519";
-  x: string;
-  kid: string;
-  alg: "EdDSA";
-  use: "sig";
-};
 
 export const signingKeys = pgTable(
   "signing_keys",
