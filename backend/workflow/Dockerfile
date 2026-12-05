@@ -43,4 +43,6 @@ USER app
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=3s --start-period=15s --retries=5 \
     CMD ["ruby", "-rnet/http", "-e", "exit(Net::HTTP.get_response(URI(\"http://localhost:#{ENV.fetch('PORT', '8080')}/health/ready\")).is_a?(Net::HTTPSuccess) ? 0 : 1)"]
+RUN chmod +x bin/docker-entrypoint
+ENTRYPOINT ["./bin/docker-entrypoint"]
 CMD ["bundle", "exec", "puma", "-C", "config/puma.rb"]
