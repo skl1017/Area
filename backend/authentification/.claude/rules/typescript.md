@@ -1,0 +1,27 @@
+# TypeScript
+
+- `strict: true` and `noUncheckedIndexedAccess: true` stay enabled in `tsconfig.json`.
+- ESM with `NodeNext`: relative imports end in `.js`.
+- No `any`, except to wrap an untyped external value at a boundary, with a comment explaining why.
+- Exported functions and middleware have explicit return types or rely on Hono generics for inference. Never widen a type to silence an error: fix the type.
+- Before declaring a change done: `npm run typecheck`, `npm run lint`, `npm run format:check`.
+
+---
+
+# Singletons
+
+One file per shared resource in `src/lib/`, instantiated once: `env.ts`, `drizzle.ts` (the only place the postgres client and `db` are created), `logger.ts`. Log through `log()`, never `console.log` elsewhere.
+
+---
+
+# Environment Variables
+
+`process.env` is read only in `src/lib/env.ts`, which exports typed constants and exits at startup when a required variable is missing.
+
+| Variable       | Required                                         |
+| -------------- | ------------------------------------------------ |
+| `DATABASE_URL` | Yes                                              |
+| `PORT`         | No (default `8080`)                              |
+| `PUBLIC_URL`   | No (default `http://localhost:8080/api/v1/auth`) |
+
+Add every new variable to `env.ts`, to `.env.example` and to this table. Never hardcode secrets, never commit `.env`.
