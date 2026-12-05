@@ -1,5 +1,5 @@
 {
-  "id": "3c7fd973-ed06-4181-bdda-c27b4d089331",
+  "id": "62b6d35c-536d-49d3-bfdf-12745dca1630",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -361,12 +361,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "replaced_by": {
-          "name": "replaced_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "expires_at": {
           "name": "expires_at",
           "type": "timestamp with time zone",
@@ -484,12 +478,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
-        },
-        "disabled_at": {
-          "name": "disabled_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {},

@@ -74,7 +74,6 @@ export const refreshTokens = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     tokenHash: text().notNull().unique("refresh_tokens_token_hash_key"),
     familyId: uuid().notNull(),
-    replacedBy: uuid(),
     expiresAt: tstz().notNull(),
     revokedAt: tstz(),
     createdAt: createdAt(),
@@ -139,5 +138,4 @@ export const serviceClients = pgTable("service_clients", {
     .notNull()
     .default(sql`'{}'::text[]`),
   createdAt: createdAt(),
-  disabledAt: tstz(),
 });

@@ -53,7 +53,6 @@ CREATE TABLE "refresh_tokens" (
 	"user_id" uuid NOT NULL,
 	"token_hash" text NOT NULL,
 	"family_id" uuid NOT NULL,
-	"replaced_by" uuid,
 	"expires_at" timestamp with time zone NOT NULL,
 	"revoked_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -65,8 +64,7 @@ CREATE TABLE "service_clients" (
 	"secret_hash" text NOT NULL,
 	"allowed_scopes" text[] DEFAULT '{}'::text[] NOT NULL,
 	"allowed_audiences" text[] DEFAULT '{}'::text[] NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"disabled_at" timestamp with time zone
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "users" (
