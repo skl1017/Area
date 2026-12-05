@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  check,
   index,
   jsonb,
   pgEnum,
@@ -15,7 +16,7 @@ import { uuidv7 } from "../lib/uuid.js";
 // Column names are camelCase here and snake_case in the database
 // (casing: "snake_case" in src/lib/drizzle.ts and drizzle.config.ts).
 //
-// Secrets: the user password is hashed with Argon2id; every other secret
+// Secrets: the local password is hashed with Argon2id; every other secret
 // (refresh token, e-mail token, AREA code, client secret) is random with high
 // entropy and stored as its SHA-256 in hex, never in clear.
 
@@ -26,7 +27,13 @@ const id = () => uuid().primaryKey().$defaultFn(uuidv7);
 // ── Enums ───────────────────────────────────────────────────────────────
 
 export const locale = pgEnum("locale", ["fr", "en"]);
-export const oidcProvider = pgEnum("oidc_provider", ["google", "microsoft"]);
+const OIDC_PROVIDERS = ["google", "microsoft"] as const;
+export const oidcProvider = pgEnum("oidc_provider", OIDC_PROVIDERS);
+// How an account logs in: "local" is e-mail + password, the others are OIDC.
+export const accountProvider = pgEnum("account_provider", [
+  "local",
+  ...OIDC_PROVIDERS,
+]);
 export const signingKeyStatus = pgEnum("signing_key_status", [
   "active",
   "retiring",
@@ -35,13 +42,12 @@ export const signingKeyStatus = pgEnum("signing_key_status", [
 
 // ── User to machine ─────────────────────────────────────────────────────
 
-// id is the JWT `sub`. passwordHash is null for an OIDC-only account.
+// A person. id is the JWT `sub`. How they log in lives in accounts.
 export const users = pgTable(
   "users",
   {
     id: id(),
     email: text().notNull(),
-    passwordHash: text(),
     emailVerifiedAt: tstz(),
     locale: locale().notNull().default("fr"),
     createdAt: createdAt(),
@@ -53,25 +59,40 @@ export const users = pgTable(
   (t) => [uniqueIndex("users_email_lower_key").on(sql`lower(${t.email})`)],
 );
 
-// OIDC identities linked to an account.
-export const userIdentities = pgTable(
-  "user_identities",
+// One way for a user to log in, at most one per provider:
+// - "local": passwordHash (Argon2id) set, providerAccountId and email null;
+// - OIDC ("google", …): providerAccountId (the provider's `sub`) and email
+//   (as given by the provider) set, passwordHash null.
+export const accounts = pgTable(
+  "accounts",
   {
     id: id(),
     userId: uuid()
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    provider: oidcProvider().notNull(),
-    providerSubject: text().notNull(),
-    email: text().notNull(),
-    linkedAt: createdAt(),
+    provider: accountProvider().notNull(),
+    providerAccountId: text(),
+    email: text(),
+    passwordHash: text(),
+    createdAt: createdAt(),
+    updatedAt: tstz()
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
   },
   (t) => [
-    unique("user_identities_provider_subject_key").on(
+    unique("accounts_user_id_provider_key").on(t.userId, t.provider),
+    unique("accounts_provider_account_id_key").on(
       t.provider,
-      t.providerSubject,
+      t.providerAccountId,
     ),
-    index("user_identities_user_id_idx").on(t.userId),
+    check(
+      "accounts_credentials_match_provider",
+      sql`case when ${t.provider} = 'local'
+        then ${t.passwordHash} is not null and ${t.providerAccountId} is null and ${t.email} is null
+        else ${t.passwordHash} is null and ${t.providerAccountId} is not null and ${t.email} is not null
+      end`,
+    ),
   ],
 );
 
