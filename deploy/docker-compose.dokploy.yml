@@ -2,6 +2,10 @@
 # by the custom command of each Dokploy compose (ADR 0009). Not used locally.
 
 services:
+  connector:
+    environment:
+      CONNECTOR_ENCRYPTION_KEY: ${CONNECTOR_ENCRYPTION_KEY:?CONNECTOR_ENCRYPTION_KEY is required for deployed connector}
+
   gateway:
     # Exposed by Dokploy's Traefik through the domain only: no host port, so
     # prod and staging can share the host.

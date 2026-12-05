@@ -54,9 +54,11 @@ Configuration fields:
 
 Use the prefix `OAUTH2_<SERVICE-ID-IN-UPPERCASE>_` for each provider. Do not
 commit `backend/connector/.env` or put provider secrets in web or mobile
-configuration. The root `.env` separately needs `CONNECTOR_ENCRYPTION_KEY`, a
-base64-encoded 32-byte key. Generate it with `openssl rand -base64 32` and do
-not change it while encrypted connections still need to be read.
+configuration. Local Compose and CI fall back to a public development-only
+encryption key if the root `.env` leaves `CONNECTOR_ENCRYPTION_KEY` empty. Set
+a unique base64-encoded 32-byte key for persisted local data and deployments;
+Dokploy requires it explicitly. Generate it with `openssl rand -base64 32` and
+do not change it while encrypted connections still need to be read.
 
 ## OAuth Connection Flow
 

@@ -8,7 +8,8 @@ services:
     environment:
       PORT: "8080"
       DATABASE_URL: postgres://connector_svc:${CONNECTOR_DB_PASSWORD:-dev-connector}@postgres:5432/connector_db
-      CONNECTOR_ENCRYPTION_KEY: ${CONNECTOR_ENCRYPTION_KEY:?CONNECTOR_ENCRYPTION_KEY is required}
+      # Public development-only key for local Compose and CI; Dokploy overrides this with a required secret.
+      CONNECTOR_ENCRYPTION_KEY: ${CONNECTOR_ENCRYPTION_KEY:-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
     depends_on:
       postgres:
         condition: service_healthy
