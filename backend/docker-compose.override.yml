@@ -1,5 +1,5 @@
 # Development overrides, loaded by `make dev`.
-# Publishes the infrastructure on localhost only, for psql and the RabbitMQ UI.
+# Publishes the infrastructure on localhost only, for psql, the RabbitMQ UI and the Mailpit UI.
 
 services:
   postgres:
@@ -9,3 +9,6 @@ services:
     ports:
       - "127.0.0.1:5672:5672"
       - "127.0.0.1:15672:15672"
+  mailpit:
+    ports:
+      - "127.0.0.1:8025:8025"
