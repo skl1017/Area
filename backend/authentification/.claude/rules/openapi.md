@@ -21,6 +21,7 @@ All routes use `@hono/zod-openapi`. The OpenAPI document is generated from the c
 
 ```typescript
 import { swaggerUI } from "@hono/swagger-ui";
+import { PUBLIC_BASE_PATH, PUBLIC_ORIGIN } from "./lib/env.js";
 import { createRouter } from "./lib/openapi.js";
 
 const app = createRouter();
@@ -28,11 +29,17 @@ const app = createRouter();
 app.route("/health", health);
 // …other domain routers
 
-app.doc("/doc", {
-  openapi: "3.0.0",
+// Under the path of PUBLIC_URL: the gateway forwards that prefix as is.
+// Never hardcode that prefix.
+app.doc31(`${PUBLIC_BASE_PATH}/doc`, {
+  openapi: "3.1.0",
   info: { title: "AREA auth-service", version: "0.1.0" },
+  servers: [{ url: PUBLIC_ORIGIN }],
 });
-app.get("/ui", swaggerUI({ url: "/doc" }));
+app.get(
+  `${PUBLIC_BASE_PATH}/ui`,
+  swaggerUI({ url: `${PUBLIC_BASE_PATH}/doc` }),
+);
 ```
 
 ---
