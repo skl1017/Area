@@ -1,6 +1,7 @@
 import type { Server } from "node:http";
 import { serve } from "@hono/node-server";
 import { swaggerUI } from "@hono/swagger-ui";
+import { migrateDatabase } from "./db/migrate.js";
 import { PORT, PUBLIC_BASE_PATH, PUBLIC_ORIGIN } from "./lib/env.js";
 import { client } from "./lib/drizzle.js";
 import { log } from "./lib/logger.js";
@@ -30,6 +31,16 @@ app.get(
 
 app.notFound(notFound);
 app.onError(onError);
+
+// Schema first: the service never serves on a database it does not match.
+try {
+  await migrateDatabase();
+} catch (err) {
+  const reason = err instanceof Error ? err.message : String(err);
+  log("database migration failed", { reason }, "error");
+  await client.end({ timeout: 2 });
+  process.exit(1);
+}
 
 const server = serve(
   { fetch: app.fetch, port: PORT, hostname: "0.0.0.0" },

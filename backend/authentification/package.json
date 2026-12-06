@@ -12,7 +12,8 @@
     "lint": "oxlint --deny-warnings",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
@@ -26,6 +27,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
+    "drizzle-kit": "^0.31.11",
     "oxlint": "^1.96.0",
     "prettier": "^3.10.2",
     "typescript": "^7.0.2"

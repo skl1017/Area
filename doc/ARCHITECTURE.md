@@ -25,7 +25,7 @@ Sept services applicatifs derrière une gateway unique, chacun propriétaire de 
 | Service | Responsabilité | Données possédées | Échanges |
 | --- | --- | --- | --- |
 | gateway | Point d'entrée HTTP unique, routage, TLS, rate limiting, UI OpenAPI agrégée | aucune | route vers les services publics |
-| auth-service | Comptes, confirmation email, login local et OIDC, émission des JWT, JWKS, jetons de service | users, user\_identities, refresh\_tokens, signing\_keys, service\_clients | publie `user.deleted` |
+| auth-service | Comptes, confirmation email, login local et OIDC, émission des JWT, JWKS, jetons de service | users, accounts, refresh\_tokens, service\_clients | publie `user.deleted` |
 | connector-service | Abonnement aux Services tiers (OAuth2), stockage chiffré et refresh des credentials délégués | connections, oauth\_states | providers OAuth2 ; publie `connection.revoked` |
 | workflow-service | CRUD des workflows, validation structurelle et des références, versions, catalogue | workflows, workflow\_versions, catalog\_snapshots, outbox | publie `workflow.activated` / `deactivated` ; consomme `catalog.announced` |
 | hook-service | Planification des polls, réception des webhooks, déduplication, déclenchement des runs | trigger\_subscriptions, seen\_events, outbox | publie `trigger.poll`, `workflow.run` ; consomme `trigger.polled` |
@@ -60,7 +60,7 @@ Ce middleware vit dans une petite librairie partagée `area-auth-lib`, sans logi
 
 ### Rotation des clés
 
-Une nouvelle clé tous les 30 jours. L'ancienne reste dans le JWKS au moins la durée de vie maximale d'un jeton, puis est retirée. Les clés privées sont des secrets Docker, jamais stockées en clair en base.
+Une nouvelle clé tous les 30 jours. L'ancienne reste dans le JWKS au moins la durée de vie maximale d'un jeton, puis est retirée. Les clés privées sont des secrets Docker et rien n'est stocké en base : le JWKS et les `kid` (empreinte RFC 7638) sont calculés au démarrage à partir des clés montées.
 
 ### Inter-services
 
@@ -366,10 +366,9 @@ PostgreSQL, une base et un utilisateur SQL par service sur la même instance. JS
 
 | Service | Table | Colonnes clés | Contraintes et index |
 | --- | --- | --- | --- |
-| auth | users | id (UUIDv7), email, password\_hash, email\_verified\_at, locale, created\_at | email unique (insensible à la casse) |
-| auth | user\_identities | user\_id, provider, provider\_subject, email | unique (provider, provider\_subject) |
+| auth | users | id (UUIDv7), email, email\_verified\_at, locale, created\_at | email unique (insensible à la casse) |
+| auth | accounts | user\_id, provider (local, google, microsoft), provider\_account\_id, email, password\_hash | unique (user\_id, provider), unique (provider, provider\_account\_id) ; password\_hash si local, provider\_account\_id sinon |
 | auth | refresh\_tokens | id, user\_id, token\_hash, family\_id, expires\_at, revoked\_at | index token\_hash |
-| auth | signing\_keys | kid, public\_jwk, status (active, retiring, retired), created\_at | clé privée hors base |
 | auth | service\_clients | client\_id, secret\_hash, allowed\_scopes |  |
 | connector | connections | id, user\_id, service, provider\_account\_id, scopes, access\_token\_enc, refresh\_token\_enc, expires\_at, status | unique (user\_id, service, provider\_account\_id) |
 | workflow | workflows | id, user\_id, name, active\_version, enabled, created\_at | index user\_id |
