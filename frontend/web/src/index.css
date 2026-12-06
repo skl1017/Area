@@ -28,3 +28,28 @@
   /* Width of a single form (login, registration). */
   --container-form: 28rem;
 }
+
+.service-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 1rem;
+}
+
+.service-card {
+  padding: 1rem;
+  border: 1px solid #8a8a8a;
+  border-radius: 0.5rem;
+}
+
+.service-card h2 {
+  margin-top: 0;
+}
+
+.service-card ul {
+  padding-left: 1.25rem;
+}
+
+.service-card li {
+  margin-bottom: 0.5rem;
+}

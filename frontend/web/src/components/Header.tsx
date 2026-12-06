@@ -28,6 +28,11 @@ export function Header() {
         <NavLink to="/" end className={NAV_LINK}>
           {t('nav.home')}
         </NavLink>
+        {loggedIn && (
+          <NavLink to="/connections" className={NAV_LINK}>
+            {t('nav.connections')}
+          </NavLink>
+        )}
         {!loggedIn && (
           <>
             <NavLink to="/login" className={NAV_LINK}>
