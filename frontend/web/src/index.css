@@ -23,3 +23,84 @@
   /* Width of the page content. */
   --container-content: 60rem;
 }
+
+.app-header nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+
+button {
+  font: inherit;
+  padding: 0.5rem 1rem;
+  border: 1px solid currentColor;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+button[type='submit'] {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #ffffff;
+}
+
+button:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.link-button {
+  padding: 0;
+  border: none;
+  text-decoration: underline;
+}
+
+.auth-page {
+  max-width: 28rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: 1rem;
+}
+
+.field label {
+  font-weight: 600;
+}
+
+.field input {
+  font: inherit;
+  padding: 0.5rem;
+  border: 1px solid #6b6b6b;
+  border-radius: 0.25rem;
+}
+
+.field input[aria-invalid='true'] {
+  border: 2px solid #b91c1c;
+}
+
+.field-hint,
+.field-error {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.field-error,
+.form-alert {
+  color: #b91c1c;
+}
+
+@media (prefers-color-scheme: dark) {
+  .field-error,
+  .form-alert {
+    color: #fca5a5;
+  }
+
+  .field input[aria-invalid='true'] {
+    border-color: #fca5a5;
+  }
+}
