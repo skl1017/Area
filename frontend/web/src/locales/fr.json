@@ -8,8 +8,7 @@
     "home": "Accueil",
     "login": "Se connecter",
     "register": "Créer un compte",
-    "logout": "Se déconnecter",
-    "connections": "Mes services"
+    "logout": "Se déconnecter"
   },
   "language": {
     "label": "Langue",
@@ -77,27 +76,5 @@
     "VALIDATION_FAILED": "Certains champs sont invalides. Corrigez-les puis réessayez.",
     "NETWORK": "Le serveur est injoignable. Réessayez plus tard.",
     "UNKNOWN": "Une erreur inattendue s'est produite. Réessayez plus tard."
-  },
-  "connections": {
-    "title": "Mes services",
-    "intro": "Connectez les services que vos workflows utilisent. AREA ne voit jamais votre mot de passe : le service vous demande lui-même votre accord.",
-    "loading": "Chargement des services…",
-    "empty": "Aucun service à connecter pour le moment.",
-    "notConnected": "Non connecté.",
-    "connectedAs": "Connecté en tant que {{account}}.",
-    "pausedAuth": "{{account}} : l'accès a expiré ou a été retiré, reconnectez le service.",
-    "connect": "Connecter {{service}}",
-    "connectAnother": "Connecter un autre compte {{service}}",
-    "reconnect": "Reconnecter {{service}}",
-    "disconnect": "Déconnecter {{account}} ({{service}})",
-    "confirmDelete": "Déconnecter {{account}} de {{service}} ? Les workflows qui utilisent cette connexion s'arrêteront.",
-    "authorizeFailed": "Impossible de démarrer la connexion. Réessayez plus tard.",
-    "deleteFailed": "Impossible de supprimer la connexion. Réessayez plus tard.",
-    "result": {
-      "connected": "Le service est connecté.",
-      "access_denied": "Connexion annulée : vous n'avez pas donné votre accord sur le service.",
-      "missing_scopes": "Connexion refusée : toutes les autorisations demandées sont nécessaires.",
-      "server_error": "La connexion a échoué. Réessayez plus tard."
-    }
   }
 }
