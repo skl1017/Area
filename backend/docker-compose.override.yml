@@ -1,5 +1,6 @@
 # Development overrides, loaded by `make dev`.
-# Publishes the infrastructure on localhost only, for psql and the RabbitMQ UI.
+# Publishes the infrastructure on localhost only, for psql and the RabbitMQ UI,
+# and adds Mailpit, which catches the e-mails of the stack (UI on localhost:8025).
 
 services:
   postgres:
@@ -9,3 +10,20 @@ services:
     ports:
       - "127.0.0.1:5672:5672"
       - "127.0.0.1:15672:15672"
+  mailpit:
+    image: axllent/mailpit:v1.27
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  auth:
+    environment:
+      SMTP_URL: ${AUTH_SMTP_URL:-smtp://mailpit:1025}
+    depends_on:
+      mailpit:
+        condition: service_healthy
