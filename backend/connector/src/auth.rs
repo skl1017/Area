@@ -63,6 +63,8 @@ struct Claims {
     aud: Audience,
     exp: u64,
     nbf: Option<u64>,
+    #[serde(default)]
+    scope: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -75,6 +77,7 @@ enum Audience {
 #[derive(Debug)]
 pub enum JwtError {
     Invalid,
+    Forbidden,
     Unavailable,
 }
 
@@ -99,6 +102,29 @@ impl JwtVerifier {
     }
 
     pub async fn user_id(&self, authorization: Option<&str>) -> Result<Uuid, JwtError> {
+        let claims = self.verify_claims(authorization, &self.audience).await?;
+        Uuid::parse_str(&claims.sub).map_err(|_| JwtError::Invalid)
+    }
+
+    async fn require_service_scope(
+        &self,
+        authorization: Option<&str>,
+        audience: &str,
+        subject: &str,
+        scope: &str,
+    ) -> Result<(), JwtError> {
+        let claims = self.verify_claims(authorization, audience).await?;
+        if !service_claims_authorize(&claims.sub, claims.scope.as_deref(), subject, scope) {
+            return Err(JwtError::Forbidden);
+        }
+        Ok(())
+    }
+
+    async fn verify_claims(
+        &self,
+        authorization: Option<&str>,
+        expected_audience: &str,
+    ) -> Result<Claims, JwtError> {
         let token = authorization
             .and_then(|value| value.split_once(' '))
             .filter(|(scheme, token)| scheme.eq_ignore_ascii_case("bearer") && !token.is_empty())
@@ -149,11 +175,11 @@ impl JwtVerifier {
             .duration_since(UNIX_EPOCH)
             .map_err(|_| JwtError::Invalid)?
             .as_secs();
-        let valid_audience = match claims.aud {
-            Audience::One(audience) => audience == self.audience,
-            Audience::Many(audiences) => {
-                audiences.iter().any(|audience| audience == &self.audience)
-            }
+        let valid_audience = match &claims.aud {
+            Audience::One(audience) => audience == expected_audience,
+            Audience::Many(audiences) => audiences
+                .iter()
+                .any(|audience| audience == expected_audience),
         };
         if !valid_audience
             || self
@@ -165,7 +191,7 @@ impl JwtVerifier {
         {
             return Err(JwtError::Invalid);
         }
-        Uuid::parse_str(&claims.sub).map_err(|_| JwtError::Invalid)
+        Ok(claims)
     }
 
     async fn keys_for(&self, kid: &str) -> Result<Vec<Jwk>, JwtError> {
@@ -217,6 +243,35 @@ impl Authenticator {
             None => Ok(Uuid::from_u128(1)),
         }
     }
+
+    pub async fn authorize_worker_credentials(
+        &self,
+        authorization: Option<&str>,
+    ) -> Result<(), JwtError> {
+        let verifier = self.verifier.as_ref().ok_or(JwtError::Unavailable)?;
+        verifier
+            .require_service_scope(
+                authorization,
+                "connector-service",
+                "svc:worker",
+                "credentials:read",
+            )
+            .await
+    }
+}
+
+fn service_claims_authorize(
+    token_subject: &str,
+    token_scopes: Option<&str>,
+    expected_subject: &str,
+    required_scope: &str,
+) -> bool {
+    token_subject == expected_subject
+        && token_scopes.is_some_and(|scopes| {
+            scopes
+                .split_whitespace()
+                .any(|scope| scope == required_scope)
+        })
 }
 
 fn development_bypass_enabled(
@@ -240,7 +295,7 @@ fn decode_json<T: for<'de> Deserialize<'de>>(segment: &str) -> Result<T, JwtErro
 
 #[cfg(test)]
 mod tests {
-    use super::development_bypass_enabled;
+    use super::{development_bypass_enabled, service_claims_authorize};
 
     #[test]
     fn development_bypass_requires_explicit_development_environment() {
@@ -248,5 +303,27 @@ mod tests {
         assert!(development_bypass_enabled(Some("development"), Some("true")).unwrap());
         assert!(development_bypass_enabled(Some("production"), Some("true")).is_err());
         assert!(development_bypass_enabled(Some("development"), Some("yes")).is_err());
+    }
+
+    #[test]
+    fn service_token_requires_worker_subject_and_requested_scope() {
+        assert!(service_claims_authorize(
+            "svc:worker",
+            Some("credentials:read workflows:read"),
+            "svc:worker",
+            "credentials:read"
+        ));
+        assert!(!service_claims_authorize(
+            "svc:worker",
+            Some("workflows:read"),
+            "svc:worker",
+            "credentials:read"
+        ));
+        assert!(!service_claims_authorize(
+            "svc:workflow-service",
+            Some("credentials:read"),
+            "svc:worker",
+            "credentials:read"
+        ));
     }
 }

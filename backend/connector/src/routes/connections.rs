@@ -57,6 +57,7 @@ async fn authorize(
     let user_id = match state.auth.user_id(authorization).await {
         Ok(user_id) => user_id,
         Err(JwtError::Invalid) => return problem(StatusCode::UNAUTHORIZED, "UNAUTHORIZED"),
+        Err(JwtError::Forbidden) => return problem(StatusCode::FORBIDDEN, "FORBIDDEN"),
         Err(JwtError::Unavailable) => {
             return problem(StatusCode::SERVICE_UNAVAILABLE, "AUTH_UNAVAILABLE");
         }

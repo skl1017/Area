@@ -56,7 +56,15 @@ struct PendingAuthorization {
 struct StoredConnection {
     service_id: String,
     scopes: Vec<String>,
+    needs_refresh: bool,
     tokens: TokenSet,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessToken {
+    pub access_token: String,
+    pub token_type: String,
 }
 
 impl OAuth2Service {
@@ -301,6 +309,37 @@ impl OAuth2Service {
         .await
     }
 
+    pub async fn access_token_for_worker(
+        &self,
+        user_id: Uuid,
+        connection_id: Uuid,
+    ) -> Result<AccessToken, OAuth2Error> {
+        let service_id: String = sqlx::query_scalar(
+            "SELECT service_id FROM oauth_connections WHERE id = $1 AND user_id = $2",
+        )
+        .bind(connection_id)
+        .bind(user_id)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or(OAuth2Error::ConnectionNotFound)?;
+        let provider = OAuth2ProviderConfig::from_env(&service_id)?;
+        let stored = self
+            .load_connection_tokens(user_id, connection_id, &provider)
+            .await?;
+        let tokens = if stored.needs_refresh {
+            let refreshed = self.refresh_token_set(&provider, &stored).await?;
+            self.store_refreshed_tokens(user_id, connection_id, &service_id, &refreshed)
+                .await?;
+            refreshed
+        } else {
+            stored.tokens
+        };
+        Ok(AccessToken {
+            access_token: tokens.access_token,
+            token_type: tokens.token_type,
+        })
+    }
+
     async fn load_connection_tokens(
         &self,
         user_id: Uuid,
@@ -308,7 +347,8 @@ impl OAuth2Service {
         provider: &OAuth2ProviderConfig,
     ) -> Result<StoredConnection, OAuth2Error> {
         let row = sqlx::query(
-            "SELECT service_id, encrypted_tokens, token_nonce, wrapped_data_key, data_key_nonce, scopes \
+            "SELECT service_id, encrypted_tokens, token_nonce, wrapped_data_key, data_key_nonce, scopes, \
+             COALESCE(expires_at <= NOW() + INTERVAL '30 seconds', FALSE) AS needs_refresh \
              FROM oauth_connections WHERE id = $1 AND user_id = $2",
         )
         .bind(connection_id).bind(user_id).fetch_optional(&self.pool).await?
@@ -318,6 +358,7 @@ impl OAuth2Service {
             return Err(OAuth2Error::ProviderMismatch);
         }
         let scopes = row.try_get("scopes")?;
+        let needs_refresh = row.try_get("needs_refresh")?;
         let encrypted = EncryptedData {
             ciphertext: row.try_get("encrypted_tokens")?,
             nonce: row.try_get("token_nonce")?,
@@ -333,6 +374,7 @@ impl OAuth2Service {
         Ok(StoredConnection {
             service_id,
             scopes,
+            needs_refresh,
             tokens,
         })
     }

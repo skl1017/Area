@@ -22,4 +22,4 @@ sqlx = { version = "0.8", default-features = false, features = ["postgres", "run
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
 url = "2"
-uuid = { version = "1", features = ["v4"] }
+uuid = { version = "1", features = ["v4", "serde"] }

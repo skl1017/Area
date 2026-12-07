@@ -128,14 +128,16 @@ For each provider operation:
    the shared node registry. Keep the node's API client call in the Worker-side
    node implementation; use request timeouts and handle provider pagination
    explicitly.
-3. Give the Worker a secure way to obtain the user's token for a connection.
-   The contract reserves this for an authenticated `/internal` connector route,
-   not a public client route. **That token handoff is not implemented yet in
-   this connector.** Add it as a separate internal contract, authenticate the
-   Worker with service credentials, authorize access to the requested
-   connection, decrypt the token only inside connector, and never expose it to
-   web or mobile clients. Do not implement a public endpoint that returns
-   tokens.
+3. The Worker obtains the user's token from
+   `POST /internal/connections/{connectionId}/access-token`, described in
+   `doc/api/internal/connector.openapi.yaml`. It must send its auth-service
+   client_credentials JWT (`sub=svc:worker`, `aud=connector-service`, scope
+   `credentials:read`) and the `userId` in the request body. Connector checks
+   ownership, decrypts the token internally, refreshes it when it expires
+   within 30 seconds, and returns only `accessToken` and `tokenType`. The route
+   is not exposed through the public gateway. Never return credentials to web
+   or mobile clients or log them. The Worker should cache the token only until
+   its known expiry and request a fresh one when needed.
 4. Use the access token only for the provider API request. When the provider
    returns an expired-token response, refresh through connector and retry only
    when the operation is safe to retry. If refresh returns `invalid_grant`,

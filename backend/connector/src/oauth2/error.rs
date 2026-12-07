@@ -12,6 +12,8 @@ pub enum OAuth2Error {
     MissingCode,
     #[error("connection has no refresh token")]
     MissingRefreshToken,
+    #[error("connection was not found for this user")]
+    ConnectionNotFound,
     #[error("OAuth2 provider request failed")]
     ProviderRequest,
     #[error("stored token data is invalid")]

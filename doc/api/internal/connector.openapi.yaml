@@ -1,0 +1,110 @@
+openapi: 3.1.0
+info:
+  title: AREA connector-service internal API
+  version: 0.1.0
+  summary: Internal credential access for trusted services.
+  description: |
+    Private contract for the Docker service network. The gateway must not route
+    `/internal/*`. Callers authenticate with an auth-service client_credentials
+    JWT whose subject is `svc:worker`, audience is `connector-service`, and scope
+    includes `credentials:read`.
+servers:
+  - url: http://connector:8080
+    description: Internal Compose network
+paths:
+  /internal/connections/{connectionId}/access-token:
+    post:
+      operationId: getConnectionAccessToken
+      summary: Get a fresh access token for a Worker
+      description: |
+        The connector verifies the Worker service JWT and that the connection
+        belongs to `userId`. If the stored access token expires within 30 seconds,
+        the connector refreshes it before responding. Refresh tokens and encrypted
+        token material are never returned.
+      security:
+        - serviceBearer: []
+      parameters:
+        - name: connectionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccessTokenInput' }
+      responses:
+        '200':
+          description: Fresh provider access token.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccessToken' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`REAUTH_REQUIRED`: no refresh token is available for an expired access token.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '502':
+          description: Provider token endpoint failed.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '503':
+          description: Auth service JWKS is unavailable.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+components:
+  securitySchemes:
+    serviceBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    AccessTokenInput:
+      type: object
+      additionalProperties: false
+      required: [userId]
+      properties:
+        userId: { type: string, format: uuid }
+    AccessToken:
+      type: object
+      additionalProperties: false
+      required: [accessToken, tokenType]
+      properties:
+        accessToken: { type: string }
+        tokenType: { type: string, example: Bearer }
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string }
+        status: { type: integer }
+        code: { type: string, pattern: '^[A-Z][A-Z0-9_]*$' }
+    Unauthorized:
+      description: Missing or invalid service JWT.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Forbidden:
+      description: Valid JWT without the required subject or scope.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: Connection does not exist for the supplied user ID.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ValidationFailed:
+      description: Invalid request body.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }

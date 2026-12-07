@@ -51,6 +51,7 @@ async fn main() {
     let app = Router::new()
         .merge(routes::health::router())
         .merge(routes::connections::router())
+        .merge(routes::internal::router())
         .with_state(AppState { pool, oauth2, auth })
         .layer(TraceLayer::new_for_http())
         .layer(TimeoutLayer::with_status_code(
