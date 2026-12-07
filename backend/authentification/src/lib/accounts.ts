@@ -5,37 +5,8 @@ import type { Locale } from "./mailer.js";
 
 // Users and their local credentials. OIDC identities are linked by T041.
 
-type UserRow = typeof users.$inferSelect;
-type AccountRow = typeof accounts.$inferSelect;
-
-export type UserView = {
-  id: string;
-  email: string;
-  emailVerified: boolean;
-  locale: Locale;
-  identities: { provider: string; email: string; linkedAt: string }[];
-  createdAt: string;
-};
-
-export function toUserView(
-  user: UserRow,
-  userAccounts: AccountRow[],
-): UserView {
-  return {
-    id: user.id,
-    email: user.email,
-    emailVerified: user.emailVerifiedAt !== null,
-    locale: user.locale,
-    identities: userAccounts
-      .filter((a) => a.provider !== "local")
-      .map((a) => ({
-        provider: a.provider,
-        email: a.email ?? "",
-        linkedAt: a.createdAt.toISOString(),
-      })),
-    createdAt: user.createdAt.toISOString(),
-  };
-}
+export type UserRow = typeof users.$inferSelect;
+export type AccountRow = typeof accounts.$inferSelect;
 
 // E-mails are stored as typed and unique without regard to case
 // (index users_email_lower_key).

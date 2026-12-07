@@ -71,17 +71,6 @@ services:
       timeout: 5s
       retries: 20
 
-  # Catches every e-mail sent by the stack (confirmation links…), nothing
-  # leaves it. Web UI on http://localhost:8025 with `make dev`.
-  mailpit:
-    image: axllent/mailpit:v1.27
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "/mailpit", "readyz"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-
 volumes:
   postgres-data:
   rabbitmq-data:

@@ -1,9 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import {
-  createLocalUser,
-  findUserByEmail,
-  toUserView,
-} from "../lib/accounts.js";
+import { toUserDTO } from "../dto/UserDTO.js";
+import { createLocalUser, findUserByEmail } from "../lib/accounts.js";
 import { PUBLIC_BASE_PATH } from "../lib/env.js";
 import { createRouter } from "../lib/openapi.js";
 import { hashPassword } from "../lib/password.js";
@@ -156,7 +153,7 @@ export const account = createRouter()
     }
     await sendVerification(user);
     c.header("Location", `${PUBLIC_BASE_PATH}/me`);
-    return c.json(toUserView(user, []), 201);
+    return c.json(toUserDTO(user, []), 201);
   })
 
   // [POST] /verify-email
