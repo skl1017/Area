@@ -26,6 +26,29 @@ function loadPrivateKey(): KeyObject {
 }
 
 export const signingKey: KeyObject = loadPrivateKey();
-export const signingKid: string = await calculateJwkThumbprint(
-  await exportJWK(createPublicKey(signingKey)),
-);
+
+const publicJwk = await exportJWK(createPublicKey(signingKey));
+
+export const signingKid: string = await calculateJwkThumbprint(publicJwk);
+
+export type PublicJwk = {
+  kty: "OKP";
+  crv: "Ed25519";
+  x: string;
+  kid: string;
+  alg: "EdDSA";
+  use: "sig";
+};
+
+// Public keys published on /.well-known/jwks.json. Only the active key for
+// now: rotation adds the keys being retired here.
+export const publicKeys: PublicJwk[] = [
+  {
+    kty: "OKP",
+    crv: "Ed25519",
+    x: publicJwk.x ?? "",
+    kid: signingKid,
+    alg: "EdDSA",
+    use: "sig",
+  },
+];
