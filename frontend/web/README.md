@@ -5,15 +5,15 @@ React + Vite + TypeScript (ADR 0007). TanStack Query pour les données serveur, 
 ## Lancer
 
 ```sh
-# Dans un conteneur, sur http://localhost:8081
-docker compose up --build
+# Dans la stack complète, servi par la gateway sur http://localhost
+make up   # depuis la racine du repo
 
 # En développement (Node 24), sur http://localhost:8081
 npm ci
 npm run dev
 ```
 
-En développement, Vite redirige `/api`, `/about.json` et `/.well-known` vers la gateway (`API_PROXY_TARGET`, par défaut `http://localhost:8080`). Dans le conteneur, c'est nginx qui le fait (`API_UPSTREAM`, par défaut `http://gateway:80`). Le navigateur ne parle donc qu'à une seule origine.
+En développement, Vite redirige `/api`, `/about.json` et `/.well-known` vers la gateway (`API_PROXY_TARGET`, par défaut `http://localhost`). Dans la stack, la gateway Traefik route les API vers les services et tout le reste vers ce conteneur nginx. Le navigateur ne parle donc qu'à une seule origine.
 
 ## Scripts
 
