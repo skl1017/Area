@@ -5,7 +5,7 @@ import { resetSessionForTests } from '../../auth/session'
 import i18n from '../../i18n'
 import { json, mockApi, problem, tokenPair } from '../../test/api'
 import { renderApp } from '../../test/render'
-import { safeNext } from './validation'
+import { safeNext } from './schemas'
 
 const EMAIL = 'ada@example.com'
 const PASSWORD = 'correct horse battery'
@@ -213,6 +213,7 @@ describe('login', () => {
     expect(safeNext('/connections')).toBe('/connections')
     expect(safeNext('//evil.example')).toBe('/')
     expect(safeNext('https://evil.example')).toBe('/')
+    expect(safeNext('/\\evil.example')).toBe('/')
     expect(safeNext(null)).toBe('/')
   })
 })

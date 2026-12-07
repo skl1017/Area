@@ -3,7 +3,7 @@ import { useIsLoggedIn } from '../auth/useSession'
 
 // Parent route of every page that needs an account: logged-out users go to
 // the login page, which brings them back here afterwards.
-export function RequireAuth() {
+export function AuthGuard() {
   const loggedIn = useIsLoggedIn()
   const location = useLocation()
 

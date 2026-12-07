@@ -1,7 +1,7 @@
 import { screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { workflowClient } from '../api/client'
-import { RequireAuth } from '../components/RequireAuth'
+import { AuthGuard } from '../components/AuthGuard'
 import { json, mockApi, problem, tokenPair } from '../test/api'
 import { renderApp } from '../test/render'
 import { getAccessToken, isLoggedIn, resetSessionForTests, saveTokens } from './session'
@@ -71,10 +71,10 @@ describe('session', () => {
   })
 })
 
-describe('RequireAuth', () => {
+describe('AuthGuard', () => {
   const routes = [
     { path: '/login', element: <p>login page</p> },
-    { element: <RequireAuth />, children: [{ path: '/private', element: <p>private page</p> }] },
+    { element: <AuthGuard />, children: [{ path: '/private', element: <p>private page</p> }] },
   ]
 
   it('sends logged-out users to the login page with the way back', () => {

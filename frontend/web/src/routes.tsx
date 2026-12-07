@@ -6,8 +6,8 @@ import { LoginPage } from './pages/auth/LoginPage'
 import { RegisterPage } from './pages/auth/RegisterPage'
 import { VerifyEmailPage } from './pages/auth/VerifyEmailPage'
 
-// Pages that need an account go under a `{ element: <RequireAuth />, children }`
-// route (components/RequireAuth.tsx).
+// Pages that need an account go under a `{ element: <AuthGuard />, children }`
+// route (components/AuthGuard.tsx).
 export const routes: RouteObject[] = [
   {
     element: <Layout />,
