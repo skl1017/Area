@@ -5,7 +5,7 @@ use rand::{RngCore, rngs::OsRng};
 use reqwest::{Client, header::ACCEPT};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use sqlx::{PgPool, Row};
+use sqlx::{PgPool, Row, postgres::PgRow};
 use uuid::Uuid;
 
 use super::{
@@ -47,6 +47,18 @@ struct TokenResponse {
     scope: Option<String>,
 }
 
+struct PendingAuthorization {
+    user_id: Uuid,
+    client_redirect_uri: String,
+    verifier: Option<String>,
+}
+
+struct StoredConnection {
+    service_id: String,
+    scopes: Vec<String>,
+    tokens: TokenSet,
+}
+
 impl OAuth2Service {
     pub fn from_env(pool: PgPool) -> Result<Self, OAuth2Error> {
         let http = Client::builder()
@@ -66,6 +78,22 @@ impl OAuth2Service {
         provider: &OAuth2ProviderConfig,
         client_redirect_uri: &str,
     ) -> Result<String, OAuth2Error> {
+        let (state, verifier) = self
+            .create_authorization_state(user_id, provider, client_redirect_uri)
+            .await?;
+        Ok(build_authorization_url(
+            provider,
+            &state,
+            verifier.as_deref(),
+        ))
+    }
+
+    async fn create_authorization_state(
+        &self,
+        user_id: Uuid,
+        provider: &OAuth2ProviderConfig,
+        client_redirect_uri: &str,
+    ) -> Result<(String, Option<String>), OAuth2Error> {
         let mut state_bytes = [0_u8; 32];
         OsRng.fill_bytes(&mut state_bytes);
         let state = URL_SAFE_NO_PAD.encode(state_bytes);
@@ -101,26 +129,7 @@ impl OAuth2Service {
         .bind(STATE_TTL.as_secs() as i64)
         .execute(&self.pool)
         .await?;
-
-        let mut url = provider.authorization_url.clone();
-        {
-            let mut query = url.query_pairs_mut();
-            query.append_pair("response_type", "code");
-            query.append_pair("client_id", &provider.client_id);
-            query.append_pair("redirect_uri", provider.redirect_uri.as_str());
-            query.append_pair("state", &state);
-            if !provider.scopes.is_empty() {
-                query.append_pair("scope", &provider.scopes.join(" "));
-            }
-            if let Some(verifier) = verifier {
-                query.append_pair(
-                    "code_challenge",
-                    &URL_SAFE_NO_PAD.encode(Sha256::digest(verifier)),
-                );
-                query.append_pair("code_challenge_method", "S256");
-            }
-        }
-        Ok(url.to_string())
+        Ok((state, verifier))
     }
 
     pub async fn pending_redirect_uri(
@@ -166,6 +175,43 @@ impl OAuth2Service {
         if code.is_empty() {
             return Err(OAuth2Error::MissingCode);
         }
+        let pending = self.take_authorization_state(provider, state).await?;
+        let mut form = vec![
+            ("grant_type", "authorization_code".to_owned()),
+            ("code", code.to_owned()),
+            ("redirect_uri", provider.redirect_uri.to_string()),
+        ];
+        if let Some(verifier) = pending.verifier {
+            form.push(("code_verifier", verifier));
+        }
+        let response = self.request_token(provider, form).await?;
+        let scopes = response
+            .scope
+            .as_deref()
+            .map(parse_scopes)
+            .filter(|values| !values.is_empty())
+            .unwrap_or_else(|| provider.scopes.clone());
+        let token_set = TokenSet {
+            access_token: response.access_token,
+            refresh_token: response.refresh_token,
+            token_type: response.token_type,
+            expires_in: response.expires_in,
+            scopes,
+        };
+        let connection_id = self
+            .store_connection(pending.user_id, &provider.service_id, &token_set)
+            .await?;
+        Ok(CallbackResult {
+            connection_id,
+            client_redirect_uri: pending.client_redirect_uri,
+        })
+    }
+
+    async fn take_authorization_state(
+        &self,
+        provider: &OAuth2ProviderConfig,
+        state: &str,
+    ) -> Result<PendingAuthorization, OAuth2Error> {
         let state_hash = Sha256::digest(state.as_bytes()).to_vec();
         let row = sqlx::query(
             "DELETE FROM oauth_states WHERE state_hash = $1 AND expires_at > NOW() \
@@ -181,8 +227,21 @@ impl OAuth2Service {
         if service_id != provider.service_id {
             return Err(OAuth2Error::ProviderMismatch);
         }
+        let verifier = self.decrypt_verifier(&row, &state_hash)?;
+        Ok(PendingAuthorization {
+            user_id,
+            client_redirect_uri,
+            verifier,
+        })
+    }
+
+    fn decrypt_verifier(
+        &self,
+        row: &PgRow,
+        state_hash: &[u8],
+    ) -> Result<Option<String>, OAuth2Error> {
         let verifier_ciphertext: Option<Vec<u8>> = row.try_get("verifier_ciphertext")?;
-        let verifier = match verifier_ciphertext {
+        match verifier_ciphertext {
             Some(ciphertext) => {
                 let encrypted = EncryptedData {
                     ciphertext,
@@ -190,38 +249,24 @@ impl OAuth2Service {
                     wrapped_key: row.try_get("verifier_wrapped_key")?,
                     key_nonce: row.try_get("verifier_key_nonce")?,
                 };
-                Some(
-                    String::from_utf8(self.cipher.unseal(&encrypted, &state_hash)?)
+                Ok(Some(
+                    String::from_utf8(self.cipher.unseal(&encrypted, state_hash)?)
                         .map_err(|_| OAuth2Error::InvalidStoredData)?,
-                )
+                ))
             }
-            None => None,
-        };
-        let mut form = vec![
-            ("grant_type", "authorization_code".to_owned()),
-            ("code", code.to_owned()),
-            ("redirect_uri", provider.redirect_uri.to_string()),
-        ];
-        if let Some(verifier) = verifier {
-            form.push(("code_verifier", verifier));
+            None => Ok(None),
         }
-        let response = self.request_token(provider, form).await?;
-        let scopes = response
-            .scope
-            .as_deref()
-            .map(parse_scopes)
-            .filter(|values| !values.is_empty())
-            .unwrap_or_else(|| provider.scopes.clone());
-        let token_set = TokenSet {
-            access_token: response.access_token,
-            refresh_token: response.refresh_token,
-            token_type: response.token_type,
-            expires_in: response.expires_in,
-            scopes: scopes.clone(),
-        };
+    }
+
+    async fn store_connection(
+        &self,
+        user_id: Uuid,
+        service_id: &str,
+        token_set: &TokenSet,
+    ) -> Result<Uuid, OAuth2Error> {
         let encrypted = self.cipher.seal(
             &serde_json::to_vec(&token_set).map_err(|_| OAuth2Error::InvalidProviderResponse)?,
-            &token_aad(user_id, &service_id),
+            &token_aad(user_id, service_id),
         )?;
         let connection_id = Uuid::new_v4();
         sqlx::query(
@@ -229,15 +274,12 @@ impl OAuth2Service {
              (id, user_id, service_id, encrypted_tokens, token_nonce, wrapped_data_key, data_key_nonce, scopes, expires_at) \
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $9::BIGINT IS NULL THEN NULL ELSE NOW() + ($9 * INTERVAL '1 second') END)",
         )
-        .bind(connection_id).bind(user_id).bind(&service_id)
+        .bind(connection_id).bind(user_id).bind(service_id)
         .bind(encrypted.ciphertext).bind(encrypted.nonce)
         .bind(encrypted.wrapped_key).bind(encrypted.key_nonce)
-        .bind(scopes).bind(token_set.expires_in)
+        .bind(&token_set.scopes).bind(token_set.expires_in)
         .execute(&self.pool).await?;
-        Ok(CallbackResult {
-            connection_id,
-            client_redirect_uri,
-        })
+        Ok(connection_id)
     }
 
     pub async fn refresh_access_token(
@@ -246,6 +288,25 @@ impl OAuth2Service {
         connection_id: Uuid,
         provider: &OAuth2ProviderConfig,
     ) -> Result<(), OAuth2Error> {
+        let stored = self
+            .load_connection_tokens(user_id, connection_id, provider)
+            .await?;
+        let refreshed_tokens = self.refresh_token_set(provider, &stored).await?;
+        self.store_refreshed_tokens(
+            user_id,
+            connection_id,
+            &stored.service_id,
+            &refreshed_tokens,
+        )
+        .await
+    }
+
+    async fn load_connection_tokens(
+        &self,
+        user_id: Uuid,
+        connection_id: Uuid,
+        provider: &OAuth2ProviderConfig,
+    ) -> Result<StoredConnection, OAuth2Error> {
         let row = sqlx::query(
             "SELECT service_id, encrypted_tokens, token_nonce, wrapped_data_key, data_key_nonce, scopes \
              FROM oauth_connections WHERE id = $1 AND user_id = $2",
@@ -256,20 +317,33 @@ impl OAuth2Service {
         if service_id != provider.service_id {
             return Err(OAuth2Error::ProviderMismatch);
         }
-        let scopes: Vec<String> = row.try_get("scopes")?;
+        let scopes = row.try_get("scopes")?;
         let encrypted = EncryptedData {
             ciphertext: row.try_get("encrypted_tokens")?,
             nonce: row.try_get("token_nonce")?,
             wrapped_key: row.try_get("wrapped_data_key")?,
             key_nonce: row.try_get("data_key_nonce")?,
         };
-        let previous: TokenSet = serde_json::from_slice(
+        let tokens: TokenSet = serde_json::from_slice(
             &self
                 .cipher
                 .unseal(&encrypted, &token_aad(user_id, &service_id))?,
         )
         .map_err(|_| OAuth2Error::InvalidStoredData)?;
-        let refresh_token = previous
+        Ok(StoredConnection {
+            service_id,
+            scopes,
+            tokens,
+        })
+    }
+
+    async fn refresh_token_set(
+        &self,
+        provider: &OAuth2ProviderConfig,
+        stored: &StoredConnection,
+    ) -> Result<TokenSet, OAuth2Error> {
+        let refresh_token = stored
+            .tokens
             .refresh_token
             .as_deref()
             .ok_or(OAuth2Error::MissingRefreshToken)?;
@@ -287,17 +361,28 @@ impl OAuth2Service {
             .as_deref()
             .map(parse_scopes)
             .filter(|values| !values.is_empty())
-            .unwrap_or(scopes);
-        let token_set = TokenSet {
+            .unwrap_or_else(|| stored.scopes.clone());
+        Ok(TokenSet {
             access_token: response.access_token,
-            refresh_token: response.refresh_token.or(previous.refresh_token),
+            refresh_token: response
+                .refresh_token
+                .or(stored.tokens.refresh_token.clone()),
             token_type: response.token_type,
             expires_in: response.expires_in,
-            scopes: refreshed_scopes.clone(),
-        };
+            scopes: refreshed_scopes,
+        })
+    }
+
+    async fn store_refreshed_tokens(
+        &self,
+        user_id: Uuid,
+        connection_id: Uuid,
+        service_id: &str,
+        token_set: &TokenSet,
+    ) -> Result<(), OAuth2Error> {
         let encrypted = self.cipher.seal(
             &serde_json::to_vec(&token_set).map_err(|_| OAuth2Error::InvalidProviderResponse)?,
-            &token_aad(user_id, &service_id),
+            &token_aad(user_id, service_id),
         )?;
         sqlx::query(
             "UPDATE oauth_connections SET encrypted_tokens = $1, token_nonce = $2, wrapped_data_key = $3, data_key_nonce = $4, \
@@ -306,7 +391,7 @@ impl OAuth2Service {
         )
         .bind(encrypted.ciphertext).bind(encrypted.nonce)
         .bind(encrypted.wrapped_key).bind(encrypted.key_nonce)
-        .bind(refreshed_scopes).bind(token_set.expires_in)
+        .bind(&token_set.scopes).bind(token_set.expires_in)
         .bind(connection_id).bind(user_id).execute(&self.pool).await?;
         Ok(())
     }
@@ -356,6 +441,32 @@ impl OAuth2Service {
         }
         Ok(response)
     }
+}
+
+fn build_authorization_url(
+    provider: &OAuth2ProviderConfig,
+    state: &str,
+    verifier: Option<&str>,
+) -> String {
+    let mut url = provider.authorization_url.clone();
+    {
+        let mut query = url.query_pairs_mut();
+        query.append_pair("response_type", "code");
+        query.append_pair("client_id", &provider.client_id);
+        query.append_pair("redirect_uri", provider.redirect_uri.as_str());
+        query.append_pair("state", state);
+        if !provider.scopes.is_empty() {
+            query.append_pair("scope", &provider.scopes.join(" "));
+        }
+        if let Some(verifier) = verifier {
+            query.append_pair(
+                "code_challenge",
+                &URL_SAFE_NO_PAD.encode(Sha256::digest(verifier)),
+            );
+            query.append_pair("code_challenge_method", "S256");
+        }
+    }
+    url.to_string()
 }
 
 fn parse_scopes(value: &str) -> Vec<String> {

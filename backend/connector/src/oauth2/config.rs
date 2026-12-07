@@ -52,19 +52,7 @@ impl OAuth2ProviderConfig {
         let pkce_enabled = env::var(format!("{prefix}_PKCE"))
             .map(|value| value != "false")
             .unwrap_or(true);
-        let client_auth_method = match env::var(format!("{prefix}_CLIENT_AUTH_METHOD"))
-            .unwrap_or_else(|_| "client_secret_post".into())
-            .as_str()
-        {
-            "client_secret_post" => ClientAuthMethod::ClientSecretPost,
-            "client_secret_basic" => ClientAuthMethod::ClientSecretBasic,
-            "none" => ClientAuthMethod::None,
-            _ => {
-                return Err(OAuth2Error::InvalidConfiguration(format!(
-                    "{prefix}_CLIENT_AUTH_METHOD"
-                )));
-            }
-        };
+        let client_auth_method = parse_client_auth_method(&prefix)?;
         if !matches!(client_auth_method, ClientAuthMethod::None) && client_secret.is_none() {
             return Err(OAuth2Error::InvalidConfiguration(format!(
                 "{prefix}_CLIENT_SECRET"
@@ -81,6 +69,20 @@ impl OAuth2ProviderConfig {
             pkce_enabled,
             client_auth_method,
         })
+    }
+}
+
+fn parse_client_auth_method(prefix: &str) -> Result<ClientAuthMethod, OAuth2Error> {
+    match env::var(format!("{prefix}_CLIENT_AUTH_METHOD"))
+        .unwrap_or_else(|_| "client_secret_post".into())
+        .as_str()
+    {
+        "client_secret_post" => Ok(ClientAuthMethod::ClientSecretPost),
+        "client_secret_basic" => Ok(ClientAuthMethod::ClientSecretBasic),
+        "none" => Ok(ClientAuthMethod::None),
+        _ => Err(OAuth2Error::InvalidConfiguration(format!(
+            "{prefix}_CLIENT_AUTH_METHOD"
+        ))),
     }
 }
 
