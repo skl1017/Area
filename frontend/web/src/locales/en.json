@@ -8,8 +8,7 @@
     "home": "Home",
     "login": "Log in",
     "register": "Sign up",
-    "logout": "Log out",
-    "connections": "My services"
+    "logout": "Log out"
   },
   "language": {
     "label": "Language",
@@ -77,27 +76,5 @@
     "VALIDATION_FAILED": "Some fields are invalid. Fix them and try again.",
     "NETWORK": "The server cannot be reached. Try again later.",
     "UNKNOWN": "Something unexpected happened. Try again later."
-  },
-  "connections": {
-    "title": "My services",
-    "intro": "Connect the services your workflows use. AREA never sees your password: the service asks for your consent itself.",
-    "loading": "Loading services…",
-    "empty": "No service to connect yet.",
-    "notConnected": "Not connected.",
-    "connectedAs": "Connected as {{account}}.",
-    "pausedAuth": "{{account}}: access expired or was revoked, connect the service again.",
-    "connect": "Connect {{service}}",
-    "connectAnother": "Connect another {{service}} account",
-    "reconnect": "Reconnect {{service}}",
-    "disconnect": "Disconnect {{account}} ({{service}})",
-    "confirmDelete": "Disconnect {{account}} from {{service}}? Workflows using this connection will stop.",
-    "authorizeFailed": "The connection could not start. Try again later.",
-    "deleteFailed": "The connection could not be deleted. Try again later.",
-    "result": {
-      "connected": "The service is connected.",
-      "access_denied": "Connection cancelled: you did not give your consent on the service.",
-      "missing_scopes": "Connection refused: every requested permission is needed.",
-      "server_error": "The connection failed. Try again later."
-    }
   }
 }
