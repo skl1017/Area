@@ -5,9 +5,11 @@ export function NotFoundPage() {
   const { t } = useTranslation()
 
   return (
-    <>
-      <h1>{t('notFound.title')}</h1>
-      <Link to="/">{t('notFound.back')}</Link>
-    </>
+    <div className="flex flex-col gap-4">
+      <h1 className="text-3xl font-bold">{t('notFound.title')}</h1>
+      <Link to="/" className="underline">
+        {t('notFound.back')}
+      </Link>
+    </div>
   )
 }

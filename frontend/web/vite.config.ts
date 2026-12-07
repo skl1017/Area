@@ -1,3 +1,4 @@
+import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 
@@ -6,7 +7,7 @@ const gateway = process.env.API_PROXY_TARGET ?? 'http://localhost:8080'
 const proxied = ['/api', '/about.json', '/.well-known']
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
   server: {
     port: 8081,
     proxy: Object.fromEntries(
