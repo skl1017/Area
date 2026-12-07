@@ -1,34 +1,27 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
 import { useCatalog, useCatalogLabel } from '../../api/catalog'
-import { connectorApi } from '../../api/client'
-import type { components } from '../../api/generated/connector'
-import { redirectTo } from '../../lib/navigation'
-import type { CallbackResult } from './ConnectionsCallbackPage'
-
-type Connection = components['schemas']['Connection']
-
-export const CONNECTIONS_CALLBACK_PATH = '/connections/callback'
+import {
+  oauthServices,
+  useConnectService,
+  useConnections,
+  useDisconnect,
+  type CallbackResult,
+  type Connection,
+} from '../../api/connections'
+import { Button } from '../../components/Button'
 
 export function ConnectionsPage() {
   const { t } = useTranslation()
   const label = useCatalogLabel()
-  const queryClient = useQueryClient()
   const result = (useLocation().state as { result?: CallbackResult } | null)?.result
   const resultRef = useRef<HTMLDivElement>(null)
 
   const catalog = useCatalog()
-  const connections = connectorApi.useQuery('get', '/api/v1/connections')
-
-  const authorize = connectorApi.useMutation('post', '/api/v1/connections/{service}/authorize', {
-    // The provider sends the user back to the callback page of this site.
-    onSuccess: (data) => redirectTo(data.authorizationUrl),
-  })
-  const remove = connectorApi.useMutation('delete', '/api/v1/connections/{connectionId}', {
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ['get', '/api/v1/connections'] }),
-  })
+  const connections = useConnections()
+  const authorize = useConnectService()
+  const remove = useDisconnect()
 
   // Back from the provider: announce the result once the page is loaded.
   const loaded = catalog.isSuccess && connections.isSuccess
@@ -36,53 +29,47 @@ export function ConnectionsPage() {
     if (result && loaded) resultRef.current?.focus()
   }, [result, loaded])
 
-  function connect(service: string) {
-    authorize.mutate({
-      params: { path: { service } },
-      body: { redirectUri: `${window.location.origin}${CONNECTIONS_CALLBACK_PATH}` },
-    })
-  }
-
   function disconnect(connection: Connection, serviceName: string) {
     const message = t('connections.confirmDelete', {
       service: serviceName,
       account: connection.accountLabel,
     })
-    if (!window.confirm(message)) return
-    remove.mutate({ params: { path: { connectionId: connection.id } } })
+    if (window.confirm(message)) remove.disconnect(connection.id)
   }
+
+  const title = <h1 className="text-3xl font-bold">{t('connections.title')}</h1>
 
   if (catalog.isPending || connections.isPending) {
     return (
-      <>
-        <h1>{t('connections.title')}</h1>
+      <div className="flex flex-col gap-4">
+        {title}
         <p role="status">{t('connections.loading')}</p>
-      </>
+      </div>
     )
   }
   if (catalog.isError || connections.isError) {
     return (
-      <>
-        <h1>{t('connections.title')}</h1>
-        <p role="alert">{t('errors.NETWORK')}</p>
-      </>
+      <div className="flex flex-col gap-4">
+        {title}
+        <p role="alert" className="text-danger">
+          {t('errors.NETWORK')}
+        </p>
+      </div>
     )
   }
 
-  // Only OAuth2 services are connected from here; unknown auth types are
-  // ignored, as the contract requires.
-  const services = catalog.data.services.filter((s) => s.auth.type === 'oauth2')
+  const services = oauthServices(catalog.data.services)
   const busy = authorize.isPending || remove.isPending
 
   return (
-    <>
-      <h1>{t('connections.title')}</h1>
+    <div className="flex flex-col gap-4">
+      {title}
       <p>{t('connections.intro')}</p>
 
       <div ref={resultRef} tabIndex={-1} role="status">
         {result?.status === 'connected' && t('connections.result.connected')}
       </div>
-      <div role="alert" className="form-alert">
+      <div role="alert" className="text-danger">
         {result?.status === 'error' && t(`connections.result.${result.error}`)}
         {authorize.isError && t('connections.authorizeFailed')}
         {remove.isError && t('connections.deleteFailed')}
@@ -91,52 +78,54 @@ export function ConnectionsPage() {
       {services.length === 0 ? (
         <p>{t('connections.empty')}</p>
       ) : (
-        <ul className="service-list">
+        <ul className="grid gap-4">
           {services.map((service) => {
             const name = label(service.nameKey, service.id)
             const own = connections.data.items.filter((c) => c.service === service.id)
             const headingId = `service-${service.id}`
             return (
-              <li key={service.id} className="service-card" aria-labelledby={headingId}>
-                <h2 id={headingId}>{name}</h2>
+              <li
+                key={service.id}
+                className="flex flex-col items-start gap-2 rounded-lg border border-border p-4"
+                aria-labelledby={headingId}
+              >
+                <h2 id={headingId} className="text-2xl font-bold">
+                  {name}
+                </h2>
                 {own.length === 0 ? (
                   <p>{t('connections.notConnected')}</p>
                 ) : (
-                  <ul>
+                  <ul className="flex list-disc flex-col gap-2 pl-5">
                     {own.map((connection) => (
                       <li key={connection.id}>
                         {connection.status === 'active'
                           ? t('connections.connectedAs', { account: connection.accountLabel })
                           : t('connections.pausedAuth', { account: connection.accountLabel })}{' '}
                         {connection.status === 'paused_auth' && (
-                          <button type="button" disabled={busy} onClick={() => connect(service.id)}>
+                          <Button disabled={busy} onClick={() => authorize.connect(service.id)}>
                             {t('connections.reconnect', { service: name })}
-                          </button>
+                          </Button>
                         )}{' '}
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => disconnect(connection, name)}
-                        >
+                        <Button disabled={busy} onClick={() => disconnect(connection, name)}>
                           {t('connections.disconnect', {
                             service: name,
                             account: connection.accountLabel,
                           })}
-                        </button>
+                        </Button>
                       </li>
                     ))}
                   </ul>
                 )}
-                <button type="button" disabled={busy} onClick={() => connect(service.id)}>
+                <Button disabled={busy} onClick={() => authorize.connect(service.id)}>
                   {own.length === 0
                     ? t('connections.connect', { service: name })
                     : t('connections.connectAnother', { service: name })}
-                </button>
+                </Button>
               </li>
             )
           })}
         </ul>
       )}
-    </>
+    </div>
   )
 }
