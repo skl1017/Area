@@ -8,6 +8,7 @@ services:
       DATABASE_URL: postgres://auth_svc:${AUTH_DB_PASSWORD:-dev-auth}@postgres:5432/auth_db
       WEB_URL: ${WEB_URL:-http://localhost:8081}
       SMTP_URL: ${AUTH_SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-AREA <no-reply@area.local>}
     depends_on:
       postgres:
         condition: service_healthy
