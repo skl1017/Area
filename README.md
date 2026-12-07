@@ -28,7 +28,7 @@ Prérequis : Docker et Docker Compose v2.20 ou plus.
 docker compose up --build        # ou : make up (attend que tout soit healthy)
 ```
 
-- Gateway : <http://localhost:8080> (`/api/v1/...`, `/hooks/...`, `/.well-known/jwks.json`, `/about.json`).
+- Gateway : <http://localhost> (port 80, `GATEWAY_PORT` pour le changer). Client web sur `/`, API sur `/api/v1/...`, `/hooks/...`, `/.well-known/jwks.json`, `/about.json`.
 - `make dev` publie aussi PostgreSQL (`127.0.0.1:5432`) et l'interface RabbitMQ (<http://127.0.0.1:15672>, `area` / `area`).
 - Les mots de passe ont des valeurs de développement par défaut. Pour les changer, copier `.env.example` vers `.env`.
 

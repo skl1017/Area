@@ -1,10 +1,8 @@
-# Web client alone. The root Compose (T033) can pull it in with `include:`.
+# Web client, included by the root docker-compose.yml. No published port:
+# the gateway routes / to it (gateway/dynamic.yml).
 services:
   web:
     build:
       context: ../..
       dockerfile: frontend/web/Dockerfile
-    ports:
-      - '8081:80'
-    environment:
-      API_UPSTREAM: ${API_UPSTREAM:-http://gateway:80}
+    restart: unless-stopped

@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 
 // Same-origin API in development: Vite forwards these paths to the gateway.
-const gateway = process.env.API_PROXY_TARGET ?? 'http://localhost:8080'
+const gateway = process.env.API_PROXY_TARGET ?? 'http://localhost'
 const proxied = ['/api', '/about.json', '/.well-known']
 
 export default defineConfig({
