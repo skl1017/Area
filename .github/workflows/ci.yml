@@ -10,9 +10,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # One job per service, all in parallel: lint + format check, then build the
-  # runtime image. Docker layers are cached in the GitHub Actions cache, per
-  # service, so dependencies are only rebuilt when a manifest changes.
+  # One job per non-connector service, all in parallel: lint + format check,
+  # then build the runtime image. Connector CI is defined separately below.
   service:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
@@ -21,7 +20,6 @@ jobs:
       matrix:
         include:
           - { name: auth, dir: authentification, lint: docker, build: true }
-          - { name: connector, dir: connector, lint: docker, build: true }
           - { name: workflow, dir: workflow, lint: docker, build: true }
           - { name: run, dir: run, lint: docker, build: true }
           - { name: hook, dir: hook, lint: go, build: true }
@@ -67,9 +65,13 @@ jobs:
           retention-days: 1
           compression-level: 1
 
+  connector:
+    uses: ./.github/workflows/connector-ci.yml
+
   # Loads the images built above and checks that the whole stack becomes healthy.
   compose:
-    needs: service
+    name: Run stack and smoke-test connector
+    needs: [service, connector]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -89,6 +91,9 @@ jobs:
 
       - name: Start the whole stack and wait until every container is healthy
         run: docker compose up --no-build -d --wait --wait-timeout 300
+
+      - name: Smoke test connector readiness
+        run: docker compose exec -T connector wget -qO- http://127.0.0.1:8080/health/ready
 
       - name: Show container status
         if: always()

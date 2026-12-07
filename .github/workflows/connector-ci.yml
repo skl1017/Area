@@ -1,0 +1,60 @@
+name: Connector CI
+
+on:
+  workflow_call:
+
+jobs:
+  lint:
+    name: connector lint and format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Lint and format check
+        uses: docker/build-push-action@v6
+        with:
+          context: backend/connector
+          target: lint
+          cache-from: type=gha,scope=connector-lint
+          cache-to: type=gha,scope=connector-lint,mode=max
+
+  test:
+    name: connector tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run connector tests
+        working-directory: backend/connector
+        run: cargo test --locked
+
+  build:
+    name: build connector image
+    needs: [lint, test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build runtime image
+        uses: docker/build-push-action@v6
+        with:
+          context: backend/connector
+          tags: area-connector:latest
+          outputs: type=docker,dest=${{ runner.temp }}/area-connector.tar
+          cache-from: type=gha,scope=connector
+          cache-to: type=gha,scope=connector,mode=max
+
+      - name: Upload image
+        uses: actions/upload-artifact@v4
+        with:
+          name: image-connector
+          path: ${{ runner.temp }}/area-connector.tar
+          retention-days: 1
+          compression-level: 1
