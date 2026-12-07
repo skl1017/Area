@@ -4,7 +4,7 @@ services:
     restart: unless-stopped
     environment:
       PORT: "8080"
-      PUBLIC_URL: ${AUTH_PUBLIC_URL:-http://localhost:8080/api/v1/auth}
+      PUBLIC_URL: ${AUTH_PUBLIC_URL:-http://localhost/api/v1/auth}
       DATABASE_URL: postgres://auth_svc:${AUTH_DB_PASSWORD:-dev-auth}@postgres:5432/auth_db
       WEB_URL: ${WEB_URL:-http://localhost:8081}
       SMTP_URL: ${AUTH_SMTP_URL:-}

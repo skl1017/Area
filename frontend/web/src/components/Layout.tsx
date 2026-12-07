@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next'
-import { NavLink, Outlet } from 'react-router'
-import { LanguageSwitcher } from './LanguageSwitcher'
+import { Outlet } from 'react-router'
+import { Header } from './Header'
 
+// Frame of every page: skip link, header, then the page of the current route.
 export function Layout() {
   const { t } = useTranslation()
 
@@ -13,15 +14,7 @@ export function Layout() {
       >
         {t('app.skipToContent')}
       </a>
-      <header className="flex flex-wrap items-center gap-x-8 gap-y-4 border-b border-border px-6 py-4">
-        <span className="font-bold">{t('app.name')}</span>
-        <nav className="flex-1" aria-label={t('nav.label')}>
-          <NavLink to="/" end className="underline aria-[current=page]:font-bold">
-            {t('nav.home')}
-          </NavLink>
-        </nav>
-        <LanguageSwitcher />
-      </header>
+      <Header />
       <main id="main" tabIndex={-1} className="mx-auto max-w-content p-6 focus:outline-none">
         <Outlet />
       </main>
