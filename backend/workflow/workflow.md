@@ -81,4 +81,4 @@ Réponse : **202**, en-tête `Location: /api/v1/runs/{runId}`, corps `{ runId, w
 
 `OutboxRelay` est un thread démarré si `OUTBOX_RELAY=true` (pas en environnement de test Rails). Toutes les secondes il prend jusqu'à 100 lignes `sent_at` NULL (`FOR UPDATE SKIP LOCKED`), publie sur l'exchange durable `area.jobs`, attend la confirmation du broker, puis remplit `sent_at`.
 
-Le run n'est visible et marqué `test` côté `GET /runs` que lorsque le Worker recopie `mode` dans les événements `run.*` (ticket T042, #127).
+Le run n'est visible et marqué `test` côté `GET /runs` qu'à réception d'un événement `run.*`, qui porte toujours `mode` (contrat `doc/api/v0/run.asyncapi.yaml`, T042 #127). Le contrat prévoit que ce service publie aussi `run.queued` dans la même transaction d'outbox que le `workflow.run` ; ce n'est pas encore implémenté.
