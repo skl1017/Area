@@ -29,12 +29,7 @@ def upgrade() -> None:
         sa.Column("status", sa.Text(), nullable=False),
         sa.Column("trigger_event_key", sa.Text(), nullable=True),
         sa.Column("error", postgresql.JSONB(astext_type=sa.Text()), nullable=True),
-        sa.Column(
-            "created_at",
-            sa.DateTime(timezone=True),
-            server_default=sa.text("now()"),
-            nullable=False,
-        ),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("started_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
         sa.CheckConstraint(
@@ -45,9 +40,6 @@ def upgrade() -> None:
         sa.CheckConstraint(
             "status IN ('queued', 'running', 'succeeded', 'failed', 'cancelled')",
             name=op.f("ck_runs_status"),
-        ),
-        sa.CheckConstraint(
-            "finished_at >= started_at", name=op.f("ck_runs_finished_after_started")
         ),
         sa.CheckConstraint("workflow_version >= 1", name=op.f("ck_runs_workflow_version_positive")),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_runs")),
@@ -69,7 +61,7 @@ def upgrade() -> None:
         sa.Column("run_id", sa.Uuid(), nullable=False),
         sa.Column("node_id", sa.Text(), nullable=False),
         sa.Column("node_type", sa.Text(), nullable=False),
-        sa.Column("position", sa.SmallInteger(), nullable=False),
+        sa.Column("position", sa.Integer(), nullable=False),
         sa.Column("status", sa.Text(), nullable=False),
         sa.Column("attempt", sa.Integer(), server_default=sa.text("0"), nullable=False),
         sa.Column(
@@ -93,9 +85,6 @@ def upgrade() -> None:
             name=op.f("ck_run_steps_status"),
         ),
         sa.CheckConstraint("attempt >= 0", name=op.f("ck_run_steps_attempt_positive")),
-        sa.CheckConstraint(
-            "finished_at >= started_at", name=op.f("ck_run_steps_finished_after_started")
-        ),
         sa.CheckConstraint("position >= 0", name=op.f("ck_run_steps_position_positive")),
         sa.ForeignKeyConstraint(
             ["run_id"], ["runs.id"], name=op.f("fk_run_steps_run_id_runs"), ondelete="CASCADE"

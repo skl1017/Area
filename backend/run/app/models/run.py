@@ -3,7 +3,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import CheckConstraint, Index, func
+from sqlalchemy import CheckConstraint, Index
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, one_of
@@ -40,7 +40,6 @@ class Run(Base):
             f"(finished_at IS NOT NULL) = ({one_of('status', TERMINAL_RUN_STATUSES)})",
             name="finished_iff_terminal",
         ),
-        CheckConstraint("finished_at >= started_at", name="finished_after_started"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
@@ -51,7 +50,10 @@ class Run(Base):
     status: Mapped[str]
     trigger_event_key: Mapped[str | None]
     error: Mapped[dict[str, Any] | None]
-    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    # Producer time, never consumption time: queuedAt, or until run.queued arrives the
+    # startedAt / finishedAt of the event that created the run (run.asyncapi.yaml).
+    created_at: Mapped[datetime]
+    # Producer clocks: no ordering is enforced between started_at and finished_at.
     started_at: Mapped[datetime | None]
     finished_at: Mapped[datetime | None]
 

@@ -12,6 +12,6 @@ def create_engine(settings: Settings) -> AsyncEngine:
     )
 
 
-def create_migration_engine(settings: Settings) -> Engine:
+def create_migration_engine(database_url: str) -> Engine:
     """Short-lived sync engine used only by Alembic (app/migrations/env.py)."""
-    return create_sync_engine(settings.database_url, pool_size=1, max_overflow=0)
+    return create_sync_engine(database_url, pool_size=1, max_overflow=0)

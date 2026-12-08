@@ -10,7 +10,7 @@ from sqlalchemy import Connection, text
 from app.db import create_migration_engine
 from app.logging import setup_logging
 from app.models import Base
-from app.settings import Settings
+from app.settings import database_url_from_env
 
 target_metadata = Base.metadata
 # Serializes replicas that start at the same time: one migrates, the others wait.
@@ -27,7 +27,7 @@ if context.is_offline_mode():
     raise RuntimeError("offline mode is not supported: migrations need a database")
 
 setup_logging()
-engine = create_migration_engine(Settings.from_env())
+engine = create_migration_engine(database_url_from_env())
 try:
     with engine.begin() as connection:
         connection.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": ADVISORY_LOCK_KEY})
