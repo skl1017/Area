@@ -108,8 +108,9 @@ logs:
 ## Migrations --------------------------------------------------------------------
 
 # Autogenerates a run-service migration from app/models against the local run_db
-# (stack up: make dev), inside the run image, then formats it (format before check:
-# generated lines are too long until ruff wraps them).
+# (stack up: make dev). Runs in the run image, whose entrypoint first upgrades run_db
+# to head. Then formats it: ruff format before check, since generated lines are too
+# long until ruff wraps them.
 migration-run:
 	@test -n "$(m)" || { echo 'usage: make migration-run m="add foo"'; exit 1; }
 	docker compose run --rm --no-deps -u $(UID):$(GID) -v $(CURDIR)/backend/run:/app run \
