@@ -39,15 +39,32 @@ info:
     - The run is upserted on `runId` from any run-level event (`run.queued`,
       `run.started`, `run.finished`): they all carry the run fields. A duplicate
       `runId` never creates a second run.
+    - `createdAt` (sort key of `GET /runs`) is `queuedAt`. When another event
+      creates the run first, it takes that event's `startedAt` or `finishedAt`, and
+      a later `run.queued` replaces it with `queuedAt`. It is never the time of
+      consumption.
     - The run status only moves forward: `queued` → `running` → `succeeded` |
-      `failed` | `cancelled`. An event that would move it back is applied for its
-      other fields only (e.g. `startedAt`, steps). A terminal run ignores every
-      later event.
-    - `run.started` creates one `pending` step per entry of `steps` if absent.
-    - A step event for an unknown run is retried (`q.retry.5s`): its `run.started`
-      has not arrived yet. A step event whose `attempt` is lower than the stored one
-      is ignored. A higher `attempt` resets the step to `running`.
+      `failed` | `cancelled`, and stays frozen once terminal. Only the status is
+      frozen: an event that arrives late, even after `run.finished`, still applies
+      its other fields. `startedAt` keeps the earliest value received (`run.started`
+      is republished on each retry).
+    - `run.started` creates one step per entry of `steps` if absent: `pending`, or
+      `skipped` if the run is already terminal.
+    - A step event upserts its step on (`runId`, `nodeId`) from its own `nodeType`
+      and `position`: it does not need `run.started` to have been applied. A step
+      event for an unknown run is retried (`q.retry.5s`): no run-level event has
+      arrived yet.
+    - Step events are applied even when the run is terminal: a `skipped` or
+      `pending` step takes its real state.
+    - A step event whose `attempt` is lower than the stored one is ignored. A higher
+      `attempt` resets the step to `running` and clears `finishedAt`, `error`,
+      `itemsIn`, `itemsOut` and `truncated`. Within the same `attempt`, a step only
+      moves forward: `pending` | `skipped` → `running` → `succeeded` | `failed` (a
+      late `run.step.started` does not undo a `run.step.completed`).
     - On `run.finished`, every step still `pending` becomes `skipped`.
+    - Timestamps come from different producers (and replicas) and are stored as
+      received: no ordering between `startedAt` and `finishedAt` is enforced, so a
+      clock skew never rejects an event.
     - Applying the same message twice (same `messageId`) has no further effect.
 
 servers:
@@ -122,7 +139,7 @@ operations:
     bindings: { $ref: '#/components/operationBindings/ManualAck' }
   receiveRunFinished:
     action: receive
-    summary: The run is over. Nothing changes it afterwards.
+    summary: The run is over. Its status no longer changes afterwards.
     channel: { $ref: '#/channels/runFinished' }
     messages:
       - $ref: '#/channels/runFinished/messages/runFinished'
