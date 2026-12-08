@@ -61,6 +61,37 @@ class WorkflowsControllerTest < ActionDispatch::IntegrationTest
     assert body["errors"].present?
   end
 
+  test "invalid graph returns 422 WORKFLOW_INVALID" do
+    payload = sample_payload.merge(
+      "nodes" => [
+        {
+          "id" => "node_1",
+          "type" => "discord.send_message",
+          "connectionId" => "0193a6c4-7a01-7b55-8e2c-41d0c9f3b822",
+          "config" => { "content" => "x" }
+        },
+        {
+          "id" => "node_2",
+          "type" => "discord.send_message",
+          "connectionId" => "0193a6c4-7a01-7b55-8e2c-41d0c9f3b822",
+          "config" => { "content" => "y" }
+        }
+      ],
+      "edges" => [
+        { "from" => "trigger", "to" => "node_1" },
+        { "from" => "trigger", "to" => "node_2" }
+      ]
+    )
+    post "/api/v1/workflows",
+         params: payload.to_json,
+         headers: auth_headers(sub: USER_A).merge("Content-Type" => "application/json")
+    assert_response :unprocessable_entity
+    assert_equal "application/problem+json", response.media_type
+    body = JSON.parse(response.body)
+    assert_equal "WORKFLOW_INVALID", body["code"]
+    assert body["errors"].any? { |e| e["code"] == "MULTIPLE_SUCCESSORS" }
+  end
+
   test "pagination returns nextCursor" do
     2.times do |i|
       post "/api/v1/workflows",
