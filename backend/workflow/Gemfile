@@ -4,7 +4,11 @@ gem "rails", "~> 8.1.4", ">= 8.1.4.1"
 gem "pg", "~> 1.1"
 gem "puma", ">= 5.0"
 gem "bunny", "~> 2.23"
+gem "json_schemer", "~> 2.3"
+gem "jwt", "~> 3.1"
+gem "jwt-eddsa", "~> 0.7", require: "jwt/eddsa"
 
 group :development, :test do
+  gem "committee-rails", "~> 0.8"
   gem "rubocop-rails-omakase", require: false
 end
