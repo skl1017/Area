@@ -19,7 +19,7 @@ flowchart TD
 ```
 
 1. Le jeton est vérifié localement avec le JWKS d'auth-service (`Jwks` + `JwtVerifier`).
-2. Le corps est validé contre `app/schemas/workflow_input.json` (forme du JSON seulement : nom, trigger, nodes, edges).
+2. Le corps est validé contre `app/schemas/workflow_input.json` (forme du JSON seulement : nom, trigger, nodes, edges), puis `WorkflowStructureValidator` (graphe connexe, pas de cycle ni fusion, condition unique, branches).
 3. `name` va dans la table `workflows`. `trigger`, `nodes` et `edges` vont dans `workflow_versions.definition`.
 4. `POST` crée la version **1**, désactivée (`enabled: false`).
 5. `PUT` crée la version **suivante** et met à jour `active_version`. L'ancienne ligne n'est jamais modifiée (trigger PostgreSQL + `readonly?`).
@@ -38,9 +38,12 @@ Toutes les erreurs volontaires sont du JSON `application/problem+json` avec un `
 | Pas de Bearer, jeton invalide, expiré, mauvais `iss` / `aud`, `kid` inconnu, JWKS injoignable | 401 | `UNAUTHORIZED` |
 | Workflow absent, supprimé, ou à quelqu'un d'autre | 404 | `NOT_FOUND` |
 | JSON illisible, champs manquants, `limit` hors 1–100, curseur illisible, `triggerData` qui n'est pas un objet | 422 | `VALIDATION_FAILED` |
+| Graphe invalide (cycle, fusion, condition dans une branche, etc.) | 422 | `WORKFLOW_INVALID` |
 | Test d'un workflow `status = needs_update` | 409 | `WORKFLOW_NEEDS_UPDATE` |
 
 `VALIDATION_FAILED` porte un tableau `errors` (`location`, `code`, `message`), par exemple `body.name` ou `query.cursor`.
+
+`WORKFLOW_INVALID` utilise le même format, avec des `code` de règle (`CYCLE`, `MERGE`, `INVALID_BRANCH`, …) et un `nodeId` quand l'erreur concerne un node. Catalogue, `config` et templates `{{ }}` viendront dans d'autres tickets.
 
 Échecs **hors** de cette table :
 

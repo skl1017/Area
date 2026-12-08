@@ -47,4 +47,13 @@ class ApiProblem < StandardError
       title: "Workflow needs update"
     )
   end
+
+  def self.workflow_invalid(errors)
+    new(
+      status: 422,
+      code: "WORKFLOW_INVALID",
+      title: "Workflow is invalid",
+      errors: errors
+    )
+  end
 end
