@@ -13,12 +13,13 @@ WEB_DIR := frontend/web
 
 .PHONY: help lint lint-go lint-ts lint-rust lint-python lint-ruby lint-web \
 	fmt fmt-go fmt-ts fmt-rust fmt-python fmt-ruby fmt-web \
-	up dev down ps logs
+	up dev down ps logs migration-run
 
 help:
 	@echo "make lint | lint-{go,ts,rust,python,ruby,web}   check lint + format"
 	@echo "make fmt  | fmt-{go,ts,rust,python,ruby,web}    rewrite files in place"
 	@echo "make up | dev | down | ps | logs               docker compose stack"
+	@echo "make migration-run m=\"add foo\"              autogenerate a run-service migration"
 
 ## Lint (format checked too) ---------------------------------------------------
 
@@ -103,3 +104,16 @@ ps:
 
 logs:
 	docker compose logs -f
+
+## Migrations --------------------------------------------------------------------
+
+# Autogenerates a run-service migration from app/models against the local run_db
+# (stack up: make dev), inside the run image, then formats it (format before check:
+# generated lines are too long until ruff wraps them).
+migration-run:
+	@test -n "$(m)" || { echo 'usage: make migration-run m="add foo"'; exit 1; }
+	docker compose run --rm --no-deps -u $(UID):$(GID) -v $(CURDIR)/backend/run:/app run \
+		alembic revision --autogenerate -m "$(m)"
+	docker run --rm $(AS_USER) -e UV_CACHE_DIR=/tmp/uv -e UV_LINK_MODE=copy -e UV_PROJECT_ENVIRONMENT=/tmp/venv \
+		-v $(CURDIR)/backend/run:/app -w /app $(UV_IMAGE) \
+		sh -c 'uv run --frozen ruff format app/migrations && uv run --frozen ruff check --fix app/migrations'
