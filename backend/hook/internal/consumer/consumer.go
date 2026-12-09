@@ -1,3 +1,4 @@
+// Package consumer applies workflow lifecycle events to trigger subscriptions.
 package consumer
 
 import (
