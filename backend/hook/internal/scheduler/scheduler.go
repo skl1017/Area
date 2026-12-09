@@ -30,12 +30,12 @@ func NewRunner(pool *pgxpool.Pool, logger *slog.Logger) *Runner {
 }
 
 type claimedSub struct {
-	ID             int64
-	TriggerType    string
-	Config         json.RawMessage
-	ConnectionID   *uuid.UUID
-	Cursor         *string
-	IntervalSec    int
+	ID           int64
+	TriggerType  string
+	Config       json.RawMessage
+	ConnectionID *uuid.UUID
+	Cursor       *string
+	IntervalSec  int
 }
 
 // Tick claims one batch and writes outbox rows in a single transaction.
