@@ -16,7 +16,7 @@ import (
 
 // Store persists trigger_subscriptions and seen_events.
 type Store struct {
-	pool              *pgxpool.Pool
+	pool                *pgxpool.Pool
 	defaultPollInterval int
 }
 
@@ -119,17 +119,17 @@ func (s *Store) DeleteByWorkflow(ctx context.Context, workflowID string) error {
 
 // Subscription is a row needed for polling and event handling.
 type Subscription struct {
-	ID             int64
-	WorkflowID     uuid.UUID
-	Version        int
-	UserID         uuid.UUID
-	TriggerType    string
-	Config         json.RawMessage
-	ConnectionID   *uuid.UUID
-	Cursor         *string
-	Status         string
-	IntervalSec    int
-	NextPollAt     time.Time
+	ID           int64
+	WorkflowID   uuid.UUID
+	Version      int
+	UserID       uuid.UUID
+	TriggerType  string
+	Config       json.RawMessage
+	ConnectionID *uuid.UUID
+	Cursor       *string
+	Status       string
+	IntervalSec  int
+	NextPollAt   time.Time
 }
 
 // GetByID loads a subscription or returns nil if missing.
