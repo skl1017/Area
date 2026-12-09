@@ -50,6 +50,10 @@ func run(logger *slog.Logger) error {
 	}
 	defer pool.Close()
 
+	if err := db.Migrate(ctx, pool); err != nil {
+		return fmt.Errorf("migrate: %w", err)
+	}
+
 	amqpConn := rabbit.New(amqpURL)
 	defer amqpConn.Close()
 
