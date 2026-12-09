@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { findUserIdByOidcIdentity } from "../lib/accounts.js";
+import { resolveOidcUser } from "../lib/accounts.js";
 import { OIDC_REDIRECT_URIS } from "../lib/env.js";
 import { log } from "../lib/logger.js";
 import { oidcProvider, type OidcIdentity } from "../lib/oidc.js";
@@ -103,7 +103,7 @@ const callbackRoute = createRoute({
   operationId: "oidcCallback",
   summary: "Provider callback (called by the provider, not by clients)",
   description:
-    "auth-service checks `state` and `nonce`, exchanges the code with its PKCE verifier, then finds the user. It redirects to the client's `redirectUri` with either `?code=<area code>&state=<client state>` (code single use, valid 60 s) or `?error=<error>&state=<client state>`, where `error` is one of `access_denied`, `account_link_required`, `email_not_verified`, `server_error`.",
+    "auth-service checks `state` and `nonce`, exchanges the code with its PKCE verifier, then finds, links or creates the user. It redirects to the client's `redirectUri` with either `?code=<area code>&state=<client state>` (code single use, valid 60 s) or `?error=<error>&state=<client state>`, where `error` is one of `access_denied`, `account_link_required`, `email_not_verified`, `server_error`.",
   tags: ["oidc"],
   security: [],
   request: { params: ProviderParamSchema, query: CallbackQuerySchema },
@@ -210,9 +210,9 @@ export const oidc = createRouter()
       return back({ error: "server_error" });
     }
 
-    // Known identities only; account linking comes next.
-    const userId = await findUserIdByOidcIdentity(name, identity.subject);
-    if (!userId) return back({ error: "account_link_required" });
+    const resolution = await resolveOidcUser(name, identity);
+    if ("error" in resolution) return back({ error: resolution.error });
+    const { userId } = resolution;
 
     const code = await createAuthorizationCode({
       userId,

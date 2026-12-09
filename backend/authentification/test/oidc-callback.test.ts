@@ -202,9 +202,22 @@ describe("GET /oidc/{provider}/callback", () => {
     expect(to.searchParams.get("error")).toBe("server_error");
   });
 
-  it("sends account_link_required for an identity not linked yet", async () => {
+  it("creates the account of a new identity and logs it in", async () => {
     const to = redirectedTo(await callback(await startAndLogin(ALICE)));
-    expect(to.searchParams.get("error")).toBe("account_link_required");
+    expect(to.searchParams.has("code")).toBe(true);
+    const [user] = await db.select().from(users);
+    expect(user?.email).toBe("alice@example.com");
+    expect(user?.emailVerifiedAt).not.toBeNull();
+  });
+
+  it("sends the refusal of the linking rule to the client", async () => {
+    const to = redirectedTo(
+      await callback(await startAndLogin({ ...ALICE, email_verified: false })),
+    );
+    expect(Object.fromEntries(to.searchParams)).toEqual({
+      error: "email_not_verified",
+      state: CLIENT_STATE,
+    });
     expect(await db.select().from(oidcAuthorizationCodes)).toHaveLength(0);
   });
 
