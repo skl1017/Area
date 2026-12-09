@@ -8,8 +8,6 @@ import (
 	"log/slog"
 	"time"
 
-	amqp "github.com/rabbitmq/amqp091-go"
-
 	"github.com/rayan-ouer/Area/backend/hook/internal/messaging"
 	"github.com/rayan-ouer/Area/backend/hook/internal/rabbit"
 	"github.com/rayan-ouer/Area/backend/hook/internal/subscription"
