@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, lte, sql } from "drizzle-orm";
 import * as client from "openid-client";
 import { oidcAuthorizationCodes, oidcLoginRequests } from "../db/schema.js";
 import { db } from "./drizzle.js";
@@ -24,6 +24,7 @@ export async function startOidcLogin(
   const codeVerifier = client.randomPKCECodeVerifier();
 
   const url = await provider.authorizationUrl({ state, nonce, codeVerifier });
+  await purgeExpiredOidcRows();
   await db.insert(oidcLoginRequests).values({
     state,
     provider: name,
@@ -35,6 +36,17 @@ export async function startOidcLogin(
     expiresAt: new Date(Date.now() + LOGIN_REQUEST_TTL_MS),
   });
   return url;
+}
+
+// Abandoned logins and spent codes, cleaned up by each new login. A used code
+// stays until it expires, so a reuse still meets it.
+export async function purgeExpiredOidcRows(): Promise<void> {
+  await db
+    .delete(oidcLoginRequests)
+    .where(lte(oidcLoginRequests.expiresAt, sql`now()`));
+  await db
+    .delete(oidcAuthorizationCodes)
+    .where(lte(oidcAuthorizationCodes.expiresAt, sql`now()`));
 }
 
 export type LoginRequestRow = typeof oidcLoginRequests.$inferSelect;

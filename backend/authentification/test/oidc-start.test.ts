@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto";
 import { randomPKCECodeVerifier } from "openid-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { oidcLoginRequests } from "../src/db/schema.js";
+import {
+  oidcAuthorizationCodes,
+  oidcLoginRequests,
+  users,
+} from "../src/db/schema.js";
 import { app } from "../src/app.js";
 import { db, resetDatabase } from "./db.js";
 import { FAKE_CLIENT_ID, FakeOidcProvider } from "./fake-oidc.js";
@@ -92,6 +96,50 @@ describe("GET /oidc/{provider}/start", () => {
     const ttl = (row?.expiresAt.getTime() ?? 0) - Date.now();
     expect(ttl).toBeGreaterThan(9 * 60 * 1000);
     expect(ttl).toBeLessThanOrEqual(10 * 60 * 1000);
+  });
+
+  it("cleans up expired requests and codes, and keeps the others", async () => {
+    const past = new Date(Date.now() - 1000);
+    const future = new Date(Date.now() + 60_000);
+    const request = {
+      provider: "google" as const,
+      nonce: "n",
+      codeVerifier: "v",
+      clientRedirectUri: WEB_CALLBACK,
+      clientState: CLIENT_STATE,
+      clientCodeChallenge: CLIENT_CHALLENGE,
+    };
+    await db.insert(oidcLoginRequests).values([
+      { ...request, state: "expired", expiresAt: past },
+      { ...request, state: "pending", expiresAt: future },
+    ]);
+    const [user] = await db
+      .insert(users)
+      .values({ email: "alice@example.com" })
+      .returning();
+    const code = {
+      userId: user?.id ?? "",
+      redirectUri: WEB_CALLBACK,
+      codeChallenge: CLIENT_CHALLENGE,
+    };
+    await db.insert(oidcAuthorizationCodes).values([
+      { ...code, codeHash: "expired", expiresAt: past },
+      { ...code, codeHash: "used", expiresAt: future, usedAt: new Date() },
+      { ...code, codeHash: "fresh", expiresAt: future },
+    ]);
+
+    expect((await start({})).status).toBe(302);
+
+    const states = (await db.select().from(oidcLoginRequests)).map(
+      (r) => r.state,
+    );
+    expect(states).toHaveLength(2);
+    expect(states).toContain("pending");
+    expect(states).not.toContain("expired");
+    const codes = (await db.select().from(oidcAuthorizationCodes)).map(
+      (r) => r.codeHash,
+    );
+    expect(codes.sort()).toEqual(["fresh", "used"]);
   });
 
   it("accepts the mobile deep link", async () => {
