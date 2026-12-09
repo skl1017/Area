@@ -2,7 +2,8 @@
 module OutboxRelay
   INTERVAL_SEC = 1
   BATCH_SIZE = 100
-  EXCHANGE_NAME = "area.jobs"
+  JOBS_EXCHANGE = "area.jobs"
+  EVENTS_EXCHANGE = "area.events"
 
   @mutex = Mutex.new
 
@@ -52,8 +53,9 @@ module OutboxRelay
       end
       return if rows.empty?
 
-      with_channel do |channel, exchange|
+      with_channel do |channel, exchanges|
         rows.each do |row|
+          exchange = exchanges.fetch(row.exchange)
           exchange.publish(
             row.payload.to_json,
             routing_key: row.routing_key,
@@ -74,8 +76,11 @@ module OutboxRelay
       connection = Rabbitmq.connection
       channel = connection.create_channel
       channel.confirm_select
-      exchange = channel.direct(EXCHANGE_NAME, durable: true)
-      yield channel, exchange
+      exchanges = {
+        JOBS_EXCHANGE => channel.direct(JOBS_EXCHANGE, durable: true),
+        EVENTS_EXCHANGE => channel.topic(EVENTS_EXCHANGE, durable: true)
+      }
+      yield channel, exchanges
     ensure
       channel&.close if channel&.open?
     end

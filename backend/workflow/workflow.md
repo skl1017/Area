@@ -29,9 +29,33 @@ flowchart TD
 5. `PUT` crée la version **suivante** et met à jour `active_version`. L'ancienne ligne n'est jamais modifiée (trigger PostgreSQL + `readonly?`).
 6. Chaque version garde dans `catalog_hash` le hash du catalogue contre lequel elle a été validée. Elle est donc `ready` à l'enregistrement. Avant la première annonce d'un Worker, rien ne peut être validé : `POST` et `PUT` répondent 503. Seules des versions enregistrées avant T049 peuvent avoir un `catalog_hash` NULL. Un `PUT` est la seule façon de sortir de `needs_update` (voir « Changement incompatible du catalogue »).
 
-`DELETE` ne supprime pas la ligne : `deleted_at` est rempli, `enabled` passe à `false`. Les lectures suivantes ne la voient plus. Un run déjà lancé peut encore charger sa version.
+`DELETE` ne supprime pas la ligne : `deleted_at` est rempli, `enabled` passe à `false`. Si le workflow était activé, une ligne `workflow.deactivated` est écrite dans l'outbox (même transaction). Les lectures suivantes ne la voient plus. Un run déjà lancé peut encore charger sa version.
+
+`PUT` sur un workflow **activé** republie `workflow.activated` avec la nouvelle version ; sur un workflow désactivé, aucun événement de cycle de vie.
 
 `GET /api/v1/workflows` renvoie les workflows du `user_id`, du plus récent au plus ancien, par pages (`limit` + `cursor`).
+
+## Activer / désactiver
+
+`POST /api/v1/workflows/{id}/enable` et `POST …/disable` changent `enabled` et, seulement si l'état change vraiment, insèrent un événement dans l'outbox (`area.events`, routing key `workflow.activated` ou `workflow.deactivated`). Un second appel idempotent ne duplique pas la ligne.
+
+```mermaid
+sequenceDiagram
+  participant Client
+  participant API as WorkflowsController
+  participant DB as workflows_et_outbox
+  participant Relay as OutboxRelay
+  participant MQ as area.events
+
+  Client->>API: POST /workflows/{id}/enable
+  API->>DB: enabled=true + workflow.activated
+  API-->>Client: 200 Workflow
+  Relay->>MQ: topic workflow.activated
+```
+
+L'enveloppe contient `workflowId`, `version` active, `userId`, et l'objet `trigger` de la version courante. hook-service consomme RabbitMQ ; il ne lit pas cette base.
+
+`enable` refuse un workflow `status = needs_update` (**409** `WORKFLOW_NEEDS_UPDATE`), comme le mode test.
 
 
 ## Si quelque chose échoue
@@ -44,7 +68,7 @@ Toutes les erreurs volontaires sont du JSON `application/problem+json` avec un `
 | Workflow absent, supprimé, ou à quelqu'un d'autre | 404 | `NOT_FOUND` |
 | JSON illisible, champs manquants, `limit` hors 1–100, curseur illisible, `triggerData` qui n'est pas un objet | 422 | `VALIDATION_FAILED` |
 | Graphe, type, `config` ou référence `{{ }}` invalide | 422 | `WORKFLOW_INVALID` |
-| Test d'un workflow `status = needs_update` | 409 | `WORKFLOW_NEEDS_UPDATE` |
+| Test ou activation d'un workflow `status = needs_update` | 409 | `WORKFLOW_NEEDS_UPDATE` |
 | Catalogue ou libellés demandés, ou workflow enregistré, avant la première annonce d'un Worker | 503 (+ `Retry-After: 5`) | `CATALOG_UNAVAILABLE` |
 | Locale de `/api/v1/catalog/i18n/{locale}` autre que `en` ou `fr` | 422 | `VALIDATION_FAILED` (`path.locale`) |
 
@@ -147,6 +171,6 @@ Quand `record!` stocke un nouveau hash **et** que ce catalogue devient celui ser
 - Une version enregistrée sans `catalog_hash` (avant tout catalogue), ou dont le snapshot a disparu, est comparée au catalogue servi juste avant le nouveau. S'il n'y en a pas, seul `NODE_REMOVED` est vérifiable.
 - Le marquage se fait dans la transaction qui stocke le catalogue. S'il échoue, rien n'est stocké et `CatalogConsumer` réessaie le message, sinon le hash déjà stocké empêcherait de recommencer. Une annonce tardive d'un ancien hash n'est pas servie et ne marque rien.
 - Concurrence : `record!` prend un verrou `SHARE ROW EXCLUSIVE` sur `catalog_snapshots`, et `POST` / `PUT` un verrou `SHARE` (`CatalogSnapshot.current_for_save`) avant tout verrou de ligne. Une version est donc soit enregistrée avec le nouveau hash, soit visible par le marquage.
-- `enabled` ne change pas : désactiver demande de publier `workflow.deactivated` (T045). Un workflow `needs_update` répond 409 à `POST /test`.
+- `enabled` ne change pas automatiquement : `disable` / `DELETE` publient `workflow.deactivated`. Un workflow `needs_update` répond 409 à `POST /test` et à `POST /enable`.
 - Limite assumée : un workflow reste `needs_update` tant qu'une nouvelle version n'est pas enregistrée, même si un catalogue suivant redevient compatible.
 - Chaque workflow marqué est loggé (`workflow <id> v<n> needs_update: <type> <raison>`), avec un total par catalogue.
