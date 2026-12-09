@@ -1,0 +1,139 @@
+name: Test
+
+on:
+  pull_request:
+  push:
+    branches: [main, staging]
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  typescript:
+    name: typescript (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: auth, dir: backend/authentification }
+          - { name: web, dir: frontend/web }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ${{ matrix.dir }}/package-lock.json
+
+      - name: Install
+        working-directory: ${{ matrix.dir }}
+        run: npm ci --no-audit --no-fund
+
+      - name: Test
+        working-directory: ${{ matrix.dir }}
+        run: npm test
+
+  rust:
+    name: rust (connector)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend/connector
+
+      - name: Test
+        working-directory: backend/connector
+        run: cargo test --locked
+
+  python:
+    name: python (run)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.14"
+
+      - name: Test
+        working-directory: backend/run
+        run: |
+          set +e
+          uv run --frozen --with pytest pytest -q
+          code=$?
+          set -e
+          # pytest exits 5 when the tree has no tests yet.
+          test "$code" -eq 0 -o "$code" -eq 5
+
+  ruby:
+    name: ruby (workflow)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: workflow_svc
+          POSTGRES_PASSWORD: dev-workflow
+          POSTGRES_DB: workflow_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U workflow_svc -d workflow_db"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://workflow_svc:dev-workflow@localhost:5432/workflow_db
+      AMQP_URL: amqp://area:area@localhost:5672/
+      JWKS_URL: http://localhost:9999/jwks
+      JWT_ISSUER: https://area.local/auth
+      JWT_AUDIENCE: area-api
+      SECRET_KEY_BASE: test-secret-key-base-test-secret-key-base
+      RAILS_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install libpq
+        run: sudo apt-get update && sudo apt-get install -y libpq-dev libyaml-dev
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4.13"
+          bundler-cache: true
+          working-directory: backend/workflow
+
+      - name: Prepare database
+        working-directory: backend/workflow
+        run: bundle exec rails db:test:prepare
+
+      - name: Test
+        working-directory: backend/workflow
+        run: bundle exec rails test
+
+  go:
+    name: go (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: hook, dir: backend/hook }
+          - { name: worker, dir: backend/worker }
+          - { name: shared-node, dir: backend/shared-node }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: ${{ matrix.dir }}/go.mod
+
+      - name: Test
+        working-directory: ${{ matrix.dir }}
+        run: go test ./...
