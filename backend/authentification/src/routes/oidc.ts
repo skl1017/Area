@@ -4,12 +4,15 @@ import { OIDC_REDIRECT_URIS } from "../lib/env.js";
 import { log } from "../lib/logger.js";
 import { oidcProvider, type OidcIdentity } from "../lib/oidc.js";
 import {
+  consumeAuthorizationCode,
   consumeLoginRequest,
   createAuthorizationCode,
   startOidcLogin,
 } from "../lib/oidc-login.js";
 import { createRouter } from "../lib/openapi.js";
 import { problem, problemResponse } from "../lib/problem.js";
+import { issueTokenPair } from "../lib/tokens.js";
+import { NoStoreHeaders, TokenPairSchema } from "./session.js";
 
 // ── Schemas ─────────────────────────────────────────────────────────────
 
@@ -39,8 +42,6 @@ const StartQuerySchema = z.object({
   codeChallengeMethod: z.literal("S256"),
 });
 
-// Google adds other parameters (scope, authuser, prompt…): not declared,
-// they are passed through to openid-client with the raw query.
 const CallbackQuerySchema = z.object({
   code: z.string().optional(),
   state: z.string(),
@@ -50,15 +51,26 @@ const CallbackQuerySchema = z.object({
     .openapi({ description: "Set by the provider when the user refuses." }),
 });
 
-// Errors sent to the client's redirectUri, as listed in the contract.
+const OidcTokenSchema = z
+  .strictObject({
+    code: z.string().min(1).max(256),
+    codeVerifier: z
+      .string()
+      .regex(/^[A-Za-z0-9._~-]{43,128}$/)
+      .openapi({ description: "PKCE verifier (RFC 7636).", writeOnly: true }),
+    redirectUri: z
+      .string()
+      .max(2048)
+      .openapi({ description: "Same value as in `start`." }),
+  })
+  .openapi("OidcTokenInput");
+
 type ClientError =
   | "access_denied"
   | "account_link_required"
   | "email_not_verified"
   | "server_error";
 
-// Client redirect URI with the query of the end of the flow. Works for
-// custom schemes too (area://auth/callback?code=…).
 function clientRedirect(
   redirectUri: string,
   params:
@@ -120,6 +132,32 @@ const callbackRoute = createRoute({
   },
 });
 
+const tokenRoute = createRoute({
+  method: "post",
+  path: "/oidc/token",
+  operationId: "exchangeOidcCode",
+  summary: "Exchange the AREA code returned to the client for a token pair",
+  tags: ["oidc"],
+  security: [],
+  request: {
+    body: {
+      required: true,
+      content: { "application/json": { schema: OidcTokenSchema } },
+    },
+  },
+  responses: {
+    200: {
+      description: "Logged in.",
+      headers: NoStoreHeaders,
+      content: { "application/json": { schema: TokenPairSchema } },
+    },
+    400: problemResponse(
+      "`INVALID_GRANT`: unknown, expired or used code, wrong verifier, or different `redirectUri`.",
+    ),
+    422: problemResponse("`VALIDATION_FAILED`"),
+  },
+});
+
 // ── Router ──────────────────────────────────────────────────────────────
 
 export const oidc = createRouter()
@@ -135,7 +173,6 @@ export const oidc = createRouter()
         code: "PROVIDER_NOT_CONFIGURED",
       });
     }
-    // Exact match: no prefix or pattern, so no open redirect.
     if (!OIDC_REDIRECT_URIS.includes(query.redirectUri)) {
       return problem(c, 422, {
         title: "Redirect URI not allowed",
@@ -166,7 +203,6 @@ export const oidc = createRouter()
         code: "INVALID_STATE",
       });
     }
-    // From here on the client is known: every outcome is a redirect to it.
     const back = (
       params: { code: string } | { error: ClientError },
     ): Response =>
@@ -192,7 +228,7 @@ export const oidc = createRouter()
     let identity: OidcIdentity;
     try {
       identity = await provider.exchange({
-        // The raw query: openid-client checks the whole provider response.
+        // Raw query: Google adds parameters openid-client checks.
         callbackParams: new URL(c.req.url).searchParams,
         state: request.state,
         nonce: request.nonce,
@@ -220,4 +256,13 @@ export const oidc = createRouter()
       codeChallenge: request.clientCodeChallenge,
     });
     return back({ code });
+  })
+  // [POST] /oidc/token
+  .openapi(tokenRoute, async (c) => {
+    const userId = await consumeAuthorizationCode(c.req.valid("json"));
+    if (!userId) {
+      return problem(c, 400, { title: "Invalid grant", code: "INVALID_GRANT" });
+    }
+    c.header("Cache-Control", "no-store");
+    return c.json(await issueTokenPair(userId), 200);
   });

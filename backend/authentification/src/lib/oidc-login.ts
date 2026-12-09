@@ -1,25 +1,19 @@
-import { and, eq } from "drizzle-orm";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import * as client from "openid-client";
 import { oidcAuthorizationCodes, oidcLoginRequests } from "../db/schema.js";
 import { db } from "./drizzle.js";
-import { newOpaqueToken } from "./opaque-token.js";
+import { hashOpaqueToken, newOpaqueToken } from "./opaque-token.js";
 import type { OidcProvider, OidcProviderName } from "./oidc.js";
 
-// Pending OIDC logins, between the start route and the provider's callback,
-// and the AREA codes handed to the client at the end of the callback.
-
-// Time the user has to log in at the provider.
 export const LOGIN_REQUEST_TTL_MS = 10 * 60 * 1000;
 
-// What the client sent to the start route: its own half of the flow.
 export type ClientLoginRequest = {
   redirectUri: string;
   state: string;
   codeChallenge: string;
 };
 
-// Stores the request with fresh state, nonce and PKCE verifier for the
-// provider, and returns the provider's authorization URL.
 export async function startOidcLogin(
   name: OidcProviderName,
   provider: OidcProvider,
@@ -45,8 +39,7 @@ export async function startOidcLogin(
 
 export type LoginRequestRow = typeof oidcLoginRequests.$inferSelect;
 
-// Deletes and returns the pending request: a state works once. undefined
-// when it is unknown, belongs to another provider or has expired.
+// Deleted on read: a state works once.
 export async function consumeLoginRequest(
   name: OidcProviderName,
   state: string,
@@ -64,11 +57,8 @@ export async function consumeLoginRequest(
   return row;
 }
 
-// Time the client has to exchange the AREA code for tokens.
 export const AUTHORIZATION_CODE_TTL_MS = 60 * 1000;
 
-// Returns the code to send to the client; only its hash is stored, bound to
-// the client's PKCE challenge and redirect URI.
 export async function createAuthorizationCode(input: {
   userId: string;
   redirectUri: string;
@@ -83,4 +73,39 @@ export async function createAuthorizationCode(input: {
     expiresAt: new Date(Date.now() + AUTHORIZATION_CODE_TTL_MS),
   });
   return token;
+}
+
+// Spent before the checks: a wrong verifier burns the code.
+export async function consumeAuthorizationCode(input: {
+  code: string;
+  codeVerifier: string;
+  redirectUri: string;
+}): Promise<string | undefined> {
+  const [row] = await db
+    .update(oidcAuthorizationCodes)
+    .set({ usedAt: sql`now()` })
+    .where(
+      and(
+        eq(oidcAuthorizationCodes.codeHash, hashOpaqueToken(input.code)),
+        isNull(oidcAuthorizationCodes.usedAt),
+        gt(oidcAuthorizationCodes.expiresAt, sql`now()`),
+      ),
+    )
+    .returning();
+  if (!row) return undefined;
+  if (row.redirectUri !== input.redirectUri) return undefined;
+  if (!sameString(pkceChallenge(input.codeVerifier), row.codeChallenge)) {
+    return undefined;
+  }
+  return row.userId;
+}
+
+function pkceChallenge(verifier: string): string {
+  return createHash("sha256").update(verifier).digest("base64url");
+}
+
+function sameString(a: string, b: string): boolean {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
 }

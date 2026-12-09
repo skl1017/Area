@@ -61,16 +61,9 @@ export type OidcResolution =
   | { userId: string }
   | { error: "email_not_verified" | "account_link_required" };
 
-// Finds, links or creates the AREA user of an OIDC identity:
-//
-// 1. identity already linked: that user, whatever its e-mail is now;
-// 2. e-mail not verified by the provider: refused;
-// 3. user with this e-mail, confirmed in AREA: the identity is linked to it,
-//    unless it already has another identity of this provider;
-// 4. user with this e-mail, not confirmed in AREA: refused, otherwise
-//    whoever registered the address first, without proving it, would get
-//    the account (pre-account takeover);
-// 5. no user with this e-mail: a user is created, e-mail confirmed.
+// 1. identity linked → login; 2. e-mail unverified by the provider → refused;
+// 3. AREA user with this confirmed e-mail → link; 4. same e-mail unconfirmed
+// → refused (pre-account takeover); 5. no user → create.
 export async function resolveOidcUser(
   provider: OidcProviderName,
   identity: OidcIdentity,
@@ -80,8 +73,7 @@ export async function resolveOidcUser(
   } catch (err) {
     if (!isUniqueViolation(err, ...OIDC_UNIQUE_CONSTRAINTS)) throw err;
   }
-  // A concurrent login of the same person created or linked first (double
-  // click, two tabs): decide again, it now finds that row.
+  // A concurrent login created the row first: decide again.
   return resolveOnce(provider, identity);
 }
 

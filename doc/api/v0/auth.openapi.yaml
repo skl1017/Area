@@ -107,6 +107,10 @@ paths:
       responses:
         '200':
           description: Logged in.
+          headers:
+            Cache-Control:
+              description: Responses carrying tokens are never cached (RFC 6749 §5.1).
+              schema: { type: string, const: no-store }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TokenPair' }
@@ -305,6 +309,10 @@ paths:
       responses:
         '200':
           description: Logged in.
+          headers:
+            Cache-Control:
+              description: Responses carrying tokens are never cached (RFC 6749 §5.1).
+              schema: { type: string, const: no-store }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TokenPair' }

@@ -6,15 +6,10 @@ import {
   type OidcClientConfig,
 } from "./env.js";
 
-// Relying party side of the OIDC login: auth-service against the identity
-// provider (Google). The client <-> auth-service half of the flow lives in
-// the routes.
-
 export const OIDC_SCOPE = "openid email profile";
 
 export type OidcProviderName = "google";
 
-// What auth-service keeps of the provider's ID token.
 export type OidcIdentity = {
   subject: string;
   email: string;
@@ -74,7 +69,6 @@ function createProvider(
     },
 
     async exchange({ callbackParams, state, nonce, codeVerifier }) {
-      // The redirect_uri of the token request is this URL without its query.
       const currentUrl = new URL(callbackUrl);
       currentUrl.search = callbackParams.toString();
       const tokens = await client.authorizationCodeGrant(
@@ -104,7 +98,6 @@ function createProvider(
 const providers: Partial<Record<OidcProviderName, OidcProvider>> = {};
 if (GOOGLE) providers.google = createProvider("google", GOOGLE);
 
-// null when the provider is not configured.
 export function oidcProvider(name: OidcProviderName): OidcProvider | null {
   return providers[name] ?? null;
 }

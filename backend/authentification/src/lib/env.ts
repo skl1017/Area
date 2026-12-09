@@ -74,14 +74,12 @@ function optional(name: string): string | undefined {
 }
 
 export type OidcClientConfig = {
-  // Fixed per provider: it must equal the `iss` claim of the ID tokens.
   issuer: string;
   clientId: string;
   clientSecret: string;
 };
 
-// Both credentials or none: none disables the provider, one alone is a
-// configuration mistake.
+// Both credentials or none.
 function parseOidcClient(
   prefix: string,
   issuer: string,
@@ -103,8 +101,6 @@ function parseOidcClient(
   return { issuer, clientId, clientSecret };
 }
 
-// Comma-separated allowlist of client redirect URIs, compared as exact
-// strings. Custom schemes are allowed for the mobile app.
 function parseRedirectUris(raw: string): readonly string[] {
   const uris = raw
     .split(",")
@@ -127,8 +123,6 @@ export const GOOGLE: OidcClientConfig | null = parseOidcClient(
   "GOOGLE",
   "https://accounts.google.com",
 );
-// Where the auth-service may send the user back after an OIDC login: the
-// web client's callback page and the mobile deep link by default.
 export const OIDC_REDIRECT_URIS: readonly string[] = parseRedirectUris(
   optional("OIDC_REDIRECT_URIS") ??
     `${WEB_URL}/auth/callback,area://auth/callback`,
