@@ -25,7 +25,7 @@ const ProviderParamSchema = z.object({
 });
 
 const StartQuerySchema = z.object({
-  redirectUri: z.string().max(2048).openapi({
+  redirectUri: z.url().max(2048).openapi({
     description:
       "Where to send the user back. Must be in the allowlist: `http://localhost:8081/auth/callback` (web), `area://auth/callback` (mobile).",
   }),
@@ -59,7 +59,7 @@ const OidcTokenSchema = z
       .regex(/^[A-Za-z0-9._~-]{43,128}$/)
       .openapi({ description: "PKCE verifier (RFC 7636).", writeOnly: true }),
     redirectUri: z
-      .string()
+      .url()
       .max(2048)
       .openapi({ description: "Same value as in `start`." }),
   })
@@ -98,7 +98,7 @@ const startRoute = createRoute({
   responses: {
     302: {
       description: "Redirect to the provider's authorization page.",
-      headers: z.object({ Location: z.string() }),
+      headers: z.object({ Location: z.url() }),
     },
     404: problemResponse(
       "`PROVIDER_NOT_CONFIGURED`: login with this provider is disabled on this server.",
@@ -123,7 +123,7 @@ const callbackRoute = createRoute({
     302: {
       description:
         "Redirect to the client's `redirectUri`, with `code` or `error`.",
-      headers: z.object({ Location: z.string() }),
+      headers: z.object({ Location: z.url() }),
     },
     400: problemResponse(
       "`INVALID_STATE`: unknown, expired or already used `state`. The client's `redirectUri` is unknown, so there is no redirect.",

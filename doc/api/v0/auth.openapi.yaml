@@ -211,7 +211,7 @@ paths:
           description: |
             Where to send the user back. Must be in the allowlist:
             `http://localhost:8081/auth/callback` (web), `area://auth/callback` (mobile).
-          schema: { type: string, format: uri }
+          schema: { type: string, format: uri, maxLength: 2048 }
         - name: state
           in: query
           required: true
@@ -436,6 +436,7 @@ components:
         redirectUri:
           type: string
           format: uri
+          maxLength: 2048
           description: Same value as in `start`.
 
     TokenPair:
