@@ -68,7 +68,7 @@ func (s *Store) UpsertActivated(ctx context.Context, data messaging.WorkflowLife
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 
 	var subID int64
 	err = tx.QueryRow(ctx, `
@@ -160,7 +160,7 @@ func (s *Store) CompleteBaseline(ctx context.Context, subscriptionID int64, curs
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 
 	var status string
 	if err := tx.QueryRow(ctx,
