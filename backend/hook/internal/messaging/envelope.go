@@ -1,3 +1,4 @@
+// Package messaging defines the AMQP envelopes shared by hook-service and the worker.
 package messaging
 
 import (
@@ -6,6 +7,7 @@ import (
 	"time"
 )
 
+// SchemaVersion is the envelope schema version written by hook-service.
 const SchemaVersion = 1
 
 // Envelope is the common AMQP payload shape shared across AREA services.
@@ -19,6 +21,7 @@ type Envelope struct {
 	Data          json.RawMessage `json:"data"`
 }
 
+// Message types carried in Envelope.Type.
 const (
 	TypeWorkflowActivated   = "workflow.activated"
 	TypeWorkflowDeactivated = "workflow.deactivated"
@@ -27,11 +30,13 @@ const (
 	TypeWorkflowRun         = "workflow.run"
 )
 
+// Exchange names declared by hook-service.
 const (
 	ExchangeEvents = "area.events"
 	ExchangeJobs   = "area.jobs"
 )
 
+// Routing keys bound by hook-service.
 const (
 	RKWorkflowActivated   = "workflow.activated"
 	RKWorkflowDeactivated = "workflow.deactivated"
