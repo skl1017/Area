@@ -1,0 +1,8 @@
+# Web client, included by the root docker-compose.yml. No published port:
+# the gateway routes / to it (gateway/dynamic.yml).
+services:
+  web:
+    build:
+      context: ../..
+      dockerfile: frontend/web/Dockerfile
+    restart: unless-stopped

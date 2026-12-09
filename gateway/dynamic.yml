@@ -1,5 +1,6 @@
-# Public routes of the AREA gateway. Only these prefixes are exposed:
-# /internal/* and /health/* are never routed, and the worker has no route.
+# Public routes of the AREA gateway. Only these prefixes reach the services:
+# /internal/* and /health/* are never routed to them, and the worker has no
+# route. Every other path goes to the web client (lowest priority).
 
 http:
   routers:
@@ -23,6 +24,12 @@ http:
       entryPoints: [web]
       rule: "PathPrefix(`/hooks`)"
       service: hook
+    # Catch-all: the API routers above always win over it.
+    web:
+      entryPoints: [web]
+      rule: "PathPrefix(`/`)"
+      priority: 1
+      service: web
 
   services:
     auth:
@@ -45,3 +52,7 @@ http:
       loadBalancer:
         servers:
           - url: "http://hook:8080"
+    web:
+      loadBalancer:
+        servers:
+          - url: "http://web:80"

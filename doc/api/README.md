@@ -48,7 +48,7 @@ Contrat entre les clients (web, Android) et le serveur pour le jalon M2, issu de
 
 Elles s'appliquent à toutes les specs, et à celles qui seront générées depuis le code.
 
-- **Base** : tout passe par la gateway (`http://localhost:8080`). Chemins complets dans les specs (`/api/v1/...`), pour que les quatre fichiers s'agrègent sans réécriture sur `/api/docs`.
+- **Base** : tout passe par la gateway (`http://localhost`). Chemins complets dans les specs (`/api/v1/...`), pour que les quatre fichiers s'agrègent sans réécriture sur `/api/docs`.
 - **Authentification** : `Authorization: Bearer <JWT>` (EdDSA, `kid`, audience `area-api`, 15 min). Chaque service vérifie le jeton avec le JWKS. Une ressource d'un autre utilisateur répond **404**, jamais 403, pour ne pas révéler qu'elle existe.
 - **Erreurs** : toujours `application/problem+json` (RFC 9457), avec deux extensions :
   - `code` (obligatoire, `UPPER_SNAKE`) : stable, c'est lui que les clients traduisent (`errors.<code>`). `title` et `detail` sont en anglais, pour les logs ;

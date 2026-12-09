@@ -1,0 +1,30 @@
+/*
+ * Single source of truth for the design tokens of the web client.
+ * Components use Tailwind utilities only: no other CSS file, no custom class,
+ * no literal value (hex, px…) or arbitrary value (`bg-[#…]`) in a component.
+ * A new visual value is a new token here.
+ */
+@import 'tailwindcss';
+
+@theme {
+  /* Only the colors below exist: Tailwind's default palette is removed. */
+  --color-*: initial;
+
+  /* Each color holds its light and dark value; needs `scheme-light-dark` on <html>. */
+  --color-surface: light-dark(#ffffff, #141414);
+  --color-fg: light-dark(#1a1a1a, #f2f2f2);
+  --color-border: #8a8a8a;
+  --color-focus: #2563eb;
+  --color-inverse-surface: #1a1a1a;
+  --color-inverse-fg: #ffffff;
+  --color-primary: #1d4ed8;
+  --color-on-primary: #ffffff;
+  --color-danger: light-dark(#b91c1c, #fca5a5);
+
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  /* Width of the page content. */
+  --container-content: 60rem;
+  /* Width of a single form (login, registration). */
+  --container-form: 28rem;
+}
