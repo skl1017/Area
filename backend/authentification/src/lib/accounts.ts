@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { accounts, users } from "../db/schema.js";
 import { db } from "./drizzle.js";
 import type { Locale } from "./mailer.js";
+import type { OidcProviderName } from "./oidc.js";
 
 // Users and their local credentials. OIDC identities are linked by T041.
 
@@ -35,6 +36,23 @@ export async function findLocalCredentials(
     .where(sameEmail(email));
   if (!row?.passwordHash) return undefined;
   return { user: row.user, passwordHash: row.passwordHash };
+}
+
+// User already linked to this OIDC identity, if any.
+export async function findUserIdByOidcIdentity(
+  provider: OidcProviderName,
+  subject: string,
+): Promise<string | undefined> {
+  const [row] = await db
+    .select({ userId: accounts.userId })
+    .from(accounts)
+    .where(
+      and(
+        eq(accounts.provider, provider),
+        eq(accounts.providerAccountId, subject),
+      ),
+    );
+  return row?.userId;
 }
 
 // Creates a user and its local account, or returns null when the e-mail is
