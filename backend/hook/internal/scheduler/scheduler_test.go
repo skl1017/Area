@@ -88,9 +88,9 @@ func TestJitterWithinBounds(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT next_poll_at FROM trigger_subscriptions LIMIT 1`).Scan(&next); err != nil {
 		t.Fatal(err)
 	}
-	min := before.Add(time.Duration(interval) * time.Second)
-	max := before.Add(time.Duration(interval*11/10) * time.Second)
-	if next.Before(min) || next.After(max.Add(2*time.Second)) {
-		t.Fatalf("next_poll_at %v outside [%v, %v]", next, min, max)
+	notBefore := before.Add(time.Duration(interval) * time.Second)
+	notAfter := before.Add(time.Duration(interval*11/10) * time.Second)
+	if next.Before(notBefore) || next.After(notAfter.Add(2*time.Second)) {
+		t.Fatalf("next_poll_at %v outside [%v, %v]", next, notBefore, notAfter)
 	}
 }
