@@ -1,3 +1,4 @@
+// Package outbox publishes pending outbox rows to RabbitMQ.
 package outbox
 
 import (
