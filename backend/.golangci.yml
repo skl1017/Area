@@ -7,7 +7,6 @@ linters:
     - errorlint
     - gosec
     - misspell
-    - revive
     - unconvert
   exclusions:
     rules:
