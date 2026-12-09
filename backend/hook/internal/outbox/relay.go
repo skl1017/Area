@@ -9,7 +9,6 @@ import (
 	amqp "github.com/rabbitmq/amqp091-go"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/rayan-ouer/Area/backend/hook/internal/messaging"
 	"github.com/rayan-ouer/Area/backend/hook/internal/rabbit"
 )
 
