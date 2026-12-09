@@ -10,60 +10,60 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  typescript:
-    name: typescript (${{ matrix.name }})
+  # One row per service. `test` only picks the toolchain step.
+  service:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: auth, dir: backend/authentification }
-          - { name: web, dir: frontend/web }
+          - { name: auth, dir: backend/authentification, test: node }
+          - { name: web, dir: frontend/web, test: node }
+          - { name: connector, dir: backend/connector, test: rust }
+          - { name: run, dir: backend/run, test: python }
+          - { name: workflow, dir: backend/workflow, test: ruby }
+          - { name: hook, dir: backend/hook, test: go }
+          - { name: worker, dir: backend/worker, test: go }
+          - { name: shared-node, dir: backend/shared-node, test: go }
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
+        if: matrix.test == 'node'
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: ${{ matrix.dir }}/package-lock.json
 
-      - name: Install
-        working-directory: ${{ matrix.dir }}
-        run: npm ci --no-audit --no-fund
-
       - name: Test
+        if: matrix.test == 'node'
         working-directory: ${{ matrix.dir }}
-        run: npm test
-
-  rust:
-    name: rust (connector)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
 
       - uses: dtolnay/rust-toolchain@stable
+        if: matrix.test == 'rust'
 
       - uses: Swatinem/rust-cache@v2
+        if: matrix.test == 'rust'
         with:
-          workspaces: backend/connector
+          workspaces: ${{ matrix.dir }}
 
       - name: Test
-        working-directory: backend/connector
+        if: matrix.test == 'rust'
+        working-directory: ${{ matrix.dir }}
         run: cargo test --locked
 
-  python:
-    name: python (run)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
       - uses: astral-sh/setup-uv@v5
+        if: matrix.test == 'python'
         with:
           python-version: "3.14"
 
       - name: Test
-        working-directory: backend/run
+        if: matrix.test == 'python'
+        working-directory: ${{ matrix.dir }}
         run: |
           set +e
           uv run --frozen --with pytest pytest -q
@@ -72,68 +72,53 @@ jobs:
           # pytest exits 5 when the tree has no tests yet.
           test "$code" -eq 0 -o "$code" -eq 5
 
-  ruby:
-    name: ruby (workflow)
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: workflow_svc
-          POSTGRES_PASSWORD: dev-workflow
-          POSTGRES_DB: workflow_db
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U workflow_svc -d workflow_db"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    env:
-      DATABASE_URL: postgres://workflow_svc:dev-workflow@localhost:5432/workflow_db
-      AMQP_URL: amqp://area:area@localhost:5672/
-      JWKS_URL: http://localhost:9999/jwks
-      JWT_ISSUER: https://area.local/auth
-      JWT_AUDIENCE: area-api
-      SECRET_KEY_BASE: test-secret-key-base-test-secret-key-base
-      RAILS_ENV: test
-    steps:
-      - uses: actions/checkout@v4
-
       - name: Install libpq
+        if: matrix.test == 'ruby'
         run: sudo apt-get update && sudo apt-get install -y libpq-dev libyaml-dev
 
       - uses: ruby/setup-ruby@v1
+        if: matrix.test == 'ruby'
         with:
           ruby-version: "3.4.13"
           bundler-cache: true
-          working-directory: backend/workflow
+          working-directory: ${{ matrix.dir }}
 
-      - name: Prepare database
-        working-directory: backend/workflow
-        run: bundle exec rails db:test:prepare
+      # Job-level services would start Postgres for every service. Only workflow needs it.
+      - name: Start Postgres
+        if: matrix.test == 'ruby'
+        run: |
+          docker run -d --name workflow-postgres \
+            -e POSTGRES_USER=workflow_svc \
+            -e POSTGRES_PASSWORD=dev-workflow \
+            -e POSTGRES_DB=workflow_db \
+            -p 5432:5432 postgres:16
+          for _ in $(seq 1 30); do
+            docker exec workflow-postgres pg_isready -U workflow_svc -d workflow_db && exit 0
+            sleep 1
+          done
+          exit 1
 
       - name: Test
-        working-directory: backend/workflow
-        run: bundle exec rails test
-
-  go:
-    name: go (${{ matrix.name }})
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: hook, dir: backend/hook }
-          - { name: worker, dir: backend/worker }
-          - { name: shared-node, dir: backend/shared-node }
-    steps:
-      - uses: actions/checkout@v4
+        if: matrix.test == 'ruby'
+        working-directory: ${{ matrix.dir }}
+        env:
+          DATABASE_URL: postgres://workflow_svc:dev-workflow@localhost:5432/workflow_db
+          AMQP_URL: amqp://area:area@localhost:5672/
+          JWKS_URL: http://localhost:9999/jwks
+          JWT_ISSUER: https://area.local/auth
+          JWT_AUDIENCE: area-api
+          SECRET_KEY_BASE: test-secret-key-base-test-secret-key-base
+          RAILS_ENV: test
+        run: |
+          bundle exec rails db:test:prepare
+          bundle exec rails test
 
       - uses: actions/setup-go@v5
+        if: matrix.test == 'go'
         with:
           go-version-file: ${{ matrix.dir }}/go.mod
 
       - name: Test
+        if: matrix.test == 'go'
         working-directory: ${{ matrix.dir }}
         run: go test ./...
