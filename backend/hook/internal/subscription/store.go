@@ -1,3 +1,4 @@
+// Package subscription persists trigger subscriptions and the events already seen.
 package subscription
 
 import (
