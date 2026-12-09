@@ -228,6 +228,11 @@ paths:
           headers:
             Location:
               schema: { type: string, format: uri }
+        '404':
+          description: '`PROVIDER_NOT_CONFIGURED`: login with this provider is disabled on this server.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
         '422':
           description: |
             `VALIDATION_FAILED`, or `REDIRECT_URI_NOT_ALLOWED` when `redirectUri` is not in the allowlist.
