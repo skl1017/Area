@@ -36,12 +36,42 @@ class Workflow < ApplicationRecord
       next_version = active_version + 1
       workflow_versions.create!(version: next_version, definition: definition)
       update!(name: name, active_version: next_version)
+      WorkflowLifecyclePublisher.publish_activated!(self) if enabled
     end
     reload
   end
 
+  def enable!
+    transaction do
+      lock!
+      raise ApiProblem.needs_update if status == "needs_update"
+
+      next false if enabled
+
+      update!(enabled: true)
+      WorkflowLifecyclePublisher.publish_activated!(self)
+      true
+    end
+  end
+
+  def disable!
+    transaction do
+      lock!
+      next false if !enabled
+
+      update!(enabled: false)
+      WorkflowLifecyclePublisher.publish_deactivated!(self)
+      true
+    end
+  end
+
   def soft_delete!
-    update!(deleted_at: Time.current, enabled: false)
+    transaction do
+      lock!
+      was_enabled = enabled
+      update!(deleted_at: Time.current, enabled: false)
+      WorkflowLifecyclePublisher.publish_deactivated!(self) if was_enabled
+    end
   end
 
   def trigger_type

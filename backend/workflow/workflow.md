@@ -24,9 +24,33 @@ flowchart TD
 4. `POST` crée la version **1**, désactivée (`enabled: false`).
 5. `PUT` crée la version **suivante** et met à jour `active_version`. L'ancienne ligne n'est jamais modifiée (trigger PostgreSQL + `readonly?`).
 
-`DELETE` ne supprime pas la ligne : `deleted_at` est rempli, `enabled` passe à `false`. Les lectures suivantes ne la voient plus. Un run déjà lancé peut encore charger sa version.
+`DELETE` ne supprime pas la ligne : `deleted_at` est rempli, `enabled` passe à `false`. Si le workflow était activé, une ligne `workflow.deactivated` est écrite dans l'outbox (même transaction). Les lectures suivantes ne la voient plus. Un run déjà lancé peut encore charger sa version.
+
+`PUT` sur un workflow **activé** republie `workflow.activated` avec la nouvelle version ; sur un workflow désactivé, aucun événement de cycle de vie.
 
 `GET /api/v1/workflows` renvoie les workflows du `user_id`, du plus récent au plus ancien, par pages (`limit` + `cursor`).
+
+## Activer / désactiver
+
+`POST /api/v1/workflows/{id}/enable` et `POST …/disable` changent `enabled` et, seulement si l'état change vraiment, insèrent un événement dans l'outbox (`area.events`, routing key `workflow.activated` ou `workflow.deactivated`). Un second appel idempotent ne duplique pas la ligne.
+
+```mermaid
+sequenceDiagram
+  participant Client
+  participant API as WorkflowsController
+  participant DB as workflows_et_outbox
+  participant Relay as OutboxRelay
+  participant MQ as area.events
+
+  Client->>API: POST /workflows/{id}/enable
+  API->>DB: enabled=true + workflow.activated
+  API-->>Client: 200 Workflow
+  Relay->>MQ: topic workflow.activated
+```
+
+L'enveloppe contient `workflowId`, `version` active, `userId`, et l'objet `trigger` de la version courante. hook-service consomme RabbitMQ ; il ne lit pas cette base.
+
+`enable` refuse un workflow `status = needs_update` (**409** `WORKFLOW_NEEDS_UPDATE`), comme le mode test.
 
 
 ## Si quelque chose échoue
@@ -39,7 +63,7 @@ Toutes les erreurs volontaires sont du JSON `application/problem+json` avec un `
 | Workflow absent, supprimé, ou à quelqu'un d'autre | 404 | `NOT_FOUND` |
 | JSON illisible, champs manquants, `limit` hors 1–100, curseur illisible, `triggerData` qui n'est pas un objet | 422 | `VALIDATION_FAILED` |
 | Graphe invalide (cycle, fusion, condition dans une branche, etc.) | 422 | `WORKFLOW_INVALID` |
-| Test d'un workflow `status = needs_update` | 409 | `WORKFLOW_NEEDS_UPDATE` |
+| Test ou activation d'un workflow `status = needs_update` | 409 | `WORKFLOW_NEEDS_UPDATE` |
 
 `VALIDATION_FAILED` porte un tableau `errors` (`location`, `code`, `message`), par exemple `body.name` ou `query.cursor`.
 
@@ -79,6 +103,6 @@ La ligne outbox contient l'enveloppe `workflow.run` : `runId` (UUIDv7 créé ici
 
 Réponse : **202**, en-tête `Location: /api/v1/runs/{runId}`, corps `{ runId, workflowId, version }`. Ça marche que le workflow soit activé ou non.
 
-`OutboxRelay` est un thread démarré si `OUTBOX_RELAY=true` (pas en environnement de test Rails). Toutes les secondes il prend jusqu'à 100 lignes `sent_at` NULL (`FOR UPDATE SKIP LOCKED`), publie sur l'exchange durable `area.jobs`, attend la confirmation du broker, puis remplit `sent_at`.
+`OutboxRelay` est un thread démarré si `OUTBOX_RELAY=true` (pas en environnement de test Rails). Toutes les secondes il prend jusqu'à 100 lignes `sent_at` NULL (`FOR UPDATE SKIP LOCKED`), publie selon la colonne `exchange` (`area.jobs` en direct, `area.events` en topic), attend la confirmation du broker, puis remplit `sent_at`.
 
 Le run n'est visible et marqué `test` côté `GET /runs` que lorsque le Worker recopie `mode` dans les événements `run.*` (ticket T042, #127).
