@@ -67,7 +67,7 @@ type TriggerPollData struct {
 
 // TriggerPolledEvent is one normalized trigger item returned by the Worker.
 type TriggerPolledEvent struct {
-	Key string          `json:"key"`
+	Key  string          `json:"key"`
 	Data json.RawMessage `json:"data,omitempty"`
 }
 
