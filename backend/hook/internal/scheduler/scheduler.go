@@ -1,3 +1,4 @@
+// Package scheduler claims due trigger subscriptions and enqueues trigger.poll.
 package scheduler
 
 import (
