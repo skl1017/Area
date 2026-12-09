@@ -87,7 +87,7 @@ func (r *Relay) PublishBatch(ctx context.Context) error {
 		_ = tx.Rollback(ctx)
 		return fmt.Errorf("open channel: %w", err)
 	}
-	defer ch.Close()
+	defer func() { _ = ch.Close() }()
 
 	if err := ch.Confirm(false); err != nil {
 		_ = tx.Rollback(ctx)
