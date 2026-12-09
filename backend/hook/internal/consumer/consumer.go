@@ -154,7 +154,7 @@ func (r *Runner) consumeOnce(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	defer ch.Close()
+	defer func() { _ = ch.Close() }()
 
 	if err := ch.Qos(prefetch, 0, false); err != nil {
 		return err
