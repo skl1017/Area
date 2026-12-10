@@ -69,6 +69,11 @@ func (Condition) Run(_ context.Context, items []ConditionInput) ([]ConditionOutp
 	return out, nil
 }
 
+// DryRun is Run: evaluating a condition has no effect.
+func (c Condition) DryRun(ctx context.Context, items []ConditionInput) ([]ConditionOutput, error) {
+	return c.Run(ctx, items)
+}
+
 func evaluate(it ConditionInput) (bool, error) {
 	switch it.Operator {
 	case OpEq:

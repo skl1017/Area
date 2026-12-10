@@ -5,7 +5,8 @@
 // A node is a Go type that implements one of:
 //
 //   - Node[T, U]: an Action / REAction or the condition. Run receives the
-//     input items once templates are resolved and returns the published items.
+//     input items once templates are resolved and returns the published items;
+//     DryRun does the same without effect, for runs in test mode.
 //   - TriggerNode[T, U]: detects events by polling, and optionally by webhook
 //     (WebhookParser).
 //

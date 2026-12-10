@@ -12,9 +12,16 @@ import "context"
 //     return 0 or N items.
 //   - An empty result stops the branch for that item, without error.
 //   - A failure is returned as a *NodeError, never inside []U.
+//
+// DryRun replaces Run when the run is in test mode (started from the
+// builder). It follows the same rules but has no effect: it never calls the
+// provider and returns plausible items of the shape Run would publish, so the
+// following nodes can be tested. A node without side effects, such as the
+// condition, returns Run.
 type Node[T, U any] interface {
 	Meta() Meta
 	Run(ctx context.Context, items []T) ([]U, error)
+	DryRun(ctx context.Context, items []T) ([]U, error)
 }
 
 // DynamicOutputs is implemented by a node whose published keys depend on the

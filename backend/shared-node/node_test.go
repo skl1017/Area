@@ -49,6 +49,18 @@ func (extract) Run(_ context.Context, items []extractIn) ([]map[string]any, erro
 	return out, nil
 }
 
+// DryRun publishes the same keys with placeholder values.
+func (extract) DryRun(_ context.Context, items []extractIn) ([]map[string]any, error) {
+	out := make([]map[string]any, len(items))
+	for i, it := range items {
+		out[i] = map[string]any{}
+		for _, f := range it.Fields {
+			out[i][f] = ""
+		}
+	}
+	return out, nil
+}
+
 func TestOutputsDeclaredPerInstance(t *testing.T) {
 	var n Node[extractIn, map[string]any] = extract{}
 	if static, err := OutputsOf[map[string]any](); static != nil || err != nil {
@@ -65,6 +77,73 @@ func TestOutputsDeclaredPerInstance(t *testing.T) {
 	res, err := n.Run(context.Background(), []extractIn{{Text: "x", Fields: []string{"customer"}}})
 	if err != nil || len(res) != 1 || res[0]["customer"] != "CUSTOMER:x" {
 		t.Fatalf("run: %v %v", res, err)
+	}
+}
+
+// --- a reaction with a side effect: DryRun must not call the provider ---
+
+type sendIn struct {
+	Content string `json:"content" area:"required,templatable,label=discord.content"`
+}
+
+type sendOut struct {
+	MessageID string `json:"messageId" area:"label=discord.message_id"`
+}
+
+type sendMessage struct{ ctx NodeContext }
+
+var _ Node[sendIn, sendOut] = sendMessage{}
+
+func (sendMessage) Meta() Meta {
+	return Meta{Type: "discord.send_message", Service: "discord", Kind: KindReaction, Version: 1, Cardinality: CardinalityOne}
+}
+
+func (n sendMessage) Run(ctx context.Context, items []sendIn) ([]sendOut, error) {
+	out := make([]sendOut, len(items))
+	for i, it := range items {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://discord.test/messages", strings.NewReader(it.Content))
+		if err != nil {
+			return nil, err
+		}
+		res, err := n.ctx.HTTP.Do(req)
+		if err != nil {
+			return nil, &NodeError{Code: "HTTP", Message: "post failed", Retryable: true, Err: err}
+		}
+		_ = res.Body.Close()
+		out[i].MessageID = res.Header.Get("X-Message-Id")
+	}
+	return out, nil
+}
+
+func (sendMessage) DryRun(_ context.Context, items []sendIn) ([]sendOut, error) {
+	out := make([]sendOut, len(items))
+	for i := range out {
+		out[i].MessageID = "dry-run"
+	}
+	return out, nil
+}
+
+type fakeHTTP struct{ calls int }
+
+func (f *fakeHTTP) Do(*http.Request) (*http.Response, error) {
+	f.calls++
+	h := http.Header{}
+	h.Set("X-Message-Id", "m_1")
+	return &http.Response{StatusCode: http.StatusOK, Header: h, Body: http.NoBody}, nil
+}
+
+func TestDryRunHasNoEffect(t *testing.T) {
+	client := &fakeHTTP{}
+	var n Node[sendIn, sendOut] = sendMessage{ctx: NodeContext{HTTP: client}}
+	items := []sendIn{{Content: "a"}, {Content: "b"}}
+
+	out, err := n.DryRun(context.Background(), items)
+	if err != nil || len(out) != len(items) || client.calls != 0 {
+		t.Fatalf("dry run: %v %v, %d provider calls", out, err, client.calls)
+	}
+	out, err = n.Run(context.Background(), items)
+	if err != nil || len(out) != len(items) || out[0].MessageID != "m_1" || client.calls != 2 {
+		t.Fatalf("run: %v %v, %d provider calls", out, err, client.calls)
 	}
 }
 
@@ -230,6 +309,8 @@ func TestIdempotencyKey(t *testing.T) {
 func TestExampleTagsAreValid(t *testing.T) {
 	for name, fn := range map[string]func() error{
 		"extractIn":  errOf(InputsOf[extractIn]),
+		"sendIn":     errOf(InputsOf[sendIn]),
+		"sendOut":    errOf(OutputsOf[sendOut]),
 		"repoConfig": errOf(InputsOf[repoConfig]),
 		"issue":      errOf(OutputsOf[issue]),
 	} {

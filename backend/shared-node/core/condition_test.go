@@ -58,6 +58,18 @@ func TestConditionKeepsOneOutputPerItemInOrder(t *testing.T) {
 	}
 }
 
+func TestConditionDryRunIsRun(t *testing.T) {
+	items := []ConditionInput{{"a", OpEq, "a"}, {"a", OpEq, "b"}}
+	run, err := Condition{}.Run(context.Background(), items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dry, err := Condition{}.DryRun(context.Background(), items)
+	if err != nil || len(dry) != len(run) || dry[0] != run[0] || dry[1] != run[1] {
+		t.Fatalf("dry run %+v differs from run %+v (%v)", dry, run, err)
+	}
+}
+
 func TestConditionErrorsAreNotRetryable(t *testing.T) {
 	cases := []struct {
 		name string

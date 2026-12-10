@@ -322,7 +322,7 @@ Enveloppe commune, décrite par un JSON Schema versionné dans `area-messaging` 
 ### Récupérer le résultat
 
 1. Persisté, le cas général : run-service consomme `run.*` et expose `GET /runs?workflowId=…`, `GET /runs/{runId}` (statut, steps, items publiés) et `GET /runs/{runId}/events` en SSE pour le suivi live, sur le web comme sur le mobile.
-2. Test depuis le builder : `POST /workflows/{id}/test` publie un `workflow.run` en `mode: test` avec un événement d'exemple, puis renvoie `202 { runId }`. Le client suit `GET /runs/{runId}/events`. C'est le chemin de production, rien n'est dupliqué.
+2. Test depuis le builder : `POST /workflows/{id}/test` publie un `workflow.run` en `mode: test` avec un événement d'exemple, puis renvoie `202 { runId }`. Le client suit `GET /runs/{runId}/events`. C'est le chemin de production, à une différence près : le Worker appelle `DryRun` au lieu de `run` sur chaque node, qui n'agit donc sur aucun provider et publie des valeurs plausibles de ses sorties.
 3. RPC court : pour remplir un sélecteur du builder (ex. mes dépôts GitHub), workflow-service publie sur `node.options` avec `reply_to = amq.rabbitmq.reply-to` et un `correlation_id`, timeout 10 s. Le Worker appelle `node.options(field)` et répond sur la reply queue.
 
 Le Worker appelle aussi deux services en HTTP interne, avec son jeton de service : connector-service pour obtenir un access token frais, workflow-service pour charger une version de workflow absente de son cache.
