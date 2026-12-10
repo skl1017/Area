@@ -32,6 +32,9 @@ func NewError(code, message string, retryable bool) *NodeError {
 }
 
 func (e *NodeError) Error() string {
+	if e == nil {
+		return "<nil NodeError>"
+	}
 	if e.Err != nil {
 		return fmt.Sprintf("%s: %s: %v", e.Code, e.Message, e.Err)
 	}
@@ -43,13 +46,14 @@ func (e *NodeError) Unwrap() error { return e.Err }
 // IsRetryable tells the engine whether a failed node should be retried. A
 // NodeError carries its own answer. Any other error, a timeout included, is
 // treated as transient: retries are bounded (5 s, 30 s, 5 min, then q.dead).
+// A nil *NodeError returned as an error is a node bug: it is not retried.
 func IsRetryable(err error) bool {
 	if err == nil {
 		return false
 	}
 	var ne *NodeError
 	if errors.As(err, &ne) {
-		return ne.Retryable
+		return ne != nil && ne.Retryable
 	}
 	return true
 }

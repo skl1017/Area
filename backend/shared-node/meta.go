@@ -1,5 +1,7 @@
 package sharednode
 
+import "encoding/json"
+
 type Kind string
 
 const (
@@ -24,14 +26,31 @@ type Requires struct {
 	Scopes     []string `json:"scopes"`
 }
 
+// Meta serializes to the node part of the catalog's CatalogNode. The registry
+// adds inputs and outputs, and groups nodes by Service under CatalogService.
 type Meta struct {
 	// Type is the stable identifier, "<service>.<name>", e.g. "github.create_issue".
-	Type    string `json:"type"`
-	Service string `json:"service"`
+	Type string `json:"type"`
+	// Service is not serialized: the catalog carries it as the CatalogService id.
+	Service string `json:"-"`
 	Kind    Kind   `json:"kind"`
 	// Version is bumped when inputs or outputs change.
 	Version     int         `json:"version"`
 	Cardinality Cardinality `json:"cardinality"`
 	// Requires is nil when the node needs no connection.
 	Requires *Requires `json:"requires,omitempty"`
+}
+
+// NameKey and DescriptionKey are the i18n keys of the node, derived from
+// Type: "<type>.name" and "<type>.description".
+func (m Meta) NameKey() string        { return m.Type + ".name" }
+func (m Meta) DescriptionKey() string { return m.Type + ".description" }
+
+func (m Meta) MarshalJSON() ([]byte, error) {
+	type fields Meta // no MarshalJSON method, no recursion
+	return json.Marshal(struct {
+		fields
+		NameKey        string `json:"nameKey"`
+		DescriptionKey string `json:"descriptionKey"`
+	}{fields(m), m.NameKey(), m.DescriptionKey()})
 }

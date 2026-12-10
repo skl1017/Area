@@ -72,6 +72,15 @@ func TestOutputsOf(t *testing.T) {
 	}
 }
 
+func TestTypeOnOptionalText(t *testing.T) {
+	got, err := OutputsOf[struct {
+		Avatar *string `json:"avatar" area:"type=url,label=o.avatar"`
+	}]()
+	if err != nil || len(got) != 1 || got[0].Type != TypeURL {
+		t.Fatalf("outputs: %+v %v", got, err)
+	}
+}
+
 func TestNonStructDeclaresNothing(t *testing.T) {
 	in, err := InputsOf[map[string]any]()
 	if in != nil || err != nil {
@@ -132,6 +141,7 @@ func TestStrictTags(t *testing.T) {
 		{"empty enum value", errOf(InputsOf[emptyEnum]), "empty enum value"},
 		{"embedded field", errOf(InputsOf[embedded]), "embedded fields"},
 		{"input option on an output", errOf(OutputsOf[inputOnlyOnOutput]), "only valid on an input"},
+		{"duplicate json key", duplicateKey, `duplicate json key "title"`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -141,6 +151,16 @@ func TestStrictTags(t *testing.T) {
 			}
 		})
 	}
+}
+
+// duplicateKey is built at run time: go vet rejects the struct as source.
+func duplicateKey() error {
+	str := reflect.TypeFor[string]()
+	_, err := fieldsOf(reflect.StructOf([]reflect.StructField{
+		{Name: "A", Type: str, Tag: `json:"title" area:"label=x"`},
+		{Name: "B", Type: str, Tag: `json:"title" area:"label=y"`},
+	}))
+	return err
 }
 
 func errOf[F any](fn func() (F, error)) func() error {

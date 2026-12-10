@@ -3,9 +3,11 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"math/big"
 	"reflect"
-	"strconv"
+	"regexp"
 	"strings"
 
 	sharednode "github.com/rayan-ouer/Area/backend/shared-node"
@@ -69,6 +71,8 @@ func (c Condition) DryRun(ctx context.Context, items []ConditionInput) ([]Condit
 
 func evaluate(it ConditionInput) (bool, error) {
 	switch it.Operator {
+	case "":
+		return false, sharednode.NewError(sharednode.CodeMissingValue, "operator is required", false)
 	case OpEq:
 		return equal(it.Left, it.Right), nil
 	case OpNeq:
@@ -76,6 +80,11 @@ func evaluate(it ConditionInput) (bool, error) {
 	case OpContains:
 		return contains(it.Left, it.Right), nil
 	case OpGt, OpLt:
+		// An absent value (an optional input resolves to "") is not comparable:
+		// the item takes the false branch instead of failing the run.
+		if empty(it.Left) || empty(it.Right) {
+			return false, nil
+		}
 		l, lok := number(it.Left)
 		r, rok := number(it.Right)
 		if !lok || !rok {
@@ -83,9 +92,9 @@ func evaluate(it ConditionInput) (bool, error) {
 				fmt.Sprintf("%s compares numbers, got %q and %q", it.Operator, text(it.Left), text(it.Right)), false)
 		}
 		if it.Operator == OpGt {
-			return l > r, nil
+			return l.Cmp(r) > 0, nil
 		}
-		return l < r, nil
+		return l.Cmp(r) < 0, nil
 	case OpExists:
 		return !empty(it.Left), nil
 	}
@@ -93,20 +102,31 @@ func evaluate(it ConditionInput) (bool, error) {
 }
 
 // equal compares as numbers when both sides are numbers, as text otherwise.
+// Numbers are compared exactly, so long IDs such as snowflakes stay distinct.
 func equal(a, b any) bool {
 	if x, ok := number(a); ok {
 		if y, ok := number(b); ok {
-			return x == y
+			return x.Cmp(y) == 0
 		}
 	}
 	return text(a) == text(b)
 }
 
+// contains tests membership in a list, a key in an object, and a substring
+// in anything else.
 func contains(haystack, needle any) bool {
 	v := reflect.ValueOf(haystack)
-	if v.Kind() == reflect.Slice || v.Kind() == reflect.Array {
+	switch v.Kind() {
+	case reflect.Slice, reflect.Array:
 		for i := range v.Len() {
 			if equal(v.Index(i).Interface(), needle) {
+				return true
+			}
+		}
+		return false
+	case reflect.Map:
+		for _, k := range v.MapKeys() {
+			if equal(k.Interface(), needle) {
 				return true
 			}
 		}
@@ -115,21 +135,32 @@ func contains(haystack, needle any) bool {
 	return strings.Contains(text(haystack), text(needle))
 }
 
-func number(v any) (float64, bool) {
+// decimal is the only text read as a number: no exponent, no leading zero,
+// no NaN or Inf, so "007", "1e3" and "Inf" stay text.
+var decimal = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?$`)
+
+func number(v any) (*big.Rat, bool) {
 	switch n := v.(type) {
 	case float64:
-		return n, true
+		r := new(big.Rat).SetFloat64(n)
+		return r, r != nil
 	case float32:
-		return float64(n), true
+		r := new(big.Rat).SetFloat64(float64(n))
+		return r, r != nil
 	case int:
-		return float64(n), true
+		return new(big.Rat).SetInt64(int64(n)), true
 	case int64:
-		return float64(n), true
+		return new(big.Rat).SetInt64(n), true
+	case json.Number:
+		return new(big.Rat).SetString(n.String())
 	case string:
-		f, err := strconv.ParseFloat(strings.TrimSpace(n), 64)
-		return f, err == nil
+		s := strings.TrimSpace(n)
+		if !decimal.MatchString(s) {
+			return nil, false
+		}
+		return new(big.Rat).SetString(s)
 	}
-	return 0, false
+	return nil, false
 }
 
 func text(v any) string {

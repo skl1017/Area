@@ -294,8 +294,35 @@ func TestNodeError(t *testing.T) {
 
 func TestIdempotencyKey(t *testing.T) {
 	ctx := NodeContext{RunID: "run_1", NodeID: "node_2"}
-	if got := ctx.IdempotencyKey(); got != "run_1:node_2" {
-		t.Fatalf("key: %q", got)
+	if a, b := ctx.IdempotencyKey(0), ctx.IdempotencyKey(1); a != "run_1:node_2:0" || b != "run_1:node_2:1" {
+		t.Fatalf("keys of two items: %q %q", a, b)
+	}
+	// CardinalityMany: the third item arrives alone, at index 0 of its call.
+	ctx.ItemIndex = 2
+	if got := ctx.IdempotencyKey(0); got != "run_1:node_2:2" {
+		t.Fatalf("key of a single item: %q", got)
+	}
+}
+
+func TestNilNodeErrorDoesNotPanic(t *testing.T) {
+	var ne *NodeError
+	var err error = ne
+	if IsRetryable(err) {
+		t.Fatal("a nil *NodeError must not be retried")
+	}
+	_ = err.Error()
+}
+
+func TestMetaMatchesCatalogNode(t *testing.T) {
+	b, err := json.Marshal(Meta{Type: "github.create_issue", Service: "github", Kind: KindReaction,
+		Version: 1, Cardinality: CardinalityOne})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"type":"github.create_issue","kind":"reaction","version":1,"cardinality":"one",` +
+		`"nameKey":"github.create_issue.name","descriptionKey":"github.create_issue.description"}`
+	if string(b) != want {
+		t.Fatalf("meta json:\n got %s\nwant %s", b, want)
 	}
 }
 

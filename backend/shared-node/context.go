@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strconv"
 )
 
 // NodeContext is what a node receives at construction. The Worker builds one
@@ -14,6 +15,10 @@ type NodeContext struct {
 	RunID  string
 	NodeID string
 	UserID string
+	// ItemIndex is the position of items[0] among all the items the node
+	// receives in the run: 0 with CardinalityOne, which gets them all at once,
+	// and the item's position with CardinalityMany, which gets one at a time.
+	ItemIndex int
 	// Credentials gives the access token of the node's connection, through
 	// connector-service. Nil when the node needs no connection.
 	Credentials Credentials
@@ -23,9 +28,13 @@ type NodeContext struct {
 	Log *slog.Logger
 }
 
-// IdempotencyKey identifies one node execution: "<runId>:<nodeId>". A node
-// sends it to providers that support idempotent requests.
-func (c NodeContext) IdempotencyKey() string { return c.RunID + ":" + c.NodeID }
+// IdempotencyKey identifies the side effect of one item, items[i] of the
+// current call: "<runId>:<nodeId>:<n>", n counted over the whole run. A node
+// sends it to providers that support idempotent requests, so a retry is
+// deduplicated while two items of the same run stay distinct.
+func (c NodeContext) IdempotencyKey(i int) string {
+	return c.RunID + ":" + c.NodeID + ":" + strconv.Itoa(c.ItemIndex+i)
+}
 
 // Credentials hands out a valid access token, refreshed if needed.
 type Credentials interface {

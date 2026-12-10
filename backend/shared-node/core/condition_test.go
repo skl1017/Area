@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 
@@ -17,12 +18,23 @@ func TestConditionOperators(t *testing.T) {
 		{"eq text", ConditionInput{"critical", OpEq, "critical"}, true},
 		{"eq text differs", ConditionInput{"low", OpEq, "critical"}, false},
 		{"eq numbers across types", ConditionInput{float64(3), OpEq, "3.0"}, true},
+		{"eq long ids stay distinct", ConditionInput{"9007199254740993", OpEq, "9007199254740992"}, false},
+		{"eq leading zero is text", ConditionInput{"007", OpEq, "7"}, false},
+		{"eq exponent is text", ConditionInput{"1e3", OpEq, "1000"}, false},
+		{"eq NaN is text", ConditionInput{"NaN", OpEq, "NaN"}, true},
+		{"eq Inf is text", ConditionInput{"Inf", OpEq, "infinity"}, false},
+		{"eq json number", ConditionInput{json.Number("1e3"), OpEq, "1000"}, true},
 		{"neq", ConditionInput{"a", OpNeq, "b"}, true},
 		{"contains substring", ConditionInput{"Prod is down", OpContains, "down"}, true},
 		{"contains in list", ConditionInput{[]any{"bug", "critical"}, OpContains, "critical"}, true},
 		{"contains missing from list", ConditionInput{[]any{"bug"}, OpContains, "critical"}, false},
+		{"contains key of object", ConditionInput{map[string]any{"labels": 1}, OpContains, "labels"}, true},
+		{"contains is not a search in an object", ConditionInput{map[string]any{"labels": 1}, OpContains, "map"}, false},
 		{"gt", ConditionInput{"10", OpGt, float64(9)}, true},
 		{"lt", ConditionInput{float64(1), OpLt, "2"}, true},
+		{"gt on long ids", ConditionInput{"9007199254740993", OpGt, "9007199254740992"}, true},
+		{"gt on an absent value", ConditionInput{"", OpGt, "2"}, false},
+		{"lt on an absent value", ConditionInput{"2", OpLt, nil}, false},
 		{"exists", ConditionInput{"x", OpExists, nil}, true},
 		{"exists on empty value", ConditionInput{"", OpExists, nil}, false},
 		{"exists on nil", ConditionInput{nil, OpExists, nil}, false},
@@ -77,7 +89,9 @@ func TestConditionErrorsAreNotRetryable(t *testing.T) {
 		code string
 	}{
 		{"gt on text", ConditionInput{"abc", OpGt, "1"}, sharednode.CodeInvalidInput},
+		{"gt on NaN", ConditionInput{"NaN", OpGt, "1"}, sharednode.CodeInvalidInput},
 		{"unknown operator", ConditionInput{"a", "matches", "a"}, sharednode.CodeUnsupportedOperator},
+		{"missing operator", ConditionInput{"a", "", "a"}, sharednode.CodeMissingValue},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

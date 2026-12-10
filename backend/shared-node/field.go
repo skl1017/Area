@@ -98,6 +98,7 @@ func fieldsOf(t reflect.Type) ([]field, error) {
 		return nil, nil
 	}
 	fields := []field{}
+	seen := map[string]bool{}
 	for i := range t.NumField() {
 		sf := t.Field(i)
 		if !sf.IsExported() {
@@ -113,6 +114,10 @@ func fieldsOf(t reflect.Type) ([]field, error) {
 		if key == "" {
 			return nil, fmt.Errorf("%s.%s: missing json key", t, sf.Name)
 		}
+		if seen[key] {
+			return nil, fmt.Errorf("%s.%s: duplicate json key %q", t, sf.Name, key)
+		}
+		seen[key] = true
 		f, err := parseField(key, sf)
 		if err != nil {
 			return nil, fmt.Errorf("%s.%s: %w", t, sf.Name, err)
@@ -181,6 +186,9 @@ func isFlag(name string) bool {
 
 // overrideType refines a text field: Go has no url, email or datetime string.
 func (f *field) overrideType(t reflect.Type, value string) error {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
 	if t.Kind() != reflect.String && t.Kind() != reflect.Interface {
 		return fmt.Errorf("type=%s needs a string field", value)
 	}
