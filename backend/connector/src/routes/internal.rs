@@ -64,7 +64,9 @@ async fn access_token(
         })
         .into_response(),
         Err(OAuth2Error::ConnectionNotFound) => problem(StatusCode::NOT_FOUND, "NOT_FOUND"),
-        Err(OAuth2Error::MissingRefreshToken) => problem(StatusCode::CONFLICT, "REAUTH_REQUIRED"),
+        Err(OAuth2Error::MissingRefreshToken | OAuth2Error::ReauthRequired) => {
+            problem(StatusCode::CONFLICT, "REAUTH_REQUIRED")
+        }
         Err(OAuth2Error::ProviderRequest | OAuth2Error::InvalidProviderResponse) => {
             problem(StatusCode::BAD_GATEWAY, "PROVIDER_ERROR")
         }

@@ -43,7 +43,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: '`REAUTH_REQUIRED`: no refresh token is available for an expired access token.'
+          description: '`REAUTH_REQUIRED`: the connection is `paused_auth`, the provider revoked the grant (`invalid_grant`), or no refresh token is available for an expired access token.'
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }

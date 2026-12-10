@@ -94,7 +94,11 @@ The flow is:
 
 The connector API does not return provider access or refresh tokens. Token
 refresh is performed by the connector service using the provider's token
-endpoint.
+endpoint. The connection row is locked during a refresh, so concurrent Workers
+never replay the same (possibly rotated) refresh token. If the provider answers
+`invalid_grant`, the connection moves to `paused_auth` and the internal route
+answers `409 REAUTH_REQUIRED` until the user connects the service again.
+Reconnecting keeps the same connection id.
 
 ### Local OAuth Testing Without an AREA Token
 
