@@ -1,14 +1,20 @@
 import type { Server } from "node:http";
 import { serve } from "@hono/node-server";
-import { Hono } from "hono";
+import { app } from "./app.js";
+import { migrateDatabase } from "./db/migrate.js";
 import { PORT } from "./lib/env.js";
 import { client } from "./lib/drizzle.js";
 import { log } from "./lib/logger.js";
-import { health } from "./routes/health.js";
 
-const app = new Hono();
-
-app.route("/health", health);
+// Schema first: the service never serves on a database it does not match.
+try {
+  await migrateDatabase();
+} catch (err) {
+  const reason = err instanceof Error ? err.message : String(err);
+  log("database migration failed", { reason }, "error");
+  await client.end({ timeout: 2 });
+  process.exit(1);
+}
 
 const server = serve(
   { fetch: app.fetch, port: PORT, hostname: "0.0.0.0" },

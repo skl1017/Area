@@ -1,0 +1,16 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      # Spike only: real passwords come from Docker secrets.
+      SERVICE_PASSWORD: spike
+    volumes:
+      - ./init:/docker-entrypoint-initdb.d:ro
+      - ./sql:/sql:ro
+    # No published port: only containers on the Compose network reach the database.
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 1s
+      retries: 30

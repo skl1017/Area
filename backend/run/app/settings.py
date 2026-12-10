@@ -16,6 +16,11 @@ def _normalize_database_url(url: str) -> str:
     return url
 
 
+def database_url_from_env() -> str:
+    """DATABASE_URL alone: all that migrations need (app/migrations/env.py)."""
+    return _normalize_database_url(_require("DATABASE_URL"))
+
+
 @dataclass(frozen=True)
 class Settings:
     port: int
@@ -26,6 +31,6 @@ class Settings:
     def from_env(cls) -> Settings:
         return cls(
             port=int(os.environ.get("PORT", "8080")),
-            database_url=_normalize_database_url(_require("DATABASE_URL")),
+            database_url=database_url_from_env(),
             amqp_url=_require("AMQP_URL"),
         )

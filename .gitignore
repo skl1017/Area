@@ -1,20 +1,39 @@
-# Build outputs
-/target
-target/
+# Dependencies
 node_modules/
+.venv/
+vendor/bundle/
+
+# Build outputs
+target/
 dist/
 __pycache__/
 *.pyc
-.venv/
+*.tsbuildinfo
+
+# Android / Kotlin Multiplatform
+frontend/mobile/**/build/
+.gradle/
+.kotlin/
+local.properties
+*.iml
+
+# Caches, temporary files, logs and test reports
 .ruff_cache/
 tmp/
 log/
+*.log
+coverage/
 
-# Local environment
+# Local environment and secrets
 .env
+.env.*
 !.env.example
+*.pem
+*.key
 
-# Editors / OS
+# Editors / OS / local tooling
 .idea/
 .vscode/
 .DS_Store
+.claude/settings.local.json
+.claude/*.lock

@@ -25,7 +25,7 @@ Sept services applicatifs derrière une gateway unique, chacun propriétaire de 
 | Service | Responsabilité | Données possédées | Échanges |
 | --- | --- | --- | --- |
 | gateway | Point d'entrée HTTP unique, routage, TLS, rate limiting, UI OpenAPI agrégée | aucune | route vers les services publics |
-| auth-service | Comptes, confirmation email, login local et OIDC, émission des JWT, JWKS, jetons de service | users, user\_identities, refresh\_tokens, signing\_keys, service\_clients | publie `user.deleted` |
+| auth-service | Comptes, confirmation email, login local et OIDC, émission des JWT, JWKS, jetons de service | users, accounts, refresh\_tokens, service\_clients | publie `user.deleted` |
 | connector-service | Abonnement aux Services tiers (OAuth2), stockage chiffré et refresh des credentials délégués | connections, oauth\_states | providers OAuth2 ; publie `connection.revoked` |
 | workflow-service | CRUD des workflows, validation structurelle et des références, versions, catalogue | workflows, workflow\_versions, catalog\_snapshots, outbox | publie `workflow.activated` / `deactivated` ; consomme `catalog.announced` |
 | hook-service | Planification des polls, réception des webhooks, déduplication, déclenchement des runs | trigger\_subscriptions, seen\_events, outbox | publie `trigger.poll`, `workflow.run` ; consomme `trigger.polled` |
@@ -60,7 +60,7 @@ Ce middleware vit dans une petite librairie partagée `area-auth-lib`, sans logi
 
 ### Rotation des clés
 
-Une nouvelle clé tous les 30 jours. L'ancienne reste dans le JWKS au moins la durée de vie maximale d'un jeton, puis est retirée. Les clés privées sont des secrets Docker, jamais stockées en clair en base.
+Une nouvelle clé tous les 30 jours. L'ancienne reste dans le JWKS au moins la durée de vie maximale d'un jeton, puis est retirée. Les clés privées sont des secrets Docker et rien n'est stocké en base : le JWKS et les `kid` (empreinte RFC 7638) sont calculés au démarrage à partir des clés montées.
 
 ### Inter-services
 
@@ -298,7 +298,7 @@ Le Worker est stateless et se réplique à volonté : il consomme des jobs, exé
 | `area.jobs` | direct | `trigger.webhook` → `q.trigger.webhook` | hook-service → worker | subscriptionId, requête brute |
 | `area.jobs` | direct | `node.options` → `q.node.options` | workflow-service → worker (RPC) | type, field, connectionId |
 | `area.events` | topic | `trigger.polled` | worker → hook-service | subscriptionId, events\[\], cursor |
-| `area.events` | topic | `run.started`, `run.step.*`, `run.finished` | worker → run-service | runId, nodeId, status, items publiés, erreur, durée |
+| `area.events` | topic | `run.queued`, `run.started`, `run.step.started`, `run.step.completed`, `run.finished` (contrat : `doc/api/v0/run.asyncapi.yaml`) | producteur du `workflow.run` (`run.queued`), worker → run-service | runId, mode, nodeId, status, items publiés, erreur, horodatages |
 | `area.events` | topic | `workflow.activated`, `workflow.deactivated` | workflow-service → hook-service | workflowId, version, trigger |
 | `area.events` | topic | `catalog.announced` | worker → workflow-service | catalogue JSON, hash |
 | `area.events` | topic | `connection.revoked`, `user.deleted` | connector, auth → tous | ids concernés |
@@ -366,10 +366,9 @@ PostgreSQL, une base et un utilisateur SQL par service sur la même instance. JS
 
 | Service | Table | Colonnes clés | Contraintes et index |
 | --- | --- | --- | --- |
-| auth | users | id (UUIDv7), email, password\_hash, email\_verified\_at, locale, created\_at | email unique (insensible à la casse) |
-| auth | user\_identities | user\_id, provider, provider\_subject, email | unique (provider, provider\_subject) |
+| auth | users | id (UUIDv7), email, email\_verified\_at, locale, created\_at | email unique (insensible à la casse) |
+| auth | accounts | user\_id, provider (local, google, microsoft), provider\_account\_id, email, password\_hash | unique (user\_id, provider), unique (provider, provider\_account\_id) ; password\_hash si local, provider\_account\_id sinon |
 | auth | refresh\_tokens | id, user\_id, token\_hash, family\_id, expires\_at, revoked\_at | index token\_hash |
-| auth | signing\_keys | kid, public\_jwk, status (active, retiring, retired), created\_at | clé privée hors base |
 | auth | service\_clients | client\_id, secret\_hash, allowed\_scopes |  |
 | connector | connections | id, user\_id, service, provider\_account\_id, scopes, access\_token\_enc, refresh\_token\_enc, expires\_at, status | unique (user\_id, service, provider\_account\_id) |
 | workflow | workflows | id, user\_id, name, active\_version, enabled, created\_at | index user\_id |
@@ -378,8 +377,8 @@ PostgreSQL, une base et un utilisateur SQL par service sur la même instance. JS
 | hook | trigger\_subscriptions | id, workflow\_id, version, user\_id, trigger\_type, config, connection\_id, mode, interval\_sec, next\_poll\_at, cursor, status, consecutive\_failures | index (status, next\_poll\_at) |
 | hook | seen\_events | subscription\_id, event\_key, seen\_at | PK (subscription\_id, event\_key) |
 | hook, workflow | outbox | id, exchange, routing\_key, payload, created\_at, sent\_at | index partiel sur sent\_at null |
-| run | runs | id, workflow\_id, version, user\_id, trigger\_event\_key, mode, status, started\_at, finished\_at | index (workflow\_id, started\_at desc) |
-| run | run\_steps | run\_id, node\_id, status, attempt, items\_in (masqués), items\_out, error, started\_at, finished\_at | PK (run\_id, node\_id) |
+| run | runs | id, workflow\_id, workflow\_version, user\_id, trigger\_event\_key, mode, status, error, created\_at, started\_at, finished\_at | index (user\_id, created\_at desc, id desc), index (workflow\_id, created\_at desc) ; finished\_at renseigné si et seulement si le statut est terminal |
+| run | run\_steps | run\_id, node\_id, node\_type, position, status, attempt, items\_in (masqués), items\_out, truncated, error, started\_at, finished\_at | PK (run\_id, node\_id), index (run\_id, position) |
 
 - Les tokens délégués sont chiffrés en AES-256-GCM avec une clé de données par enregistrement, elle-même chiffrée par une clé maître hors base (envelope encryption).
 - Les champs déclarés `secret` dans les `Input<T>` sont masqués avant d'entrer dans run\_steps ; les items stockés sont tronqués au-delà d'une taille fixée par l'équipe.

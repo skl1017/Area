@@ -14,3 +14,16 @@ services:
     # too, or the gateway can no longer reach the services.
     networks:
       - default
+
+  auth:
+    environment:
+      JWT_PRIVATE_KEY_FILE: /run/secrets/jwt_private_key
+    secrets:
+      - jwt_private_key
+
+secrets:
+  # Ed25519 PKCS#8 PEM, set in the Environment tab of each Dokploy compose, one
+  # key per environment: `openssl genpkey -algorithm ed25519`. The deployment
+  # fails when it is missing.
+  jwt_private_key:
+    environment: JWT_PRIVATE_KEY

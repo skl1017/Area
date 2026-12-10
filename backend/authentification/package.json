@@ -12,19 +12,30 @@
     "lint": "oxlint --deny-warnings",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate",
+    "test": "vitest run"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
+    "@hono/swagger-ui": "^0.6.3",
+    "@hono/zod-openapi": "^1.6.4",
+    "@node-rs/argon2": "^2.2.2",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.23",
     "jose": "^6.2.19",
-    "postgres": "^4.2.0"
+    "nodemailer": "^10.6.3",
+    "postgres": "^4.2.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
     "@types/node": "^26.6.11",
+    "@types/nodemailer": "^8.0.2",
+    "drizzle-kit": "^0.31.11",
     "oxlint": "^1.96.0",
     "prettier": "^3.10.2",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }

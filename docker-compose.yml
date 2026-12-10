@@ -1,5 +1,5 @@
 # AREA: whole stack with `docker compose up --build`.
-# Server (gateway) on http://localhost:8080.
+# Gateway on http://localhost: web client on /, API on /api/v1, /hooks, ...
 # Each backend service owns its compose file; infrastructure lives here.
 
 name: area
@@ -11,13 +11,14 @@ include:
   - backend/hook/docker-compose.yml
   - backend/worker/docker-compose.yml
   - backend/run/docker-compose.yml
+  - frontend/web/compose.yml
 
 services:
   gateway:
     build: ./gateway
     restart: unless-stopped
     ports:
-      - "${GATEWAY_PORT:-8080}:8000"
+      - "${GATEWAY_PORT:-80}:8000"
     depends_on:
       auth:
         condition: service_healthy
@@ -28,6 +29,8 @@ services:
       hook:
         condition: service_healthy
       run:
+        condition: service_healthy
+      web:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "traefik", "healthcheck", "--ping"]

@@ -1,0 +1,80 @@
+{
+  "app": {
+    "name": "AREA",
+    "skipToContent": "Aller au contenu"
+  },
+  "nav": {
+    "label": "Navigation principale",
+    "home": "Accueil",
+    "login": "Se connecter",
+    "register": "Créer un compte",
+    "logout": "Se déconnecter"
+  },
+  "language": {
+    "label": "Langue",
+    "fr": "Français",
+    "en": "English"
+  },
+  "home": {
+    "title": "Automatisez vos services",
+    "intro": "Reliez un déclencheur à des réactions sur vos services préférés.",
+    "servicesTitle": "Services disponibles",
+    "loading": "Chargement du catalogue…",
+    "error": "Le serveur est injoignable. Réessayez plus tard.",
+    "empty": "Aucun service disponible pour le moment."
+  },
+  "notFound": {
+    "title": "Page introuvable",
+    "back": "Retour à l'accueil"
+  },
+  "auth": {
+    "fields": {
+      "email": "Adresse e-mail",
+      "emailInvalid": "Saisissez une adresse e-mail valide, par exemple nom@exemple.fr.",
+      "password": "Mot de passe",
+      "passwordRequired": "Saisissez votre mot de passe.",
+      "passwordHint": "Entre {{min}} et {{max}} caractères.",
+      "passwordInvalid": "Le mot de passe doit contenir entre {{min}} et {{max}} caractères.",
+      "confirm": "Confirmer le mot de passe",
+      "confirmMismatch": "Les deux mots de passe ne sont pas identiques."
+    },
+    "login": {
+      "title": "Connexion",
+      "submit": "Se connecter",
+      "submitting": "Connexion…",
+      "noAccount": "Pas encore de compte ?",
+      "link": "Se connecter"
+    },
+    "register": {
+      "title": "Créer un compte",
+      "submit": "Créer mon compte",
+      "submitting": "Création…",
+      "hasAccount": "Déjà un compte ?",
+      "link": "Créer un compte",
+      "doneTitle": "Vérifiez votre boîte mail",
+      "doneText": "Nous avons envoyé un lien de confirmation à {{email}}. Il est valable 24 heures."
+    },
+    "resend": {
+      "button": "Renvoyer l'e-mail de confirmation",
+      "sent": "Si un compte non confirmé utilise cette adresse, un nouvel e-mail vient de partir."
+    },
+    "verify": {
+      "title": "Confirmation de l'adresse e-mail",
+      "pending": "Confirmation en cours…",
+      "done": "Votre adresse e-mail est confirmée. Vous pouvez vous connecter.",
+      "retryHint": "Connectez-vous pour recevoir un nouveau lien si votre adresse n'est pas encore confirmée."
+    }
+  },
+  "errors": {
+    "EMAIL_NOT_VERIFIED": "Votre adresse e-mail n'est pas encore confirmée. Ouvrez le lien reçu par e-mail.",
+    "EMAIL_TAKEN": "Un compte utilise déjà cette adresse e-mail.",
+    "INVALID_CREDENTIALS": "Adresse e-mail ou mot de passe incorrect.",
+    "INVALID_TOKEN": "Ce lien de confirmation est invalide, expiré ou déjà utilisé.",
+    "TOO_MANY_ATTEMPTS": "Trop de tentatives. Réessayez dans quelques instants.",
+    "TOO_MANY_ATTEMPTS_WAIT_one": "Trop de tentatives. Réessayez dans {{count}} seconde.",
+    "TOO_MANY_ATTEMPTS_WAIT_other": "Trop de tentatives. Réessayez dans {{count}} secondes.",
+    "VALIDATION_FAILED": "Certains champs sont invalides. Corrigez-les puis réessayez.",
+    "NETWORK": "Le serveur est injoignable. Réessayez plus tard.",
+    "UNKNOWN": "Une erreur inattendue s'est produite. Réessayez plus tard."
+  }
+}

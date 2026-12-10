@@ -1,8 +1,14 @@
-export function log(msg: string, extra: Record<string, unknown> = {}): void {
+export type LogLevel = "info" | "error";
+
+export function log(
+  msg: string,
+  extra: Record<string, unknown> = {},
+  level: LogLevel = "info",
+): void {
   console.log(
     JSON.stringify({
       time: new Date().toISOString(),
-      level: "info",
+      level,
       msg,
       ...extra,
     }),
