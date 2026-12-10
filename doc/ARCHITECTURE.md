@@ -131,7 +131,8 @@ Le contexte est injecté à la construction, ce qui garde la signature `run(T[])
 ```ts
 export interface NodeContext {
   runId: string; nodeId: string; userId: string;
-  idempotencyKey: string;                            // `${runId}:${nodeId}`
+  itemIndex: number;                                 // rang de items[0] dans le run
+  idempotencyKey(i: number): string;                 // `${runId}:${nodeId}:${itemIndex + i}`
   credentials: { accessToken(): Promise<string> };   // via connector-service
   http: SafeHttpClient;                              // timeouts, anti-SSRF
   log: Logger;                                       // runId et nodeId injectés
@@ -315,14 +316,14 @@ Enveloppe commune, décrite par un JSON Schema versionné dans `area-messaging` 
 
 - Publication : publisher confirms et transactional outbox dans hook-service et workflow-service. Le message est écrit en base dans la même transaction que l'état, puis relayé vers RabbitMQ.
 - Consommation : ack manuel après publication des événements, `prefetch` de 10 par Worker, livraison at-least-once.
-- Idempotence : `runId` unique (run-service ignore un doublon) ; chaque node reçoit `idempotencyKey = runId:nodeId`. À la relivraison, le Worker lit le checkpoint (`GET /internal/runs/{runId}/checkpoint`) et saute les nodes déjà `succeeded` en réutilisant leurs items.
+- Idempotence : `runId` unique (run-service ignore un doublon) ; le Worker dédoublonne les nodes sur `runId:nodeId`, et chaque node envoie au fournisseur une clé par item, `runId:nodeId:n` (`n` = rang de l'item dans le run), pour que deux items d'un même run ne se confondent pas. À la relivraison, le Worker lit le checkpoint (`GET /internal/runs/{runId}/checkpoint`) et saute les nodes déjà `succeeded` en réutilisant leurs items.
 - Retries : erreur retryable → republication vers `q.retry.<délai>` avec `attempt + 1` (5 s, 30 s, 5 min) ; au-delà de trois tentatives → `q.dead` et run `failed`. Erreur non retryable → échec immédiat.
 - Timeouts : 30 s par node par défaut, 5 min par run.
 
 ### Récupérer le résultat
 
 1. Persisté, le cas général : run-service consomme `run.*` et expose `GET /runs?workflowId=…`, `GET /runs/{runId}` (statut, steps, items publiés) et `GET /runs/{runId}/events` en SSE pour le suivi live, sur le web comme sur le mobile.
-2. Test depuis le builder : `POST /workflows/{id}/test` publie un `workflow.run` en `mode: test` avec un événement d'exemple, puis renvoie `202 { runId }`. Le client suit `GET /runs/{runId}/events`. C'est le chemin de production, rien n'est dupliqué.
+2. Test depuis le builder : `POST /workflows/{id}/test` publie un `workflow.run` en `mode: test` avec un événement d'exemple, puis renvoie `202 { runId }`. Le client suit `GET /runs/{runId}/events`. C'est le chemin de production, à une différence près : le Worker appelle `DryRun` au lieu de `run` sur chaque node, qui n'agit donc sur aucun provider et publie des valeurs plausibles de ses sorties.
 3. RPC court : pour remplir un sélecteur du builder (ex. mes dépôts GitHub), workflow-service publie sur `node.options` avec `reply_to = amq.rabbitmq.reply-to` et un `correlation_id`, timeout 10 s. Le Worker appelle `node.options(field)` et répond sur la reply queue.
 
 Le Worker appelle aussi deux services en HTTP interne, avec son jeton de service : connector-service pour obtenir un access token frais, workflow-service pour charger une version de workflow absente de son cache.

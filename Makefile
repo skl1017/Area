@@ -6,20 +6,33 @@ GID := $(shell id -g)
 AS_USER := -u $(UID):$(GID) -e HOME=/tmp
 
 GOLANGCI := golangci/golangci-lint:v2.15.0
+GO_IMAGE := golang:1.27-alpine
 GO_MODULES := shared-node hook worker
 
 UV_IMAGE := ghcr.io/astral-sh/uv:python3.14-bookworm-slim
 WEB_DIR := frontend/web
 
-.PHONY: help lint lint-go lint-ts lint-rust lint-python lint-ruby lint-web \
+.PHONY: help test-go lint lint-go lint-ts lint-rust lint-python lint-ruby lint-web \
 	fmt fmt-go fmt-ts fmt-rust fmt-python fmt-ruby fmt-web \
 	up dev down ps logs migration-run
 
 help:
 	@echo "make lint | lint-{go,ts,rust,python,ruby,web}   check lint + format"
 	@echo "make fmt  | fmt-{go,ts,rust,python,ruby,web}    rewrite files in place"
+	@echo "make test-go                                   run the Go tests"
 	@echo "make up | dev | down | ps | logs               docker compose stack"
 	@echo "make migration-run m=\"add foo\"              autogenerate a run-service migration"
+
+## Test ------------------------------------------------------------------------
+
+test-go:
+	@for m in $(GO_MODULES); do \
+		echo "==> go test backend/$$m"; \
+		docker run --rm $(AS_USER) -e GOCACHE=/tmp/gocache \
+			-v $(CURDIR)/backend:/src -w /src/$$m $(GO_IMAGE) \
+			go test ./... \
+			|| exit 1; \
+	done
 
 ## Lint (format checked too) ---------------------------------------------------
 

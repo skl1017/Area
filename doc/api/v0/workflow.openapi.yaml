@@ -221,8 +221,10 @@ paths:
       description: |
         Publishes a `workflow.run` with `mode: test` and answers before the run
         starts. Works whether the workflow is enabled or not. This is the
-        production path: reactions really run (a test of `discord.send_message`
-        really sends the message).
+        production path, with one difference: the Worker calls each node's
+        `DryRun` instead of `Run`, so no node acts on a provider (a test of
+        `discord.send_message` sends no message) and each publishes plausible
+        values of its declared outputs.
 
         Follow the run with `GET /api/v1/runs/{runId}` (run-service). The run can
         answer 404 for a short time after this 202: retry with a backoff.
@@ -461,10 +463,11 @@ components:
 
     FieldType:
       type: string
-      enum: [string, number, boolean, datetime, url, email, object, array]
+      enum: [string, number, boolean, datetime, url, email, object, array, file]
       description: |
-        Other values may be added (a file type, see T019): clients must display
-        an unknown type as a plain text field.
+        `file` is non-text data passed between nodes, as a reference to a stored
+        object: `{ ref, mimeType, size }` (size in bytes). Other values may be
+        added: clients must display an unknown type as a plain text field.
 
     CatalogInput:
       type: object
