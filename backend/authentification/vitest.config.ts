@@ -14,6 +14,8 @@ export default defineConfig({
       // Answered by the fake Google of test/fake-oidc.ts (stubbed fetch).
       GOOGLE_CLIENT_ID: "test-client",
       GOOGLE_CLIENT_SECRET: "test-secret",
+      MICROSOFT_CLIENT_ID: "test-ms-client",
+      MICROSOFT_CLIENT_SECRET: "test-ms-secret",
     },
     // Argon2id hashes take tens of milliseconds each.
     testTimeout: 20_000,

@@ -21,10 +21,9 @@ import { NoStoreHeaders, TokenPairSchema } from "./session.js";
 // ── Schemas ─────────────────────────────────────────────────────────────
 
 const ProviderParamSchema = z.object({
-  provider: z.enum(["google"]).openapi({
+  provider: z.enum(["google", "microsoft"]).openapi({
     param: { name: "provider", in: "path" },
-    description:
-      "OIDC identity provider. `microsoft` will be added after the MVP.",
+    description: "OIDC identity provider.",
   }),
 });
 

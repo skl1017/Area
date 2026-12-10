@@ -1,6 +1,7 @@
 import * as client from "openid-client";
 import {
   GOOGLE,
+  MICROSOFT,
   PUBLIC_BASE_PATH,
   PUBLIC_ORIGIN,
   type OidcClientConfig,
@@ -8,7 +9,7 @@ import {
 
 export const OIDC_SCOPE = "openid email profile";
 
-export type OidcProviderName = "google";
+export type OidcProviderName = "google" | "microsoft";
 
 export type OidcIdentity = {
   subject: string;
@@ -38,9 +39,30 @@ export class OidcProviderUnavailableError extends Error {
   }
 }
 
+type IdTokenClaims = NonNullable<
+  ReturnType<client.TokenEndpointResponseHelpers["claims"]>
+>;
+
+// Whether the provider vouches for the e-mail of the ID token, the basis of
+// the account linking.
+type EmailVerified = (claims: IdTokenClaims) => boolean;
+
+const googleEmailVerified: EmailVerified = (claims) =>
+  claims.email_verified === true;
+
+// Tenant of personal Microsoft accounts, whose e-mail Microsoft verified.
+const MICROSOFT_CONSUMERS_TENANT = "9188040d-6c67-4c5b-b112-36a304b66dad";
+
+// Microsoft sends no email_verified, and the admin of a work or school tenant
+// can set any e-mail ("nOAuth"). Trusted only for personal accounts, or when
+// xms_edov says the tenant owns the e-mail domain.
+const microsoftEmailVerified: EmailVerified = (claims) =>
+  claims.tid === MICROSOFT_CONSUMERS_TENANT || claims.xms_edov === true;
+
 function createProvider(
   name: OidcProviderName,
   config: OidcClientConfig,
+  emailVerified: EmailVerified,
 ): OidcProvider {
   const callbackUrl = `${PUBLIC_ORIGIN}${PUBLIC_BASE_PATH}/oidc/${name}/callback`;
 
@@ -96,14 +118,25 @@ function createProvider(
       return {
         subject: claims.sub,
         email: claims.email,
-        emailVerified: claims.email_verified === true,
+        emailVerified: emailVerified(claims),
       };
     },
   };
 }
 
 const providers: Partial<Record<OidcProviderName, OidcProvider>> = {};
-if (GOOGLE) providers.google = createProvider("google", GOOGLE);
+if (GOOGLE) {
+  providers.google = createProvider("google", GOOGLE, googleEmailVerified);
+}
+// openid-client checks the `iss` of a Microsoft ID token against the issuer
+// template of the multi-tenant endpoint and the token's `tid`.
+if (MICROSOFT) {
+  providers.microsoft = createProvider(
+    "microsoft",
+    MICROSOFT,
+    microsoftEmailVerified,
+  );
+}
 
 export function oidcProvider(name: OidcProviderName): OidcProvider | null {
   return providers[name] ?? null;

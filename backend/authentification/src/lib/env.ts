@@ -123,6 +123,11 @@ export const GOOGLE: OidcClientConfig | null = parseOidcClient(
   "GOOGLE",
   "https://accounts.google.com",
 );
+// Multi-tenant endpoint: work, school and personal Microsoft accounts.
+export const MICROSOFT: OidcClientConfig | null = parseOidcClient(
+  "MICROSOFT",
+  "https://login.microsoftonline.com/common/v2.0",
+);
 export const OIDC_REDIRECT_URIS: readonly string[] = parseRedirectUris(
   optional("OIDC_REDIRECT_URIS") ??
     `${WEB_URL}/auth/callback,area://auth/callback`,
