@@ -1,67 +1,55 @@
-// Package template reads the {{ nodeId.key }} references of node inputs.
+// Package template resolves the {{ nodeId.key }} references of node inputs.
 //
-// The grammar is strict: between {{ and }} only node.key(.key)* is accepted.
-// An expression, a filter or a call is a SYNTAX error, never literal text,
-// and nothing is ever evaluated. A resolved value is data: a value that looks
-// like a template is not read again.
-//
-// testdata/cases.json is the shared definition of these rules: workflow-service
-// replays its save-time cases (SYNTAX, NOT_AN_ANCESTOR, UNDECLARED_KEY) so that
-// what it accepts at save is what the Worker resolves at run time.
+// Only node.key(.key)* is accepted between {{ and }}: anything else is a
+// SYNTAX error, and nothing is ever evaluated. testdata/cases.json defines
+// these rules and is replayed by workflow-service, which validates at save.
 package template
 
 import (
 	"encoding/json"
 	"fmt"
-	"math"
+	"maps"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	sharednode "github.com/rayan-ouer/Area/backend/shared-node"
 )
 
-// Error codes, shared with workflow-service through testdata/cases.json. A
-// missing value is reported with sharednode.CodeMissingValue. Every error is a
-// non-retryable *sharednode.NodeError: retrying does not change a template.
+// Every error is a non-retryable *sharednode.NodeError; a missing value uses
+// sharednode.CodeMissingValue.
 const (
 	CodeSyntax      = "SYNTAX"
 	CodeNotAncestor = "NOT_AN_ANCESTOR"
 	CodeUndeclared  = "UNDECLARED_KEY"
 )
 
-// Ref is one {{ node.key.path }} reference.
-type Ref struct {
-	Node string
-	Path string
-}
+type ref struct{ node, path string }
 
-func (r Ref) String() string { return r.Node + "." + r.Path }
+func (r ref) String() string { return r.node + "." + r.path }
 
-// Part is either literal text or a reference.
-type Part struct {
-	Text string
-	Ref  *Ref
+// part is either literal text or a reference.
+type part struct {
+	text string
+	ref  *ref
 }
 
 const ident = `[A-Za-z_][A-Za-z0-9_]*`
 
 var refRe = regexp.MustCompile(`^\s*(` + ident + `)\.(` + ident + `(?:\.` + ident + `)*)\s*$`)
 
-// Parse splits a template into parts. A "}}" outside a tag is text.
-func Parse(s string) ([]Part, error) {
-	var parts []Part
+func parse(s string) ([]part, error) {
+	var parts []part
 	for {
 		i := strings.Index(s, "{{")
 		if i < 0 {
 			if s != "" {
-				parts = append(parts, Part{Text: s})
+				parts = append(parts, part{text: s})
 			}
 			return parts, nil
 		}
 		if i > 0 {
-			parts = append(parts, Part{Text: s[:i]})
+			parts = append(parts, part{text: s[:i]})
 		}
 		j := strings.Index(s[i+2:], "}}")
 		if j < 0 {
@@ -72,89 +60,64 @@ func Parse(s string) ([]Part, error) {
 		if m == nil {
 			return nil, fail(CodeSyntax, fmt.Sprintf("invalid reference %q", strings.TrimSpace(inner)))
 		}
-		parts = append(parts, Part{Ref: &Ref{Node: m[1], Path: m[2]}})
+		parts = append(parts, part{ref: &ref{node: m[1], path: m[2]}})
 		s = s[i+2+j+2:]
 	}
 }
 
-// Refs returns the references of a template, in order.
-func Refs(s string) ([]Ref, error) {
-	parts, err := Parse(s)
-	if err != nil {
-		return nil, err
-	}
-	var refs []Ref
-	for _, p := range parts {
-		if p.Ref != nil {
-			refs = append(refs, *p.Ref)
-		}
-	}
-	return refs, nil
-}
-
-// Validate is the save-time check: every reference targets an ancestor of the
-// node and a key that ancestor declares (declared maps a node id to its
-// output keys).
+// Validate checks that every reference targets an ancestor and a key it
+// declares (declared maps a node id to its output keys).
 func Validate(s string, ancestors []string, declared map[string][]string) error {
-	refs, err := Refs(s)
+	parts, err := parse(s)
 	if err != nil {
 		return err
 	}
-	for _, r := range refs {
-		if !slices.Contains(ancestors, r.Node) {
-			return fail(CodeNotAncestor, r.Node)
-		}
-		if !slices.Contains(declared[r.Node], r.Path) {
-			return fail(CodeUndeclared, r.String())
+	for _, p := range parts {
+		switch {
+		case p.ref == nil:
+		case !slices.Contains(ancestors, p.ref.node):
+			return fail(CodeNotAncestor, p.ref.node)
+		case !slices.Contains(declared[p.ref.node], p.ref.path):
+			return fail(CodeUndeclared, p.ref.String())
 		}
 	}
 	return nil
 }
 
-// Resolve replaces the references of s with values from scope, which maps a
-// node id to the item it published. A template that is a single reference
-// keeps the type of the value; otherwise values are written as text.
-//
-// A reference to an absent or null value fails with MISSING_VALUE when the
-// input is required, and resolves to an empty string when it is optional.
+// Resolve replaces the references of s with values from scope (node id ->
+// published item). A lone reference keeps the type of its value; otherwise
+// values are written as text. An absent or null value fails with
+// MISSING_VALUE when required, and becomes "" otherwise.
 func Resolve(s string, scope map[string]any, required bool) (any, error) {
-	parts, err := Parse(s)
+	parts, err := parse(s)
 	if err != nil {
 		return nil, err
 	}
-	if len(parts) == 1 && parts[0].Ref != nil {
-		v, ok := lookup(scope, *parts[0].Ref)
-		if !ok {
-			return missing(*parts[0].Ref, required)
-		}
-		return v, nil
-	}
 	var b strings.Builder
 	for _, p := range parts {
-		if p.Ref == nil {
-			b.WriteString(p.Text)
+		if p.ref == nil {
+			b.WriteString(p.text)
 			continue
 		}
-		v, ok := lookup(scope, *p.Ref)
+		v, ok := lookup(scope, *p.ref)
 		if !ok {
-			if _, err := missing(*p.Ref, required); err != nil {
-				return nil, err
+			if required {
+				return nil, fail(sharednode.CodeMissingValue, p.ref.String())
 			}
-			continue
+			v = ""
+		}
+		if len(parts) == 1 {
+			return v, nil
 		}
 		b.WriteString(toText(v))
 	}
 	return b.String(), nil
 }
 
-// ResolveInputs resolves the configuration of a node before Run. Only the
-// string values of templatable inputs are read as templates; every other value
-// is copied as is.
+// ResolveInputs resolves a node configuration before Run: only the string
+// values of templatable inputs are read as templates.
 func ResolveInputs(config map[string]any, inputs []sharednode.Input, scope map[string]any) (map[string]any, error) {
-	out := make(map[string]any, len(config))
-	for k, v := range config {
-		out[k] = v
-	}
+	out := maps.Clone(config)
 	for _, in := range inputs {
 		s, ok := config[in.Key].(string)
 		if !ok || !in.Templatable {
@@ -173,23 +136,12 @@ func fail(code, detail string) *sharednode.NodeError {
 	return sharednode.NewError(code, detail, false)
 }
 
-func missing(r Ref, required bool) (any, error) {
-	if required {
-		return nil, fail(sharednode.CodeMissingValue, r.String())
-	}
-	return "", nil
-}
-
-// lookup only walks maps: a published item is JSON data, so no method, field
-// or prototype is ever reached. A null value counts as absent.
-func lookup(scope map[string]any, r Ref) (any, bool) {
-	cur, ok := scope[r.Node]
-	if !ok {
-		return nil, false
-	}
-	for k := range strings.SplitSeq(r.Path, ".") {
-		m, isMap := cur.(map[string]any)
-		if !isMap {
+// lookup only walks maps, so no field or method is ever reached.
+func lookup(scope map[string]any, r ref) (any, bool) {
+	var cur any = scope
+	for k := range strings.SplitSeq(r.String(), ".") {
+		m, ok := cur.(map[string]any)
+		if !ok {
 			return nil, false
 		}
 		if cur, ok = m[k]; !ok {
@@ -199,24 +151,15 @@ func lookup(scope map[string]any, r Ref) (any, bool) {
 	return cur, cur != nil
 }
 
+// toText relies on encoding/json, which writes numbers like JavaScript and
+// json.Number as received, so long ids keep every digit.
 func toText(v any) string {
-	switch t := v.(type) {
-	case string:
-		return t
-	case json.Number:
-		// Written as received, so long ids keep every digit.
-		return t.String()
-	case float64:
-		// Same rule as JavaScript's Number#toString.
-		if a := math.Abs(t); a >= 1e21 || (a != 0 && a < 1e-6) {
-			return strconv.FormatFloat(t, 'e', -1, 64)
-		}
-		return strconv.FormatFloat(t, 'f', -1, 64)
-	default:
-		b, err := json.Marshal(t)
-		if err != nil {
-			return fmt.Sprint(t)
-		}
-		return string(b)
+	if s, ok := v.(string); ok {
+		return s
 	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Sprint(v)
+	}
+	return string(b)
 }

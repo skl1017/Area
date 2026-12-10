@@ -23,7 +23,6 @@ type suite struct {
 	} `json:"cases"`
 }
 
-// testdata/cases.json is replayed by workflow-service too: one source of truth.
 func TestSharedCases(t *testing.T) {
 	raw, err := os.ReadFile("testdata/cases.json")
 	if err != nil {
@@ -35,12 +34,11 @@ func TestSharedCases(t *testing.T) {
 	}
 	for _, c := range s.Cases {
 		t.Run(c.Name, func(t *testing.T) {
-			got, err := func() (any, error) {
-				if err := Validate(c.Template, s.Ancestors, s.Declared); err != nil {
-					return nil, err
-				}
-				return Resolve(c.Template, s.Scope, c.Required)
-			}()
+			var got any
+			err := Validate(c.Template, s.Ancestors, s.Declared)
+			if err == nil {
+				got, err = Resolve(c.Template, s.Scope, c.Required)
+			}
 			if c.Error != "" {
 				wantError(t, err, c.Error)
 				return
@@ -127,5 +125,5 @@ func FuzzParseNeverPanics(f *testing.F) {
 	for _, s := range []string{"{{ a.b }} {{", "{{}}", "}}{{", "{{ a.b.c }}x{{ d.e }}", "{{{{ a.b }}}}"} {
 		f.Add(s)
 	}
-	f.Fuzz(func(_ *testing.T, s string) { _, _ = Parse(s) })
+	f.Fuzz(func(_ *testing.T, s string) { _, _ = parse(s) })
 }
