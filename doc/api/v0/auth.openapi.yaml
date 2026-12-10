@@ -360,8 +360,8 @@ components:
       name: provider
       in: path
       required: true
-      description: OIDC identity provider. `microsoft` will be added after the MVP.
-      schema: { type: string, enum: [google] }
+      description: OIDC identity provider.
+      schema: { type: string, enum: [google, microsoft] }
 
   responses:
     Unauthorized:
