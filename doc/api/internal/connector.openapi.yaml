@@ -39,6 +39,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AccessToken' }
+        '400':
+          description: '`INVALID_ID`: `connectionId` is not a UUID.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }

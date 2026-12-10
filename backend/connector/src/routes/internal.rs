@@ -1,6 +1,9 @@
 use axum::{
     Json, Router,
-    extract::{Path, State, rejection::JsonRejection},
+    extract::{
+        Path, State,
+        rejection::{JsonRejection, PathRejection},
+    },
     http::{HeaderMap, HeaderValue, StatusCode, header::CONTENT_TYPE},
     response::{IntoResponse, Response},
     routing::post,
@@ -33,7 +36,7 @@ struct AccessTokenOutput {
 
 async fn access_token(
     State(state): State<AppState>,
-    Path(connection_id): Path<Uuid>,
+    connection_id: Result<Path<Uuid>, PathRejection>,
     headers: HeaderMap,
     payload: Result<Json<AccessTokenInput>, JsonRejection>,
 ) -> Response {
@@ -49,6 +52,10 @@ async fn access_token(
         }
     }
 
+    let Path(connection_id) = match connection_id {
+        Ok(path) => path,
+        Err(_) => return problem(StatusCode::BAD_REQUEST, "INVALID_ID"),
+    };
     let Json(input) = match payload {
         Ok(payload) => payload,
         Err(_) => return problem(StatusCode::UNPROCESSABLE_ENTITY, "VALIDATION_FAILED"),
@@ -80,6 +87,7 @@ fn problem(status: StatusCode, code: &str) -> Response {
         "FORBIDDEN" => "Insufficient service scope",
         "AUTH_UNAVAILABLE" => "Authentication service unavailable",
         "VALIDATION_FAILED" => "Validation failed",
+        "INVALID_ID" => "Invalid connection id",
         "NOT_FOUND" => "Connection not found",
         "REAUTH_REQUIRED" => "Connection must be authorized again",
         "PROVIDER_ERROR" => "Provider request failed",

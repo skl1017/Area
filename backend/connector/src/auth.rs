@@ -279,7 +279,10 @@ impl Authenticator {
         &self,
         authorization: Option<&str>,
     ) -> Result<(), JwtError> {
-        let verifier = self.verifier.as_ref().ok_or(JwtError::Unavailable)?;
+        // Development bypass (APP_ENV=development only): no verifier, no check.
+        let Some(verifier) = self.verifier.as_ref() else {
+            return Ok(());
+        };
         verifier
             .require_service_scope(
                 authorization,
@@ -326,7 +329,7 @@ fn decode_json<T: for<'de> Deserialize<'de>>(segment: &str) -> Result<T, JwtErro
 
 #[cfg(test)]
 mod tests {
-    use super::{development_bypass_enabled, service_claims_authorize};
+    use super::{Authenticator, development_bypass_enabled, service_claims_authorize};
 
     #[test]
     fn development_bypass_requires_explicit_development_environment() {
@@ -334,6 +337,12 @@ mod tests {
         assert!(development_bypass_enabled(Some("development"), Some("true")).unwrap());
         assert!(development_bypass_enabled(Some("production"), Some("true")).is_err());
         assert!(development_bypass_enabled(Some("development"), Some("yes")).is_err());
+    }
+
+    #[tokio::test]
+    async fn development_bypass_also_authorizes_internal_calls() {
+        let auth = Authenticator { verifier: None };
+        assert!(auth.authorize_worker_credentials(None).await.is_ok());
     }
 
     #[test]
