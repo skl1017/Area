@@ -14,6 +14,8 @@ services:
   auth:
     environment:
       JWT_PRIVATE_KEY_FILE: /run/secrets/jwt_private_key
+      GOOGLE_CLIENT_ID: ${AUTH_GOOGLE_CLIENT_ID:?set AUTH_GOOGLE_CLIENT_ID in Dokploy}
+      GOOGLE_CLIENT_SECRET: ${AUTH_GOOGLE_CLIENT_SECRET:?set AUTH_GOOGLE_CLIENT_SECRET in Dokploy}
     secrets:
       - jwt_private_key
 

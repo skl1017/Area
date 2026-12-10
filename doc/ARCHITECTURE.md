@@ -70,7 +70,7 @@ Chaque service possède un `client_id` / `client_secret` (secret Docker) et obti
 
 - Local : mot de passe haché en Argon2id, confirmation par lien email (jeton à usage unique, 24 h), ralentissement progressif après échecs.
 - OIDC : auth-service est relying party (authorization code + PKCE, `state`, `nonce`) vers un provider OIDC comme Google ou Microsoft. GitHub ne fait que de l'OAuth2, il reste un Service, pas un fournisseur d'identité OIDC.
-- Liaison des identités : table `user_identities (provider, provider_subject UNIQUE, user_id)`. Liaison automatique à un compte existant seulement si l'email est vérifié chez le provider et chez nous ; sinon liaison explicite depuis un compte connecté.
+- Liaison des identités : table `accounts (user_id, provider, provider_account_id)`, une ligne par moyen de connexion, `(provider, provider_account_id)` unique. Liaison automatique à un compte existant seulement si l'email est vérifié chez le provider et chez nous ; sinon liaison explicite depuis un compte connecté.
 - Mobile : même flux, redirection vers un deep link `area://auth/callback`, PKCE obligatoire.
 
 OIDC (qui est l'utilisateur) vit dans auth-service ; OAuth2 vers les Services (ce que l'application peut faire) vit dans connector-service. Un même provider, Google par exemple, peut apparaître des deux côtés avec des clients et des scopes distincts.
