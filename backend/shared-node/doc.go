@@ -24,4 +24,7 @@
 // InputsOf and OutputsOf read these tags and reject any unknown option, so a
 // typo fails a test instead of passing in silence. Errors are reported as a
 // *NodeError, never inside U. Non-text data travels between nodes as a File.
+//
+// The {{ nodeId.key }} references of templatable inputs are resolved by the
+// template package before Run.
 package sharednode
