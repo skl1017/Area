@@ -8,11 +8,14 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use ed25519_dalek::{Signature, Verifier, VerifyingKey};
 use reqwest::Client;
 use serde::Deserialize;
-use tokio::sync::RwLock;
+use tokio::sync::{Mutex, RwLock};
 use url::Url;
 use uuid::Uuid;
 
 const JWKS_CACHE_TTL: Duration = Duration::from_secs(300);
+// Minimum delay between two JWKS downloads triggered by an unknown `kid`, so a
+// forged token cannot make the connector flood auth-service.
+const JWKS_REFETCH_COOLDOWN: Duration = Duration::from_secs(30);
 
 #[derive(Clone)]
 pub struct Authenticator {
@@ -26,6 +29,7 @@ struct JwtVerifier {
     issuer: Option<String>,
     audience: String,
     cached_keys: Arc<RwLock<Option<CachedKeys>>>,
+    last_fetch: Arc<Mutex<Option<Instant>>>,
 }
 
 #[derive(Clone)]
@@ -98,6 +102,7 @@ impl JwtVerifier {
                 .filter(|value| !value.is_empty()),
             audience: env::var("JWT_AUDIENCE").unwrap_or_else(|_| "area-api".into()),
             cached_keys: Arc::new(RwLock::new(None)),
+            last_fetch: Arc::new(Mutex::new(None)),
         })
     }
 
@@ -195,12 +200,27 @@ impl JwtVerifier {
     }
 
     async fn keys_for(&self, kid: &str) -> Result<Vec<Jwk>, JwtError> {
-        if let Some(cached) = self.cached_keys.read().await.as_ref()
-            && cached.expires_at > Instant::now()
-            && cached.keys.iter().any(|key| key.kid == kid)
-        {
-            return Ok(cached.keys.clone());
+        if let Some(keys) = self.fresh_keys_with(kid).await {
+            return Ok(keys);
         }
+
+        // One download at a time; whoever waited re-checks the cache first.
+        let mut last_fetch = self.last_fetch.lock().await;
+        if let Some(keys) = self.fresh_keys_with(kid).await {
+            return Ok(keys);
+        }
+        let cache_is_fresh = self
+            .cached_keys
+            .read()
+            .await
+            .as_ref()
+            .is_some_and(|cached| cached.expires_at > Instant::now());
+        if cache_is_fresh
+            && last_fetch.is_some_and(|fetched_at| fetched_at.elapsed() < JWKS_REFETCH_COOLDOWN)
+        {
+            return Err(JwtError::Invalid);
+        }
+        *last_fetch = Some(Instant::now());
 
         let response = self
             .client
@@ -212,14 +232,25 @@ impl JwtVerifier {
             return Err(JwtError::Unavailable);
         }
         let jwks: Jwks = response.json().await.map_err(|_| JwtError::Unavailable)?;
-        if !jwks.keys.iter().any(|key| key.kid == kid) {
-            return Err(JwtError::Invalid);
-        }
         *self.cached_keys.write().await = Some(CachedKeys {
             expires_at: Instant::now() + JWKS_CACHE_TTL,
             keys: jwks.keys.clone(),
         });
+        if !jwks.keys.iter().any(|key| key.kid == kid) {
+            return Err(JwtError::Invalid);
+        }
         Ok(jwks.keys)
+    }
+
+    async fn fresh_keys_with(&self, kid: &str) -> Option<Vec<Jwk>> {
+        self.cached_keys
+            .read()
+            .await
+            .as_ref()
+            .filter(|cached| {
+                cached.expires_at > Instant::now() && cached.keys.iter().any(|key| key.kid == kid)
+            })
+            .map(|cached| cached.keys.clone())
     }
 }
 
