@@ -83,7 +83,12 @@ The flow is:
 2. The connector validates the bearer token, validates that client return URL,
    creates single-use state bound to the user for ten minutes, and returns
    `{ "authorizationUrl": "..." }`. PKCE is enabled according to provider
-   configuration.
+   configuration. For an `http(s)` return URL the response also sets an
+   `HttpOnly`, `Secure`, `SameSite=Lax` cookie whose hash is stored with the
+   state: the callback rejects the state (`INVALID_STATE`) unless the same
+   browser sends the cookie, so an authorization link cannot be completed by
+   another user (CSRF). Native clients using a custom scheme (`area://`) share
+   no cookie jar with the system browser and are not bound this way.
 3. The client opens `authorizationUrl`. The provider redirects the browser to
    the connector callback with `code` and `state` (or an OAuth error).
 4. The connector validates and consumes the state, exchanges the code, encrypts

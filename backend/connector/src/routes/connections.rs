@@ -1,7 +1,10 @@
 use axum::{
     Json, Router,
     extract::{Path, Query, State, rejection::JsonRejection},
-    http::{HeaderMap, HeaderValue, StatusCode, header::CONTENT_TYPE},
+    http::{
+        HeaderMap, HeaderValue, StatusCode,
+        header::{CONTENT_TYPE, COOKIE, SET_COOKIE},
+    },
     response::{IntoResponse, Redirect, Response},
     routing::{get, post},
 };
@@ -78,12 +81,32 @@ async fn authorize(
         }
         Err(_) => return problem(StatusCode::INTERNAL_SERVER_ERROR, "SERVER_ERROR"),
     };
+    // A browser flow is bound to the browser that started it. Native clients
+    // (custom scheme redirect) have no shared cookie jar with the system
+    // browser, so they cannot be bound this way.
+    let bind_browser =
+        input.redirect_uri.starts_with("https://") || input.redirect_uri.starts_with("http://");
     match state
         .oauth2
-        .authorization_url(user_id, &provider, &input.redirect_uri)
+        .authorization_url(user_id, &provider, &input.redirect_uri, bind_browser)
         .await
     {
-        Ok(authorization_url) => Json(AuthorizeOutput { authorization_url }).into_response(),
+        Ok(start) => {
+            let mut response = Json(AuthorizeOutput {
+                authorization_url: start.url,
+            })
+            .into_response();
+            if let Some(nonce) = start.browser_nonce {
+                let cookie = format!(
+                    "{}={nonce}; Max-Age={NONCE_COOKIE_MAX_AGE_SECS}; Path={NONCE_COOKIE_PATH}; HttpOnly; Secure; SameSite=Lax",
+                    nonce_cookie_name(&service)
+                );
+                if let Ok(value) = HeaderValue::from_str(&cookie) {
+                    response.headers_mut().append(SET_COOKIE, value);
+                }
+            }
+            response
+        }
         Err(_) => problem(StatusCode::INTERNAL_SERVER_ERROR, "SERVER_ERROR"),
     }
 }
@@ -91,6 +114,7 @@ async fn authorize(
 async fn callback(
     State(state): State<AppState>,
     Path(service): Path<String>,
+    headers: HeaderMap,
     Query(query): Query<CallbackQuery>,
 ) -> Response {
     let Some(state_token) = query.state.as_deref() else {
@@ -138,13 +162,33 @@ async fn callback(
     };
     match state
         .oauth2
-        .exchange_code(&provider, state_token, code)
+        .exchange_code(
+            &provider,
+            state_token,
+            code,
+            read_cookie(&headers, &nonce_cookie_name(&service)).as_deref(),
+        )
         .await
     {
         Ok(result) => redirect_with_connection(&result.client_redirect_uri, result.connection_id),
         Err(OAuth2Error::InvalidState) => problem(StatusCode::BAD_REQUEST, "INVALID_STATE"),
         Err(_) => redirect_with_error(&client_redirect_uri, "server_error"),
     }
+}
+
+fn nonce_cookie_name(service: &str) -> String {
+    format!("area_oauth_{service}")
+}
+
+fn read_cookie(headers: &HeaderMap, name: &str) -> Option<String> {
+    headers
+        .get_all(COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(';'))
+        .filter_map(|pair| pair.trim().split_once('='))
+        .find(|(key, _)| *key == name)
+        .map(|(_, value)| value.to_owned())
 }
 
 fn callback_error(provider_error: &str) -> &'static str {
@@ -197,4 +241,25 @@ fn problem(status: StatusCode, code: &str) -> Response {
         HeaderValue::from_static("application/problem+json"),
     );
     response
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::http::{HeaderMap, HeaderValue, header::COOKIE};
+
+    use super::read_cookie;
+
+    #[test]
+    fn reads_the_named_cookie_among_others() {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            COOKIE,
+            HeaderValue::from_static("a=1; area_oauth_github=nonce; b=2"),
+        );
+        assert_eq!(
+            read_cookie(&headers, "area_oauth_github").as_deref(),
+            Some("nonce")
+        );
+        assert_eq!(read_cookie(&headers, "missing"), None);
+    }
 }
