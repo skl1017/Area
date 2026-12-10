@@ -303,7 +303,7 @@ Le Worker est stateless et se réplique à volonté : il consomme des jobs, exé
 | `area.events` | topic | `workflow.activated`, `workflow.deactivated` | workflow-service → hook-service | workflowId, version, trigger |
 | `area.events` | topic | `catalog.announced` | worker → workflow-service | catalogue JSON, hash |
 | `area.events` | topic | `connection.revoked`, `user.deleted` | connector, auth → tous | ids concernés |
-| `area.retry`, `area.dlx` | direct | `q.retry.5s`, `q.retry.30s`, `q.retry.5m`, `q.dead` | broker | messages en attente ou abandonnés |
+| `area.retry`, `area.dlx` | direct | `q.retry.5s`, `q.retry.30s`, `q.retry.5m` sur `area.retry` ; `q.dead` et le retour vers chaque queue consommatrice sur `area.dlx` (voir « Retries et q.dead ») | tout consommateur → broker → consommateur d'origine | messages en attente ou abandonnés |
 
 Enveloppe commune, décrite par un JSON Schema versionné dans `area-messaging` :
 
@@ -318,6 +318,22 @@ Enveloppe commune, décrite par un JSON Schema versionné dans `area-messaging` 
 - Consommation : ack manuel après publication des événements, `prefetch` de 10 par Worker, livraison at-least-once.
 - Idempotence : `runId` unique (run-service ignore un doublon) ; le Worker dédoublonne les nodes sur `runId:nodeId`, et chaque node envoie au fournisseur une clé par item, `runId:nodeId:n` (`n` = rang de l'item dans le run), pour que deux items d'un même run ne se confondent pas. À la relivraison, le Worker lit le checkpoint (`GET /internal/runs/{runId}/checkpoint`) et saute les nodes déjà `succeeded` en réutilisant leurs items.
 - Retries : erreur retryable → republication vers `q.retry.<délai>` avec `attempt + 1` (5 s, 30 s, 5 min) ; au-delà de trois tentatives → `q.dead` et run `failed`. Erreur non retryable → échec immédiat.
+
+### Retries et q.dead
+
+Topologie partagée : chaque service qui consomme la déclare au démarrage, de façon idempotente et **avec exactement ces arguments** (sinon RabbitMQ refuse la déclaration avec `PRECONDITION_FAILED`). Sur `area.retry` et `area.dlx`, la routing key est le nom de la queue visée.
+
+| Exchange (direct, durable) | Queue (quorum) | Clé de binding | Arguments |
+| --- | --- | --- | --- |
+| `area.retry` | `q.retry.5s` | `q.retry.5s` | `x-message-ttl: 5000`, `x-dead-letter-exchange: area.dlx`, `x-dead-letter-strategy: at-least-once`, `x-overflow: reject-publish` |
+| `area.retry` | `q.retry.30s` | `q.retry.30s` | idem, `x-message-ttl: 30000` |
+| `area.retry` | `q.retry.5m` | `q.retry.5m` | idem, `x-message-ttl: 300000` |
+| `area.dlx` | `q.dead` | `q.dead` | aucun |
+| `area.dlx` | chaque queue consommatrice (ex. `q.run.events`) | son propre nom | ceux de la queue |
+
+- Retry : le consommateur republie l'enveloppe, `attempt + 1`, sur `area.retry` avec la routing key `q.retry.<délai>` et l'en-tête `CC: ["<queue d'origine>"]`, attend le confirm, puis ack l'original. Le CC ne livre rien tout de suite : la queue d'origine n'est pas liée à `area.retry`. À l'expiration du TTL, le message part sur `area.dlx` avec toutes ses routing keys, CC compris (aucune `x-dead-letter-routing-key`), et revient donc dans la seule queue d'origine.
+- Délai selon l'`attempt` reçu : 1 → `q.retry.5s`, 2 → `q.retry.30s`, 3 → `q.retry.5m`, au-delà → `q.dead`.
+- Message invalide (JSON, enveloppe, `schemaVersion` ou `data` hors contrat) : publié sur `area.dlx` avec la clé `q.dead`, puis ack. Pas de nack avec requeue, qui reboucle sans délai.
 - Timeouts : 30 s par node par défaut, 5 min par run.
 
 ### Récupérer le résultat
