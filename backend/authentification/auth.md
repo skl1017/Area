@@ -71,7 +71,15 @@ Deux premiers logins simultanés de la même personne (double clic, deux onglets
 | `account_link_required` | un compte existe déjà avec cet e-mail : se connecter par mot de passe et confirmer l'adresse |
 | `server_error`          | réessayer plus tard                                                                          |
 
-Réponses HTTP sans redirection : `404 PROVIDER_NOT_CONFIGURED` si Google n'est pas configuré sur ce serveur, `422 REDIRECT_URI_NOT_ALLOWED` si `redirectUri` n'est pas dans la liste blanche, `400 INVALID_STATE` au callback, `400 INVALID_GRANT` à l'échange (même réponse quelle que soit la cause).
+Réponses HTTP sans redirection : `404 PROVIDER_NOT_CONFIGURED` si Google n'est pas configuré sur ce serveur, `503 PROVIDER_UNAVAILABLE` si Google ne répond pas, `422 REDIRECT_URI_NOT_ALLOWED` si `redirectUri` n'est pas dans la liste blanche, `400 INVALID_STATE` au callback, `400 INVALID_GRANT` à l'échange (même réponse quelle que soit la cause).
+
+## Risque accepté : le deep link `area://`
+
+N'importe quelle app Android peut déclarer le schéma `area://`. Un attaquant qui en a installé une sur le téléphone de la victime peut lui envoyer un lien `/start` construit avec **son** `state` et **son** `codeChallenge`, et `redirectUri=area://auth/callback`. Si la victime est déjà connectée chez Google, la connexion se fait sans écran. Le code AREA part alors vers l'app de l'attaquant, qui l'échange avec son propre verifier : PKCE ne protège pas ce cas, puisque c'est l'attaquant qui a commencé le flux.
+
+Lier `/start` au navigateur par un cookie n'y change rien : c'est le navigateur de la victime qui ouvre `/start` puis le callback, le cookie est présent des deux côtés.
+
+La parade est un **Android App Link** : une `redirectUri` en `https://<domaine>/…`, que seule l'app AREA peut recevoir, parce que le domaine le déclare dans `/.well-known/assetlinks.json`. À faire avec le client Android (T164), puis retirer `area://auth/callback` de `OIDC_REDIRECT_URIS`. D'ici là, le risque est accepté : il demande une app malveillante installée sur le téléphone de la victime. Le web n'est pas concerné, son `redirectUri` est en `https`.
 
 ## Configuration
 
