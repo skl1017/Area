@@ -50,6 +50,7 @@ Ne suppose pas un langage non décidé : demande, ou propose un ADR.
 ## Contrats
 
 - OpenAPI 3.1 par service, générée depuis le code, agrégée sur `/api/docs`. C'est le contrat entre clients et serveur : un test de contrat en CI doit échouer si le code et la spec divergent. Erreurs en `application/problem+json`.
+- AsyncAPI 3.1 pour les événements du broker : tout événement doit être défini dans `doc/api/v0/run.asyncapi.yaml`. Ajouter ou modifier un événement commence par mettre à jour ce fichier.
 - Le catalogue vient du code (`registry.toCatalog()` → `catalog.announced`). Ne jamais écrire un second catalogue à la main.
 - Le builder est **web uniquement**. Le mobile liste, active / désactive et montre les runs.
 

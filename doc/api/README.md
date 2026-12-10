@@ -8,6 +8,7 @@ Contrat entre les clients (web, Android) et le serveur pour le jalon M2, issu de
 | [`v0/connector.openapi.yaml`](v0/connector.openapi.yaml) | connector-service | T036 (#125), T038 (#156) |
 | [`v0/workflow.openapi.yaml`](v0/workflow.openapi.yaml) | workflow-service | T044 (#144), T045 (#157), T046 (#158), T047 (#192), T049 (#203) |
 | [`v0/run.openapi.yaml`](v0/run.openapi.yaml) | run-service | T048 (#159) |
+| [`v0/run.asyncapi.yaml`](v0/run.asyncapi.yaml) (événements `run.*`, AsyncAPI) | run-service (consommateur), Worker, hook-service, workflow-service | T042 (#127), T043 (#143) |
 
 **Règle du v0 : tout ce qui est dans la spec est livré au 16/12.** Ce qui vient après est listé plus bas, pas décrit à moitié : le test de contrat (T170) échouerait sur une route documentée mais absente.
 
@@ -107,4 +108,4 @@ Le navigateur ne peut pas porter de Bearer pendant une navigation, d'où ces for
 
 1. **Stockage du refresh token sur le web** : la v0 le renvoie dans le corps JSON (simple, identique au mobile). Alternative : cookie `HttpOnly; SameSite=Strict` pour le web, plus sûr face au XSS (ADR 0007), mais un second chemin dans auth-service.
 2. **`409 EMAIL_TAKEN` à l'inscription** révèle qu'une adresse a un compte. Alternative : toujours `202` et un e-mail « vous avez déjà un compte ». La v0 garde le 409, plus simple pour l'UX du MVP.
-3. **Fenêtre de 404 après le test** : la supprimer demande que le producteur publie un `run.queued` (à décider dans T042, #127).
+3. ~~**Fenêtre de 404 après le test**~~ : tranché dans T042 (#127). `run.queued` est défini dans [`v0/run.asyncapi.yaml`](v0/run.asyncapi.yaml) et publié dans la même transaction d'outbox que le job `workflow.run`. Tant que les producteurs ne l'émettent pas, le 404 bref reste possible.

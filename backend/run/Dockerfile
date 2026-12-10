@@ -17,9 +17,12 @@ RUN useradd --system --uid 10001 --no-create-home app
 COPY --from=deps /opt/venv /opt/venv
 WORKDIR /app
 COPY app ./app
+# Migration step: docker-entrypoint.sh runs `alembic upgrade head` before CMD.
+COPY alembic.ini docker-entrypoint.sh ./
 USER app
 ENV PORT=8080
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \
   CMD ["python", "-c", "import os,urllib.request as u; u.urlopen('http://localhost:%s/health/live' % os.environ.get('PORT','8080'), timeout=2)"]
+ENTRYPOINT ["./docker-entrypoint.sh"]
 CMD ["python", "-m", "app"]
