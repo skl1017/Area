@@ -461,10 +461,11 @@ components:
 
     FieldType:
       type: string
-      enum: [string, number, boolean, datetime, url, email, object, array]
+      enum: [string, number, boolean, datetime, url, email, object, array, file]
       description: |
-        Other values may be added (a file type, see T019): clients must display
-        an unknown type as a plain text field.
+        `file` is non-text data passed between nodes, as a reference to a stored
+        object: `{ ref, mimeType, size }` (size in bytes). Other values may be
+        added: clients must display an unknown type as a plain text field.
 
     CatalogInput:
       type: object
