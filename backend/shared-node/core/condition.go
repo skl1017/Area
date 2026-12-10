@@ -11,7 +11,6 @@ import (
 	sharednode "github.com/rayan-ouer/Area/backend/shared-node"
 )
 
-// Condition operators.
 const (
 	OpEq       = "eq"
 	OpNeq      = "neq"
@@ -29,23 +28,19 @@ type ConditionInput struct {
 	Right    any    `json:"right" area:"templatable,type=string,label=core.condition.right"`
 }
 
-// ConditionOutput is the verdict; the engine routes the item to the `true` or
-// `false` branch from it.
+// The engine routes the item to the `true` or `false` branch from Result.
 type ConditionOutput struct {
 	Result bool `json:"result" area:"label=core.condition.result"`
 }
 
-// Condition is the built-in core.condition node.
 type Condition struct{}
 
 var _ sharednode.Node[ConditionInput, ConditionOutput] = Condition{}
 
-// NewCondition builds the node; it uses nothing from the context.
 func NewCondition(sharednode.NodeContext) sharednode.Node[ConditionInput, ConditionOutput] {
 	return Condition{}
 }
 
-// Meta describes core.condition.
 func (Condition) Meta() sharednode.Meta {
 	return sharednode.Meta{
 		Type:        "core.condition",
@@ -56,7 +51,6 @@ func (Condition) Meta() sharednode.Meta {
 	}
 }
 
-// Run evaluates every item, in order.
 func (Condition) Run(_ context.Context, items []ConditionInput) ([]ConditionOutput, error) {
 	out := make([]ConditionOutput, len(items))
 	for i, it := range items {
@@ -69,7 +63,6 @@ func (Condition) Run(_ context.Context, items []ConditionInput) ([]ConditionOutp
 	return out, nil
 }
 
-// DryRun is Run: evaluating a condition has no effect.
 func (c Condition) DryRun(ctx context.Context, items []ConditionInput) ([]ConditionOutput, error) {
 	return c.Run(ctx, items)
 }
@@ -109,7 +102,6 @@ func equal(a, b any) bool {
 	return text(a) == text(b)
 }
 
-// contains tests membership in a list, or a substring in a text.
 func contains(haystack, needle any) bool {
 	v := reflect.ValueOf(haystack)
 	if v.Kind() == reflect.Slice || v.Kind() == reflect.Array {

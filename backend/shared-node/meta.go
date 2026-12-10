@@ -1,16 +1,13 @@
 package sharednode
 
-// Kind is the role of a node in a workflow.
 type Kind string
 
-// Node kinds, as exposed in the catalog.
 const (
 	KindTrigger   Kind = "trigger"
 	KindReaction  Kind = "reaction"
 	KindCondition Kind = "condition"
 )
 
-// Cardinality says how the engine calls Run.
 type Cardinality string
 
 const (
@@ -21,14 +18,12 @@ const (
 	CardinalityMany Cardinality = "many"
 )
 
-// Requires declares the connection and OAuth2 scopes a node needs.
 type Requires struct {
 	// Connection is the service id of the connection, e.g. "github".
 	Connection string   `json:"connection"`
 	Scopes     []string `json:"scopes"`
 }
 
-// Meta describes a node type.
 type Meta struct {
 	// Type is the stable identifier, "<service>.<name>", e.g. "github.create_issue".
 	Type    string `json:"type"`

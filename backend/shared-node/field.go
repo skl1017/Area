@@ -7,10 +7,9 @@ import (
 	"time"
 )
 
-// FieldType is the type of an input or output, as shown in the catalog.
 type FieldType string
 
-// Field types. Clients display an unknown type as a plain text field.
+// Clients display an unknown type as a plain text field.
 const (
 	TypeString   FieldType = "string"
 	TypeNumber   FieldType = "number"
@@ -23,7 +22,6 @@ const (
 	TypeFile     FieldType = "file"
 )
 
-// Input is a declared parameter, filled in the builder.
 type Input struct {
 	Key  string    `json:"key"`
 	Type FieldType `json:"type"`
@@ -47,13 +45,11 @@ type Output struct {
 	LabelKey string    `json:"labelKey"`
 }
 
-// Option is one allowed value of an input with a fixed list.
 type Option struct {
 	Value    string `json:"value"`
 	LabelKey string `json:"labelKey"`
 }
 
-// field is what one struct field declares, before it becomes an Input or Output.
 type field struct {
 	Input
 	inputOnly []string // options found that an output cannot carry

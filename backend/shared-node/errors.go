@@ -24,11 +24,9 @@ type NodeError struct {
 	Code      string
 	Message   string
 	Retryable bool
-	// Err is the underlying cause, if any.
-	Err error
+	Err       error
 }
 
-// NewError builds a NodeError without an underlying cause.
 func NewError(code, message string, retryable bool) *NodeError {
 	return &NodeError{Code: code, Message: message, Retryable: retryable}
 }

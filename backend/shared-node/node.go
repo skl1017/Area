@@ -2,8 +2,6 @@ package sharednode
 
 import "context"
 
-// Node is the contract of every Action / REAction and of the condition.
-//
 // T is one input item once templates are resolved, U one published item;
 // their struct tags declare the inputs and outputs (see InputsOf, OutputsOf).
 //
@@ -37,7 +35,6 @@ type OptionsProvider interface {
 	Options(ctx context.Context, field string) ([]Choice, error)
 }
 
-// Choice is one value offered by an OptionsProvider.
 type Choice struct {
 	Value string `json:"value"`
 	// Label is shown as is: it comes from the provider, it is not an i18n key.

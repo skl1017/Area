@@ -12,8 +12,6 @@ import (
 	"time"
 )
 
-// --- a reaction with outputs declared per instance (AI-NODE) ---
-
 type extractIn struct {
 	Text   string   `json:"text" area:"required,templatable,label=ai.extract.text"`
 	Fields []string `json:"fields" area:"required,label=ai.extract.fields"`
@@ -49,7 +47,6 @@ func (extract) Run(_ context.Context, items []extractIn) ([]map[string]any, erro
 	return out, nil
 }
 
-// DryRun publishes the same keys with placeholder values.
 func (extract) DryRun(_ context.Context, items []extractIn) ([]map[string]any, error) {
 	out := make([]map[string]any, len(items))
 	for i, it := range items {
@@ -79,8 +76,6 @@ func TestOutputsDeclaredPerInstance(t *testing.T) {
 		t.Fatalf("run: %v %v", res, err)
 	}
 }
-
-// --- a reaction with a side effect: DryRun must not call the provider ---
 
 type sendIn struct {
 	Content string `json:"content" area:"required,templatable,label=discord.content"`
@@ -147,8 +142,6 @@ func TestDryRunHasNoEffect(t *testing.T) {
 	}
 }
 
-// --- a trigger that polls and accepts webhooks ---
-
 type repoConfig struct {
 	Repo string `json:"repo" area:"required,options,label=github.repo"`
 }
@@ -159,7 +152,7 @@ type issue struct {
 }
 
 type issueOpened struct {
-	latest int // fake provider state
+	latest int
 }
 
 var (
