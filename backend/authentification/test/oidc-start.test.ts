@@ -185,11 +185,12 @@ describe("GET /oidc/{provider}/start", () => {
     expect(await res.json()).toMatchObject({ code: "VALIDATION_FAILED" });
   });
 
-  it("answers 500 and stores nothing when the provider is unreachable", async () => {
+  it("answers 503 and stores nothing when the provider is unreachable", async () => {
     vi.stubGlobal("fetch", () => Promise.reject(new Error("network down")));
     const fresh = await reloadApp();
     const res = await fresh.request(startUrl({}));
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ code: "PROVIDER_UNAVAILABLE" });
     expect(await db.select().from(oidcLoginRequests)).toHaveLength(0);
   });
 

@@ -31,6 +31,13 @@ export type OidcProvider = {
   }): Promise<OidcIdentity>;
 };
 
+// The provider's discovery document could not be fetched (network, outage).
+export class OidcProviderUnavailableError extends Error {
+  constructor(provider: OidcProviderName, cause: unknown) {
+    super(`OIDC provider ${provider} unavailable`, { cause });
+  }
+}
+
 function createProvider(
   name: OidcProviderName,
   config: OidcClientConfig,
@@ -48,7 +55,7 @@ function createProvider(
       )
       .catch((err: unknown) => {
         discovered = undefined;
-        throw err;
+        throw new OidcProviderUnavailableError(name, err);
       });
     return discovered;
   };

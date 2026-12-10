@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { randomPKCECodeVerifier } from "openid-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app.js";
@@ -193,6 +193,25 @@ describe("GET /oidc/{provider}/callback", () => {
       state: CLIENT_STATE,
     });
     expect(await db.select().from(oidcAuthorizationCodes)).toHaveLength(0);
+  });
+
+  it("sends server_error when the database fails after the exchange", async () => {
+    await linkedUser(ALICE);
+    const query = await startAndLogin(ALICE);
+    await db.execute(
+      sql`alter table oidc_authorization_codes rename to codes_unavailable`,
+    );
+    try {
+      const to = redirectedTo(await callback(query));
+      expect(Object.fromEntries(to.searchParams)).toEqual({
+        error: "server_error",
+        state: CLIENT_STATE,
+      });
+    } finally {
+      await db.execute(
+        sql`alter table codes_unavailable rename to oidc_authorization_codes`,
+      );
+    }
   });
 
   it("sends server_error when the provider code is missing", async () => {

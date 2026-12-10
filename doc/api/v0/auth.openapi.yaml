@@ -209,8 +209,9 @@ paths:
           in: query
           required: true
           description: |
-            Where to send the user back. Must be in the allowlist:
-            `http://localhost:8081/auth/callback` (web), `area://auth/callback` (mobile).
+            Where to send the user back. Must be in the allowlist configured on the
+            server (`OIDC_REDIRECT_URIS`), by default the web client's `/auth/callback`
+            and `area://auth/callback`.
           schema: { type: string, format: uri, maxLength: 2048 }
         - name: state
           in: query
@@ -240,6 +241,11 @@ paths:
         '422':
           description: |
             `VALIDATION_FAILED`, or `REDIRECT_URI_NOT_ALLOWED` when `redirectUri` is not in the allowlist.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '503':
+          description: '`PROVIDER_UNAVAILABLE`: the provider cannot be reached, retry later.'
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }

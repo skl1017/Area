@@ -2,7 +2,11 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { resolveOidcUser } from "../lib/accounts.js";
 import { OIDC_REDIRECT_URIS } from "../lib/env.js";
 import { log } from "../lib/logger.js";
-import { oidcProvider, type OidcIdentity } from "../lib/oidc.js";
+import {
+  OidcProviderUnavailableError,
+  oidcProvider,
+  type OidcIdentity,
+} from "../lib/oidc.js";
 import {
   consumeAuthorizationCode,
   consumeLoginRequest,
@@ -27,7 +31,7 @@ const ProviderParamSchema = z.object({
 const StartQuerySchema = z.object({
   redirectUri: z.url().max(2048).openapi({
     description:
-      "Where to send the user back. Must be in the allowlist: `http://localhost:8081/auth/callback` (web), `area://auth/callback` (mobile).",
+      "Where to send the user back. Must be in the allowlist configured on the server (`OIDC_REDIRECT_URIS`), by default the web client's `/auth/callback` and `area://auth/callback`.",
   }),
   state: z.string().min(16).max(128).openapi({
     description:
@@ -105,6 +109,9 @@ const startRoute = createRoute({
     ),
     422: problemResponse(
       "`VALIDATION_FAILED`, or `REDIRECT_URI_NOT_ALLOWED` when `redirectUri` is not in the allowlist.",
+    ),
+    503: problemResponse(
+      "`PROVIDER_UNAVAILABLE`: the provider cannot be reached, retry later.",
     ),
   },
 });
@@ -188,7 +195,21 @@ export const oidc = createRouter()
       });
     }
 
-    const url = await startOidcLogin(name, provider, query);
+    let url: URL;
+    try {
+      url = await startOidcLogin(name, provider, query);
+    } catch (err) {
+      if (!(err instanceof OidcProviderUnavailableError)) throw err;
+      log(
+        "OIDC provider unavailable",
+        { provider: name, error: String(err.cause) },
+        "warn",
+      );
+      return problem(c, 503, {
+        title: "OIDC provider unavailable",
+        code: "PROVIDER_UNAVAILABLE",
+      });
+    }
     return c.redirect(url.href, 302);
   })
   // [GET] /oidc/{provider}/callback
@@ -246,16 +267,27 @@ export const oidc = createRouter()
       return back({ error: "server_error" });
     }
 
-    const resolution = await resolveOidcUser(name, identity);
-    if ("error" in resolution) return back({ error: resolution.error });
-    const { userId } = resolution;
-
-    const code = await createAuthorizationCode({
-      userId,
-      redirectUri: request.clientRedirectUri,
-      codeChallenge: request.clientCodeChallenge,
-    });
-    return back({ code });
+    // The state is spent: whatever fails, the client must hear about it.
+    try {
+      const resolution = await resolveOidcUser(name, identity);
+      if ("error" in resolution) return back({ error: resolution.error });
+      const code = await createAuthorizationCode({
+        userId: resolution.userId,
+        redirectUri: request.clientRedirectUri,
+        codeChallenge: request.clientCodeChallenge,
+      });
+      return back({ code });
+    } catch (err) {
+      log(
+        "OIDC login failed after the code exchange",
+        {
+          provider: name,
+          error: err instanceof Error ? err.message : String(err),
+        },
+        "error",
+      );
+      return back({ error: "server_error" });
+    }
   })
   // [POST] /oidc/token
   .openapi(tokenRoute, async (c) => {
