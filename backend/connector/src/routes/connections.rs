@@ -15,10 +15,8 @@ use crate::{
     state::AppState,
 };
 
-const ALLOWED_CLIENT_REDIRECTS: [&str; 2] = [
-    "http://localhost:8081/connections/callback",
-    "area://connections/callback",
-];
+const NONCE_COOKIE_PATH: &str = "/api/v1/connections";
+const NONCE_COOKIE_MAX_AGE_SECS: u32 = 600;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -66,7 +64,11 @@ async fn authorize(
         Ok(payload) => payload,
         Err(_) => return problem(StatusCode::UNPROCESSABLE_ENTITY, "VALIDATION_FAILED"),
     };
-    if !ALLOWED_CLIENT_REDIRECTS.contains(&input.redirect_uri.as_str()) {
+    if !state
+        .allowed_client_redirects
+        .iter()
+        .any(|allowed| allowed == &input.redirect_uri)
+    {
         return problem(StatusCode::UNPROCESSABLE_ENTITY, "REDIRECT_URI_NOT_ALLOWED");
     }
     let provider = match OAuth2ProviderConfig::from_env(&service) {

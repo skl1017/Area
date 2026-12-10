@@ -5,7 +5,7 @@ pub mod oauth2;
 mod routes;
 mod state;
 
-use std::{process, time::Duration};
+use std::{process, sync::Arc, time::Duration};
 
 use axum::{Router, http::StatusCode};
 use tokio::{net::TcpListener, signal};
@@ -52,7 +52,12 @@ async fn main() {
         .merge(routes::health::router())
         .merge(routes::connections::router())
         .merge(routes::internal::router())
-        .with_state(AppState { pool, oauth2, auth })
+        .with_state(AppState {
+            pool,
+            oauth2,
+            auth,
+            allowed_client_redirects: Arc::new(config.allowed_client_redirects),
+        })
         .layer(TraceLayer::new_for_http())
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,

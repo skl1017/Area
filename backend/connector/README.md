@@ -62,11 +62,14 @@ do not change it while encrypted connections still need to be read.
 
 ## OAuth Connection Flow
 
-The client return URL is different from the provider callback URL. The current
-route accepts only these client return URLs:
+The client return URL is different from the provider callback URL. The route
+accepts only the client return URLs listed in `CONNECTOR_ALLOWED_CLIENT_REDIRECTS`
+(comma separated). The default, for local development, is:
 
 - `http://localhost:8081/connections/callback` (web)
 - `area://connections/callback` (mobile)
+
+Set the variable in each deployed environment to add the deployed web URL.
 
 The flow is:
 
