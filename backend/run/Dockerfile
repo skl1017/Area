@@ -6,6 +6,7 @@ COPY pyproject.toml uv.lock ./
 FROM base AS lint
 RUN uv sync --frozen --only-group dev
 COPY app ./app
+COPY tests ./tests
 RUN /opt/venv/bin/ruff check . && /opt/venv/bin/ruff format --check .
 
 FROM base AS deps
