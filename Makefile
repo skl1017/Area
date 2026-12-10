@@ -14,7 +14,7 @@ WEB_DIR := frontend/web
 
 .PHONY: help test-go lint lint-go lint-ts lint-rust lint-python lint-ruby lint-web \
 	fmt fmt-go fmt-ts fmt-rust fmt-python fmt-ruby fmt-web \
-	up dev down ps logs migration-run
+	up dev down ps logs migration-run simulate-run
 
 help:
 	@echo "make lint | lint-{go,ts,rust,python,ruby,web}   check lint + format"
@@ -22,6 +22,7 @@ help:
 	@echo "make test-go                                   run the Go tests"
 	@echo "make up | dev | down | ps | logs               docker compose stack"
 	@echo "make migration-run m=\"add foo\"              autogenerate a run-service migration"
+	@echo "make simulate-run [shuffle=1]                 publish a simulated run, show it in run_db"
 
 ## Test ------------------------------------------------------------------------
 
@@ -131,3 +132,17 @@ migration-run:
 	docker run --rm $(AS_USER) -e UV_CACHE_DIR=/tmp/uv -e UV_LINK_MODE=copy -e UV_PROJECT_ENVIRONMENT=/tmp/venv \
 		-v $(CURDIR)/backend/run:/app -w /app $(UV_IMAGE) \
 		sh -c 'uv run --frozen ruff format app/migrations && uv run --frozen ruff check --fix app/migrations'
+
+## Simulation -------------------------------------------------------------------
+
+# Publishes the run.* events of a simulated run (backend/run/scripts/simulate_run.py)
+# on the running stack, then shows what run-service persisted. shuffle=1 sends the
+# step events first, so they go through q.retry.5s.
+simulate-run:
+	@run_id=$$(docker compose run --rm --no-deps -T \
+		-v $(CURDIR)/backend/run/scripts:/app/scripts:ro -v $(CURDIR)/backend/run/tests:/app/tests:ro \
+		run python -m scripts.simulate_run $(if $(shuffle),--shuffle) | tail -n 1) && \
+	echo "run $$run_id" && sleep $(if $(shuffle),8,2) && \
+	docker compose exec -T postgres psql -U postgres -d run_db \
+		-c "SELECT status, mode, created_at, started_at, finished_at FROM runs WHERE id = '$$run_id'" \
+		-c "SELECT position, node_id, status, attempt, items_out FROM run_steps WHERE run_id = '$$run_id' ORDER BY position"

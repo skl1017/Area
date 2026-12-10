@@ -7,6 +7,7 @@ FROM base AS lint
 RUN uv sync --frozen --only-group dev
 COPY app ./app
 COPY tests ./tests
+COPY scripts ./scripts
 RUN /opt/venv/bin/ruff check . && /opt/venv/bin/ruff format --check .
 
 FROM base AS deps
