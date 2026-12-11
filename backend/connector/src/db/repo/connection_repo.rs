@@ -31,8 +31,13 @@ pub struct ConnectionRepo<'a, C: ConnectionTrait = DatabaseConnection> {
     db: &'a C,
 }
 
+/// The expiry of a token from the provider's `expires_in`. A value too large
+/// for a timestamp means the token does not expire in practice: no expiry.
 fn expiry(expires_in: Option<i64>) -> Option<DateTimeWithTimeZone> {
-    expires_in.map(|seconds| (Utc::now() + TimeDelta::seconds(seconds)).fixed_offset())
+    let lifetime = TimeDelta::try_seconds(expires_in?)?;
+    Utc::now()
+        .checked_add_signed(lifetime)
+        .map(|at| at.fixed_offset())
 }
 
 impl<'a, C: ConnectionTrait> ConnectionRepo<'a, C> {
@@ -169,5 +174,29 @@ impl ConnectionRepo<'_, DatabaseTransaction> {
                 key_nonce: connection.data_key_nonce,
             },
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn expiry_is_none_without_expires_in() {
+        assert_eq!(expiry(None), None);
+    }
+
+    #[test]
+    fn expiry_adds_expires_in_to_now() {
+        let at = expiry(Some(3600)).expect("an expiry");
+        let lifetime = at.with_timezone(&Utc) - Utc::now();
+        assert!((3590..=3600).contains(&lifetime.num_seconds()));
+    }
+
+    #[test]
+    fn expiry_ignores_out_of_range_expires_in() {
+        assert_eq!(expiry(Some(i64::MAX)), None);
+        assert_eq!(expiry(Some(i64::MIN)), None);
+        assert_eq!(expiry(Some(i64::MAX / 1000)), None);
     }
 }
