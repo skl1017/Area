@@ -3,7 +3,7 @@ use std::time::Duration;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use rand::{RngCore, rngs::OsRng};
 use reqwest::{Client, header::ACCEPT};
-use sea_orm::{DatabaseConnection, DatabaseTransaction};
+use sea_orm::{DatabaseConnection, DatabaseTransaction, TransactionTrait};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -23,8 +23,7 @@ const PROVIDER_TIMEOUT: Duration = Duration::from_secs(8);
 
 #[derive(Clone)]
 pub struct OAuth2Service {
-    states: OAuthStateRepo,
-    connections: ConnectionRepo,
+    db: DatabaseConnection,
     http: Client,
     cipher: TokenCipher,
 }
@@ -108,11 +107,18 @@ impl OAuth2Service {
             .build()
             .map_err(|_| OAuth2Error::InvalidConfiguration("HTTP client".into()))?;
         Ok(Self {
-            states: OAuthStateRepo::new(db.clone()),
-            connections: ConnectionRepo::new(db),
+            db,
             http,
             cipher: TokenCipher::from_env()?,
         })
+    }
+
+    fn states(&self) -> OAuthStateRepo<'_> {
+        OAuthStateRepo::new(&self.db)
+    }
+
+    fn connections(&self) -> ConnectionRepo<'_> {
+        ConnectionRepo::new(&self.db)
     }
 
     pub async fn authorization_url(
@@ -162,8 +168,8 @@ impl OAuth2Service {
             .map(|value| self.cipher.seal(value.as_bytes(), &state_hash))
             .transpose()?;
 
-        self.states.delete_expired().await?;
-        self.states
+        self.states().delete_expired().await?;
+        self.states()
             .create(NewOAuthState {
                 state_hash: &state_hash,
                 user_id,
@@ -183,7 +189,7 @@ impl OAuth2Service {
         state: &str,
     ) -> Result<String, OAuth2Error> {
         let state_hash = Sha256::digest(state.as_bytes()).to_vec();
-        self.states
+        self.states()
             .find_redirect_uri(service_id, &state_hash)
             .await?
             .ok_or(OAuth2Error::InvalidState)
@@ -195,7 +201,7 @@ impl OAuth2Service {
         state: &str,
     ) -> Result<String, OAuth2Error> {
         let state_hash = Sha256::digest(state.as_bytes()).to_vec();
-        self.states
+        self.states()
             .take_redirect_uri(service_id, &state_hash)
             .await?
             .ok_or(OAuth2Error::InvalidState)
@@ -252,7 +258,7 @@ impl OAuth2Service {
     ) -> Result<PendingAuthorization, OAuth2Error> {
         let state_hash = Sha256::digest(state.as_bytes()).to_vec();
         let taken = self
-            .states
+            .states()
             .take(&state_hash)
             .await?
             .ok_or(OAuth2Error::InvalidState)?;
@@ -294,7 +300,7 @@ impl OAuth2Service {
         // Reconnecting a service keeps the connection id, so workflows that
         // reference it keep working.
         let connection_id = self
-            .connections
+            .connections()
             .upsert(
                 user_id,
                 service_id,
@@ -323,7 +329,7 @@ impl OAuth2Service {
         connection_id: Uuid,
     ) -> Result<AccessToken, OAuth2Error> {
         let service_id = self
-            .connections
+            .connections()
             .find_service_id(connection_id, user_id)
             .await?
             .ok_or(OAuth2Error::ConnectionNotFound)?;
@@ -348,7 +354,7 @@ impl OAuth2Service {
         provider: &OAuth2ProviderConfig,
         force_refresh: bool,
     ) -> Result<TokenSet, OAuth2Error> {
-        let tx = self.connections.begin().await?;
+        let tx = self.db.begin().await?;
         let stored = self
             .load_connection_tokens(&tx, user_id, connection_id, provider)
             .await?;
@@ -369,8 +375,8 @@ impl OAuth2Service {
                 Ok(refreshed)
             }
             Err(OAuth2Error::ReauthRequired) => {
-                self.connections
-                    .pause_auth(&tx, connection_id, user_id)
+                ConnectionRepo::new(&tx)
+                    .pause_auth(connection_id, user_id)
                     .await?;
                 tx.commit().await?;
                 Err(OAuth2Error::ReauthRequired)
@@ -386,9 +392,8 @@ impl OAuth2Service {
         connection_id: Uuid,
         provider: &OAuth2ProviderConfig,
     ) -> Result<StoredConnection, OAuth2Error> {
-        let row = self
-            .connections
-            .lock_tokens(txn, connection_id, user_id)
+        let row = ConnectionRepo::new(txn)
+            .lock_tokens(connection_id, user_id)
             .await?
             .ok_or(OAuth2Error::ConnectionNotFound)?;
         if row.service_id != provider.service_id {
@@ -458,9 +463,8 @@ impl OAuth2Service {
             &serde_json::to_vec(&token_set).map_err(|_| OAuth2Error::InvalidProviderResponse)?,
             &token_aad(user_id, service_id),
         )?;
-        self.connections
+        ConnectionRepo::new(txn)
             .update_tokens(
-                txn,
                 connection_id,
                 user_id,
                 &encrypted,
