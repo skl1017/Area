@@ -1,9 +1,11 @@
 """Publishes the run.* events of a simulated three-node run on area.events.
 
-    python -m scripts.simulate_run [--shuffle]
+    python -m scripts.simulate_run [--shuffle] [--user-id UUID]
 
---shuffle sends the step events before any run-level event: run-service retries
-them through q.retry.5s until run.queued / run.started have created the run.
+--user-id gives the run to that user (the `sub` of their access token), so that
+GET /api/v1/runs shows it. --shuffle sends the step events before any run-level
+event: run-service retries them through q.retry.5s until run.queued / run.started
+have created the run.
 Run from backend/run (make simulate-run); AMQP_URL as for the service.
 """
 
@@ -15,16 +17,19 @@ import uuid
 
 import aio_pika
 
-from tests.samples import full_run
+from tests.samples import USER_ID, full_run
 
 
 async def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--shuffle", action="store_true", help="step events first")
+    parser.add_argument(
+        "--user-id", type=uuid.UUID, default=uuid.UUID(USER_ID), help="owner of the run"
+    )
     args = parser.parse_args()
 
     run_id = str(uuid.uuid4())
-    messages = full_run(run_id)
+    messages = full_run(run_id, str(args.user_id))
     if args.shuffle:
         messages.sort(key=lambda m: not m["type"].startswith("run.step."))
 

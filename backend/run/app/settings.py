@@ -26,6 +26,10 @@ class Settings:
     port: int
     database_url: str
     amqp_url: str
+    # User access tokens: auth-service JWKS, exact `iss` and `aud` claims.
+    jwks_url: str
+    jwt_issuer: str
+    jwt_audience: str
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -33,4 +37,7 @@ class Settings:
             port=int(os.environ.get("PORT", "8080")),
             database_url=database_url_from_env(),
             amqp_url=_require("AMQP_URL"),
+            jwks_url=_require("JWKS_URL"),
+            jwt_issuer=_require("JWT_ISSUER"),
+            jwt_audience=_require("JWT_AUDIENCE"),
         )

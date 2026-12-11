@@ -6,6 +6,10 @@ services:
       PORT: "8080"
       DATABASE_URL: postgres://run_svc:${RUN_DB_PASSWORD:-dev-run}@postgres:5432/run_db
       AMQP_URL: amqp://${RABBITMQ_USER:-area}:${RABBITMQ_PASSWORD:-area}@rabbitmq:5672/
+      JWKS_URL: ${JWKS_URL:-http://auth:8080/.well-known/jwks.json}
+      # Exact `iss` of access tokens: the origin of AUTH_PUBLIC_URL.
+      JWT_ISSUER: ${JWT_ISSUER:-http://localhost}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-area-api}
     depends_on:
       postgres:
         condition: service_healthy

@@ -10,7 +10,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { uuidv7 } from "../lib/uuid.js";
-import { accountProvider, locale, oidcProvider } from "./enums.js";
+import { accountProvider, locale, oidcProvider, userRole } from "./enums.js";
 
 const tstz = () => timestamp({ withTimezone: true });
 const createdAt = () => tstz().notNull().defaultNow();
@@ -23,6 +23,7 @@ export const users = pgTable(
     email: text().notNull(),
     emailVerifiedAt: tstz(),
     locale: locale().notNull().default("fr"),
+    role: userRole().notNull().default("user"),
     createdAt: createdAt(),
     updatedAt: tstz()
       .notNull()

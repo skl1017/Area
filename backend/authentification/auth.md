@@ -81,6 +81,17 @@ Lier `/start` au navigateur par un cookie n'y change rien : c'est le navigateur 
 
 La parade est un **Android App Link** : une `redirectUri` en `https://<domaine>/…`, que seule l'app AREA peut recevoir, parce que le domaine le déclare dans `/.well-known/assetlinks.json`. À faire avec le client Android (T164), puis retirer `area://auth/callback` de `OIDC_REDIRECT_URIS`. D'ici là, le risque est accepté : il demande une app malveillante installée sur le téléphone de la victime. Le web n'est pas concerné, son `redirectUri` est en `https`.
 
+## Rôle et claim `role`
+
+Chaque utilisateur a un rôle (`users.role`) : `user` par défaut, ou `admin`. Le jeton d'accès le porte dans le claim `role`, lu à chaque émission : un changement de rôle vaut dès le jeton suivant (15 min au plus). Les autres services ne lisent que ce claim. Aujourd'hui, seul run-service s'en sert : un admin lit n'importe quel run.
+
+Aucune route ne change le rôle. Pour nommer un admin :
+
+```sh
+docker compose exec postgres psql -U postgres -d auth_db \
+  -c "UPDATE users SET role = 'admin' WHERE lower(email) = lower('ada@example.com')"
+```
+
 ## Configuration
 
 | Variable (`.env` racine / Dokploy)                   | Dans le conteneur                          | Rôle                                                                                                                                               |
