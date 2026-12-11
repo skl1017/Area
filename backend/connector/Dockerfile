@@ -14,6 +14,11 @@ COPY src ./src
 COPY migrations ./migrations
 RUN cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings
 
+FROM deps AS test
+COPY src ./src
+COPY migrations ./migrations
+RUN cargo test --locked
+
 FROM deps AS build
 COPY src ./src
 COPY migrations ./migrations

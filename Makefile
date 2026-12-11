@@ -12,7 +12,7 @@ GO_MODULES := shared-node hook worker
 UV_IMAGE := ghcr.io/astral-sh/uv:python3.14-bookworm-slim
 WEB_DIR := frontend/web
 
-.PHONY: help test-go test-python lint lint-go lint-ts lint-rust lint-python lint-ruby lint-web \
+.PHONY: help test-go test-python test-rust lint lint-go lint-ts lint-rust lint-python lint-ruby lint-web \
 	fmt fmt-go fmt-ts fmt-rust fmt-python fmt-ruby fmt-web \
 	up dev down ps logs migration-run simulate-run
 
@@ -21,6 +21,7 @@ help:
 	@echo "make fmt  | fmt-{go,ts,rust,python,ruby,web}    rewrite files in place"
 	@echo "make test-go                                   run the Go tests"
 	@echo "make test-python                               run the run-service tests on a throwaway PostgreSQL"
+	@echo "make test-rust                                 run the connector tests"
 	@echo "make up | dev | down | ps | logs               docker compose stack"
 	@echo "make migration-run m=\"add foo\"              autogenerate a run-service migration"
 	@echo "make simulate-run [shuffle=1] [user=UUID]      publish a simulated run, show it in run_db"
@@ -35,6 +36,9 @@ test-go:
 			go test ./... \
 			|| exit 1; \
 	done
+
+test-rust:
+	docker build --target test --progress=plain backend/connector
 
 # run-service tests against a throwaway PostgreSQL 17, migrated up, down and up again.
 # The repository is mounted whole: the tests read doc/api/v0/run.openapi.yaml.
