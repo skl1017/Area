@@ -1,0 +1,216 @@
+{
+  "scope": {
+    "trigger": {
+      "title": "Prod is down",
+      "number": 42,
+      "labels": [
+        "critical",
+        "bug"
+      ],
+      "author": {
+        "login": "octocat"
+      },
+      "big": 1e+21,
+      "ratio": 0.1,
+      "mentions": [
+        "<@123>",
+        "a&b"
+      ]
+    },
+    "node_1": {
+      "status": 204,
+      "echo": "{{ trigger.number }}"
+    },
+    "node_2": {
+      "empty": "",
+      "gone": null
+    }
+  },
+  "declared": {
+    "trigger": [
+      "title",
+      "number",
+      "labels",
+      "author.login",
+      "big",
+      "ratio",
+      "__proto__",
+      "mentions"
+    ],
+    "node_1": [
+      "status",
+      "echo"
+    ],
+    "node_2": [
+      "empty",
+      "fileId",
+      "gone"
+    ]
+  },
+  "ancestors": [
+    "trigger",
+    "node_1",
+    "node_2"
+  ],
+  "cases": [
+    {
+      "name": "plain text untouched",
+      "template": "hello",
+      "required": true,
+      "expect": "hello"
+    },
+    {
+      "name": "single ref keeps type (number)",
+      "template": "{{ trigger.number }}",
+      "required": true,
+      "expect": 42
+    },
+    {
+      "name": "single ref keeps type (array)",
+      "template": "{{trigger.labels}}",
+      "required": true,
+      "expect": [
+        "critical",
+        "bug"
+      ]
+    },
+    {
+      "name": "string substitution",
+      "template": "Issue #{{ trigger.number }}: {{ trigger.title }}",
+      "required": true,
+      "expect": "Issue #42: Prod is down"
+    },
+    {
+      "name": "array inside a string is JSON",
+      "template": "labels={{ trigger.labels }}",
+      "required": true,
+      "expect": "labels=[\"critical\",\"bug\"]"
+    },
+    {
+      "name": "nested key path",
+      "template": "by {{ trigger.author.login }}",
+      "required": true,
+      "expect": "by octocat"
+    },
+    {
+      "name": "two refs, no space",
+      "template": "{{node_1.status}}{{trigger.number}}",
+      "required": true,
+      "expect": "20442"
+    },
+    {
+      "name": "declared but missing, required",
+      "template": "{{ node_2.fileId }}",
+      "required": true,
+      "error": "MISSING_VALUE"
+    },
+    {
+      "name": "declared but missing, optional",
+      "template": "id={{ node_2.fileId }}",
+      "required": false,
+      "expect": "id="
+    },
+    {
+      "name": "empty string is a value, not missing",
+      "template": "{{ node_2.empty }}",
+      "required": true,
+      "expect": ""
+    },
+    {
+      "name": "undeclared key refused at save",
+      "template": "{{ trigger.secret }}",
+      "required": true,
+      "error": "UNDECLARED_KEY"
+    },
+    {
+      "name": "non-ancestor refused at save",
+      "template": "{{ node_9.status }}",
+      "required": true,
+      "error": "NOT_AN_ANCESTOR"
+    },
+    {
+      "name": "expression refused",
+      "template": "{{ trigger.number + 1 }}",
+      "required": true,
+      "error": "SYNTAX"
+    },
+    {
+      "name": "function call refused",
+      "template": "{{ constructor.constructor('x')() }}",
+      "required": true,
+      "error": "SYNTAX"
+    },
+    {
+      "name": "filter refused",
+      "template": "{{ trigger.title | upper }}",
+      "required": true,
+      "error": "SYNTAX"
+    },
+    {
+      "name": "unclosed tag refused",
+      "template": "hi {{ trigger.title",
+      "required": true,
+      "error": "SYNTAX"
+    },
+    {
+      "name": "stray closing braces are text",
+      "template": "a }} b",
+      "required": true,
+      "expect": "a }} b"
+    },
+    {
+      "name": "missing key part refused",
+      "template": "{{ trigger }}",
+      "required": true,
+      "error": "SYNTAX"
+    },
+    {
+      "name": "template-looking data is not re-evaluated",
+      "template": "say {{ node_1.echo }}",
+      "required": true,
+      "expect": "say {{ trigger.number }}"
+    },
+    {
+      "name": "huge number formatted the same",
+      "template": "n={{ trigger.big }}",
+      "required": true,
+      "expect": "n=1e+21"
+    },
+    {
+      "name": "decimal formatted the same",
+      "template": "r={{ trigger.ratio }}",
+      "required": true,
+      "expect": "r=0.1"
+    },
+    {
+      "name": "prototype key is never resolved",
+      "template": "{{ trigger.__proto__ }}",
+      "required": true,
+      "error": "MISSING_VALUE"
+    },
+    {
+      "name": "null is missing, required",
+      "template": "{{ node_2.gone }}",
+      "required": true,
+      "error": "MISSING_VALUE"
+    },
+    {
+      "name": "null is missing, optional",
+      "template": "id={{ node_2.gone }}",
+      "required": false,
+      "expect": "id="
+    },
+    {
+      "name": "html characters kept inside JSON",
+      "template": "m={{ trigger.mentions }}",
+      "required": true,
+      "expect": "m=[\"<@123>\",\"a&b\"]"
+    },
+    {
+      "name": "unicode space refused",
+      "template": "{{ trigger.title }}",
+      "required": true,
+      "error": "SYNTAX"
+    }
+  ]
+}
