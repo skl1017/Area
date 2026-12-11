@@ -226,7 +226,9 @@ components:
           items: { $ref: '#/components/schemas/RunSummary' }
         nextCursor:
           type: [string, 'null']
-          description: '`null` on the last page.'
+          description: >-
+            `null` on the last page. A run whose `createdAt` moves back (a late
+            `run.queued`) can show again on a later page: deduplicate on `id`.
 
     Problem:
       type: object
