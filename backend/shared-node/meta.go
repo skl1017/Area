@@ -47,10 +47,20 @@ func (m Meta) NameKey() string        { return m.Type + ".name" }
 func (m Meta) DescriptionKey() string { return m.Type + ".description" }
 
 func (m Meta) MarshalJSON() ([]byte, error) {
-	type fields Meta // no MarshalJSON method, no recursion
-	return json.Marshal(struct {
-		fields
-		NameKey        string `json:"nameKey"`
-		DescriptionKey string `json:"descriptionKey"`
-	}{fields(m), m.NameKey(), m.DescriptionKey()})
+	return json.Marshal(m.toJSON())
+}
+
+// metaFields has the fields of Meta but no MarshalJSON method, so that
+// embedding it does not recurse.
+type metaFields Meta
+
+// metaJSON is the serialized shape of Meta, also embedded by CatalogNode.
+type metaJSON struct {
+	metaFields
+	NameKey        string `json:"nameKey"`
+	DescriptionKey string `json:"descriptionKey"`
+}
+
+func (m Meta) toJSON() metaJSON {
+	return metaJSON{metaFields(m), m.NameKey(), m.DescriptionKey()}
 }

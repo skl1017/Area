@@ -35,6 +35,9 @@ type ConditionOutput struct {
 	Result bool `json:"result" area:"label=core.condition.result"`
 }
 
+// Service groups the built-in nodes.
+var Service = sharednode.Service{ID: "core", Auth: sharednode.AuthNone}
+
 type Condition struct{}
 
 var _ sharednode.Node[ConditionInput, ConditionOutput] = Condition{}
