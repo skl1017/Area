@@ -149,6 +149,10 @@ func newEntry[T, U any](meta Meta, node any) (entry, error) {
 	if e.inputs == nil {
 		return e, fmt.Errorf("its configuration must be a struct, got %s", typeName[T]())
 	}
+	hasOptions := func(in Input) bool { return in.HasOptions }
+	if _, ok := node.(OptionsProvider); !ok && slices.ContainsFunc(e.inputs, hasOptions) {
+		return e, errors.New("an input is tagged options: implement OptionsProvider")
+	}
 	if e.outputs, err = OutputsOf[U](); err != nil {
 		return e, err
 	}
@@ -200,18 +204,24 @@ func (r *Registry) fail(m Meta, err error) {
 }
 
 // Err reports every registration error, and the references between nodes and
-// services that do not hold: a node of an undeclared service, a connection to
-// a service without auth, a service without nodes.
+// services that do not hold: a node of an undeclared service, a node of an
+// OAuth2 service without a connection, a connection to a service without
+// auth, a service without nodes.
 func (r *Registry) Err() error {
 	errs := slices.Clone(r.errs)
 	used := map[string]bool{}
 	for _, t := range slices.Sorted(maps.Keys(r.nodes)) {
 		m := r.nodes[t].meta
 		used[m.Service] = true
-		if _, ok := r.services[m.Service]; !ok {
+		service, declared := r.services[m.Service]
+		if !declared {
 			errs = append(errs, fmt.Errorf("node %q: service %q is not declared", t, m.Service))
 		}
 		if m.Requires == nil {
+			// Its Credentials would be nil at run time.
+			if declared && service.Auth == AuthOAuth2 {
+				errs = append(errs, fmt.Errorf("node %q: service %q is oauth2, the node must declare requires", t, m.Service))
+			}
 			continue
 		}
 		switch s, ok := r.services[m.Requires.Connection]; {

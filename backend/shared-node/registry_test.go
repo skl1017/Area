@@ -97,6 +97,7 @@ func TestCatalogNodeJSON(t *testing.T) {
 	}
 	want := `{"id":"discord","nameKey":"services.discord.name","auth":{"type":"oauth2","scopes":[]},"nodes":[` +
 		`{"type":"discord.send_message","kind":"reaction","version":1,"cardinality":"one",` +
+		`"requires":{"connection":"discord","scopes":[]},` +
 		`"nameKey":"discord.send_message.name","descriptionKey":"discord.send_message.description",` +
 		`"inputs":[{"key":"content","type":"string","required":true,"templatable":true,"secret":false,` +
 		`"labelKey":"discord.content","hasOptions":false}],` +
@@ -194,7 +195,8 @@ func TestI18nKeys(t *testing.T) {
 }
 
 func TestRegistryRejects(t *testing.T) {
-	reaction := Meta{Type: "discord.post", Service: "discord", Kind: KindReaction, Version: 1, Cardinality: CardinalityOne}
+	reaction := Meta{Type: "discord.post", Service: "discord", Kind: KindReaction, Version: 1,
+		Cardinality: CardinalityOne, Requires: &Requires{Connection: "discord"}}
 	with := func(edit func(*Meta)) Meta {
 		m := reaction
 		edit(&m)
@@ -246,6 +248,11 @@ func TestRegistryRejects(t *testing.T) {
 			`unknown auth type "apikey"`},
 		{"constructor using the context", func(r *Registry) { Register(r, newLogging) },
 			"newLogging: panic with a zero NodeContext"},
+		{"oauth2 node without requires", func(r *Registry) {
+			Register(r, node[sendIn, sendOut](with(func(m *Meta) { m.Requires = nil })))
+		}, `service "discord" is oauth2, the node must declare requires`},
+		{"options without provider", func(r *Registry) { Register(r, node[repoConfig, sendOut](reaction)) },
+			"implement OptionsProvider"},
 		{"condition without result", func(r *Registry) {
 			Register(r, node[sendIn, sendOut](with(func(m *Meta) { m.Kind = KindCondition })))
 		}, `a condition must publish a boolean "result"`},
