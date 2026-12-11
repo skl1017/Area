@@ -2,8 +2,11 @@ use std::{env, process};
 
 use url::Url;
 
-const DEFAULT_CLIENT_REDIRECTS: &str =
-    "http://localhost:8081/connections/callback,area://connections/callback";
+/// Local defaults: the Vite dev server, the whole stack behind the gateway, and
+/// the mobile app.
+const DEFAULT_CLIENT_REDIRECTS: &str = "http://localhost:8081/connections/callback,\
+     http://localhost/connections/callback,\
+     area://connections/callback";
 
 pub struct Config {
     pub port: String,

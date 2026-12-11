@@ -71,10 +71,13 @@ The client return URL is different from the provider callback URL. The route
 accepts only the client return URLs listed in `CONNECTOR_ALLOWED_CLIENT_REDIRECTS`
 (comma separated). The default, for local development, is:
 
-- `http://localhost:8081/connections/callback` (web)
+- `http://localhost:8081/connections/callback` (web, Vite dev server)
+- `http://localhost/connections/callback` (web, whole stack behind the gateway)
 - `area://connections/callback` (mobile)
 
-Set the variable in each deployed environment to add the deployed web URL.
+On Dokploy, `deploy/docker-compose.dokploy.yml` builds the allowlist and the
+GitHub callback URL from `PUBLIC_URL`, the origin of the environment (for
+example `https://area.valty.dev`). Set it in each Dokploy compose.
 
 The flow is:
 
