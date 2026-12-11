@@ -460,6 +460,12 @@ components:
         outputs:
           type: array
           items: { $ref: '#/components/schemas/CatalogOutput' }
+        dynamicOutputs:
+          type: boolean
+          description: |
+            The published keys depend on the configuration of each instance
+            (e.g. an AI extraction with one key per requested field): `outputs`
+            is then empty. Absent means false.
 
     FieldType:
       type: string
