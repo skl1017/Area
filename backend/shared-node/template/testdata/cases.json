@@ -11,7 +11,11 @@
         "login": "octocat"
       },
       "big": 1e+21,
-      "ratio": 0.1
+      "ratio": 0.1,
+      "mentions": [
+        "<@123>",
+        "a&b"
+      ]
     },
     "node_1": {
       "status": 204,
@@ -30,7 +34,8 @@
       "author.login",
       "big",
       "ratio",
-      "__proto__"
+      "__proto__",
+      "mentions"
     ],
     "node_1": [
       "status",
@@ -194,6 +199,18 @@
       "template": "id={{ node_2.gone }}",
       "required": false,
       "expect": "id="
+    },
+    {
+      "name": "html characters kept inside JSON",
+      "template": "m={{ trigger.mentions }}",
+      "required": true,
+      "expect": "m=[\"<@123>\",\"a&b\"]"
+    },
+    {
+      "name": "unicode space refused",
+      "template": "{{ trigger.title }}",
+      "required": true,
+      "error": "SYNTAX"
     }
   ]
 }

@@ -101,12 +101,89 @@ func TestFileInsideAStringIsJSON(t *testing.T) {
 	f := sharednode.File{Ref: "s3://a", MimeType: "image/png", Size: 3}
 	scope := map[string]any{"n": map[string]any{"file": f}}
 	got, err := Resolve("{{ n.file }}", scope, true)
-	if err != nil || got != f {
-		t.Fatalf("a single reference must keep the File, got %#v (%v)", got, err)
+	want := map[string]any{"ref": "s3://a", "mimeType": "image/png", "size": json.Number("3")}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("a single reference must keep the File as JSON, got %#v (%v)", got, err)
 	}
 	got, err = Resolve("f={{ n.file }}", scope, true)
-	if err != nil || got != `f={"ref":"s3://a","mimeType":"image/png","size":3}` {
+	if err != nil || got != `f={"mimeType":"image/png","ref":"s3://a","size":3}` {
 		t.Fatalf("got %#v (%v)", got, err)
+	}
+}
+
+func TestGoValuesAreReadAsJSON(t *testing.T) {
+	scope := map[string]any{
+		"n": map[string]any{
+			"file":   sharednode.File{Ref: "s3://a"},
+			"tags":   map[string]string{"k": "v"},
+			"labels": []string(nil),
+			"ptr":    (*sharednode.File)(nil),
+		},
+	}
+	for tpl, want := range map[string]any{"{{ n.file.ref }}": "s3://a", "{{ n.tags.k }}": "v"} {
+		if got, err := Resolve(tpl, scope, true); err != nil || got != want {
+			t.Fatalf("%s: want %#v, got %#v (%v)", tpl, want, got, err)
+		}
+	}
+	for _, tpl := range []string{"{{ n.labels }}", "x={{ n.labels }}", "{{ n.ptr }}", "{{ n.ptr.ref }}", "{{ n.file.Ref }}"} {
+		_, err := Resolve(tpl, scope, true)
+		wantError(t, err, sharednode.CodeMissingValue)
+	}
+}
+
+func TestResolvedValueIsACopy(t *testing.T) {
+	author := map[string]any{"login": "octocat"}
+	scope := map[string]any{"trigger": map[string]any{"author": author}}
+	got, err := Resolve("{{ trigger.author }}", scope, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got.(map[string]any)["login"] = "x"
+	if author["login"] != "octocat" {
+		t.Fatal("the scope was modified through the resolved value")
+	}
+}
+
+func TestInputsAreFittedToTheirType(t *testing.T) {
+	scope := map[string]any{"t": map[string]any{
+		"n": 42.0, "s": "7", "b": "true", "tags": []any{"a"}, "o": map[string]any{"k": 1.0}, "e": "",
+		"f": map[string]any{"ref": "s3://a"},
+	}}
+	cases := []struct {
+		typ      sharednode.FieldType
+		required bool
+		tpl      string
+		want     any // nil: the key is left unset
+		err      string
+	}{
+		{sharednode.TypeString, true, "{{ t.n }}", "42", ""},
+		{sharednode.TypeURL, true, "{{ t.tags }}", `["a"]`, ""},
+		{sharednode.TypeNumber, true, "{{ t.n }}", 42.0, ""},
+		{sharednode.TypeNumber, true, "{{ t.s }}0", json.Number("70"), ""},
+		{sharednode.TypeNumber, true, "{{ t.tags }}", nil, sharednode.CodeInvalidInput},
+		{sharednode.TypeNumber, true, "{{ t.e }}", nil, sharednode.CodeInvalidInput},
+		{sharednode.TypeNumber, false, "{{ t.missing }}", nil, ""},
+		{sharednode.TypeBoolean, true, "{{ t.b }}", true, ""},
+		{sharednode.TypeBoolean, true, "{{ t.s }}", nil, sharednode.CodeInvalidInput},
+		{sharednode.TypeArray, true, "{{ t.tags }}", []any{"a"}, ""},
+		{sharednode.TypeArray, true, "{{ t.s }}", nil, sharednode.CodeInvalidInput},
+		{sharednode.TypeArray, false, "{{ t.missing }}", nil, ""},
+		{sharednode.TypeObject, true, "{{ t.o }}", map[string]any{"k": 1.0}, ""},
+		{sharednode.TypeObject, true, "{{ t.tags }}", nil, sharednode.CodeInvalidInput},
+		{sharednode.TypeFile, true, "{{ t.f }}", map[string]any{"ref": "s3://a"}, ""},
+		{sharednode.TypeFile, true, "{{ t.o }}", nil, sharednode.CodeInvalidInput},
+	}
+	for _, c := range cases {
+		inputs := []sharednode.Input{{Key: "x", Type: c.typ, Required: c.required, Templatable: true}}
+		got, err := ResolveInputs(map[string]any{"x": c.tpl}, inputs, scope)
+		if c.err != "" {
+			wantError(t, err, c.err)
+			continue
+		}
+		v, set := got["x"]
+		if err != nil || set != (c.want != nil) || !reflect.DeepEqual(v, c.want) {
+			t.Fatalf("%s %s: want %#v, got %#v (set=%v, %v)", c.typ, c.tpl, c.want, v, set, err)
+		}
 	}
 }
 
