@@ -8,7 +8,9 @@ info:
     Conventions shared by every AREA spec are described in `doc/api/README.md`.
 
     Access tokens are EdDSA (Ed25519) JWTs with a `kid` header, audience
-    `area-api`, valid 15 minutes. Refresh tokens are opaque, valid 30 days,
+    `area-api`, valid 15 minutes. Their `role` claim is `user` or `admin`: an
+    admin reads any run (`GET /api/v1/runs/{runId}`). The role is granted in
+    the database only, no endpoint changes it. Refresh tokens are opaque, valid 30 days,
     rotated on every use; reusing a rotated refresh token revokes its whole
     family.
 servers:

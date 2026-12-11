@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.events import (
     Event,
+    PoisonMessageError,
     RunFinished,
     RunFinishedData,
     RunQueued,
@@ -37,6 +38,11 @@ class RunNotFoundError(Exception):
     """A step event arrived before any run-level event: retry it later."""
 
 
+class RunIdentityError(PoisonMessageError):
+    """The event names another owner, workflow version or mode than the stored run:
+    retrying would not help (the runs_guard trigger refuses it too)."""
+
+
 async def apply(session: AsyncSession, event: Event) -> None:
     match event:
         case RunQueued() | RunStarted() | RunFinished():
@@ -57,11 +63,9 @@ async def _apply_run_event(
         case RunFinished():
             status, at = RunStatus(event.data.status), event.data.finishedAt
     run = await _lock_or_create_run(session, event, status, at)
-
-    run.workflow_id = data.workflowId
-    run.workflow_version = data.workflowVersion
-    run.user_id = data.userId
-    run.mode = data.mode
+    stored = (run.workflow_id, run.workflow_version, run.user_id, run.mode)
+    if stored != (data.workflowId, data.workflowVersion, data.userId, data.mode):
+        raise RunIdentityError(f"run {run.id}: event identity differs from the stored run")
 
     match event:
         case RunQueued():

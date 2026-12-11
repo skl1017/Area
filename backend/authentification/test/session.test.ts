@@ -47,12 +47,28 @@ describe("POST /login", () => {
     );
     expect(protectedHeader).toMatchObject({ alg: "EdDSA", kid: signingKid });
     expect(payload.sub).toBe(user?.id);
+    expect(payload.role).toBe("user");
     expect(payload.exp! - payload.iat!).toBe(900);
     expect(payload.jti).toEqual(expect.any(String));
 
     const [stored] = await db.select().from(refreshTokens);
     expect(stored?.tokenHash).toBe(hashOpaqueToken(pair.refreshToken));
     expect(stored?.userId).toBe(user?.id);
+  });
+
+  it("puts role admin in the access token of an admin", async () => {
+    await registerVerified(EMAIL, PASSWORD);
+    await db.update(users).set({ role: "admin" });
+
+    const res = await post("/login", { email: EMAIL, password: PASSWORD });
+    expect(res.status).toBe(200);
+    const { accessToken } = await res.json();
+    const { payload } = await jwtVerify(
+      accessToken,
+      createPublicKey(signingKey),
+      { issuer: "http://localhost:8080", audience: "area-api" },
+    );
+    expect(payload.role).toBe("admin");
   });
 
   it("answers 401 INVALID_CREDENTIALS for a wrong password", async () => {

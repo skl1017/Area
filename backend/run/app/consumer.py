@@ -57,6 +57,10 @@ class RunEventConsumer:
         try:
             async with self._sessions.begin() as session:
                 await store.apply(session, event)
+        except PoisonMessageError as exc:
+            log.error("rejected message %s sent to %s: %s", message.message_id, DEAD, exc)
+            await self._forward(message, self._topology.dlx, DEAD, message.body, str(exc))
+            return
         except Exception as exc:
             # Run not created yet, database down, ...: the retry ladder decides.
             await self._retry(message, event.attempt, exc)
