@@ -25,6 +25,7 @@
     "hono": "^4.13.23",
     "jose": "^6.2.19",
     "nodemailer": "^10.6.3",
+    "openid-client": "^6.9.1",
     "postgres": "^4.2.0",
     "zod": "^4.6.7"
   },

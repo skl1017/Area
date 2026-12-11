@@ -8,7 +8,8 @@ info:
     Conventions shared by every AREA spec are described in `doc/api/README.md`.
 
     run-service builds runs from the `run.*` events published by the Worker.
-    A finished run is never modified. Live tracking (SSE on
+    The outcome of a finished run (status, finishedAt, error) is never modified:
+    the database refuses it. Live tracking (SSE on
     `GET /api/v1/runs/{runId}/events`) comes in M3.
 servers:
   - url: http://localhost:8080
@@ -61,6 +62,10 @@ paths:
       operationId: getRun
       summary: Get a run and its steps, with inputs and outputs
       description: |
+        Visible to its owner only: the run of another user answers 404. An admin
+        (`role: admin` claim of the access token) reads any run; `listRuns` still
+        lists their own runs only.
+
         Right after `POST /api/v1/workflows/{id}/test`, the run may answer 404 for
         a short time (the event has not reached run-service yet): retry with a
         backoff. While the run is not finished, poll this endpoint (SSE in M3).
@@ -77,6 +82,7 @@ paths:
               schema: { $ref: '#/components/schemas/Run' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
 
 components:
   securitySchemes:
@@ -220,7 +226,9 @@ components:
           items: { $ref: '#/components/schemas/RunSummary' }
         nextCursor:
           type: [string, 'null']
-          description: '`null` on the last page.'
+          description: >-
+            `null` on the last page. A run whose `createdAt` moves back (a late
+            `run.queued`) can show again on a later page: deduplicate on `id`.
 
     Problem:
       type: object

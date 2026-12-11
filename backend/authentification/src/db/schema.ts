@@ -10,7 +10,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { uuidv7 } from "../lib/uuid.js";
-import { accountProvider, locale, oidcProvider } from "./enums.js";
+import { accountProvider, locale, oidcProvider, userRole } from "./enums.js";
 
 const tstz = () => timestamp({ withTimezone: true });
 const createdAt = () => tstz().notNull().defaultNow();
@@ -23,6 +23,7 @@ export const users = pgTable(
     email: text().notNull(),
     emailVerifiedAt: tstz(),
     locale: locale().notNull().default("fr"),
+    role: userRole().notNull().default("user"),
     createdAt: createdAt(),
     updatedAt: tstz()
       .notNull()
@@ -98,17 +99,22 @@ export const emailVerificationTokens = pgTable(
   (t) => [index("email_verification_tokens_user_id_idx").on(t.userId)],
 );
 
-export const oidcLoginRequests = pgTable("oidc_login_requests", {
-  state: text().primaryKey(),
-  provider: oidcProvider().notNull(),
-  nonce: text().notNull(),
-  codeVerifier: text().notNull(),
-  clientRedirectUri: text().notNull(),
-  clientState: text().notNull(),
-  clientCodeChallenge: text().notNull(),
-  expiresAt: tstz().notNull(),
-  createdAt: createdAt(),
-});
+export const oidcLoginRequests = pgTable(
+  "oidc_login_requests",
+  {
+    state: text().primaryKey(),
+    provider: oidcProvider().notNull(),
+    nonce: text().notNull(),
+    codeVerifier: text().notNull(),
+    clientRedirectUri: text().notNull(),
+    clientState: text().notNull(),
+    clientCodeChallenge: text().notNull(),
+    expiresAt: tstz().notNull(),
+    createdAt: createdAt(),
+  },
+  // Purge of expired rows on every login.
+  (t) => [index("oidc_login_requests_expires_at_idx").on(t.expiresAt)],
+);
 
 export const oidcAuthorizationCodes = pgTable(
   "oidc_authorization_codes",
@@ -123,7 +129,10 @@ export const oidcAuthorizationCodes = pgTable(
     usedAt: tstz(),
     createdAt: createdAt(),
   },
-  (t) => [index("oidc_authorization_codes_user_id_idx").on(t.userId)],
+  (t) => [
+    index("oidc_authorization_codes_user_id_idx").on(t.userId),
+    index("oidc_authorization_codes_expires_at_idx").on(t.expiresAt),
+  ],
 );
 
 export const serviceClients = pgTable("service_clients", {

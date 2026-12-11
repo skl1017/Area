@@ -1,0 +1,15 @@
+{
+  "core.condition.description": "Continue on the true or the false branch, depending on a comparison",
+  "core.condition.left": "Value",
+  "core.condition.name": "Condition",
+  "core.condition.operator": "Operator",
+  "core.condition.operator.contains": "contains",
+  "core.condition.operator.eq": "equals",
+  "core.condition.operator.exists": "is not empty",
+  "core.condition.operator.gt": "is greater than",
+  "core.condition.operator.lt": "is less than",
+  "core.condition.operator.neq": "does not equal",
+  "core.condition.result": "Result",
+  "core.condition.right": "Compared to",
+  "services.core.name": "Built-in"
+}

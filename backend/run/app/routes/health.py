@@ -7,7 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.rabbitmq import CHECK_TIMEOUT
 
-router = APIRouter(prefix="/health")
+# Probes of Compose and Dokploy: not part of the public contract.
+router = APIRouter(prefix="/health", include_in_schema=False)
 
 
 async def _run(check) -> str:

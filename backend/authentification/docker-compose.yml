@@ -9,6 +9,9 @@ services:
       WEB_URL: ${WEB_URL:-http://localhost:8081}
       SMTP_URL: ${AUTH_SMTP_URL:-}
       MAIL_FROM: ${MAIL_FROM:-AREA <no-reply@area.local>}
+      GOOGLE_CLIENT_ID: ${AUTH_GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${AUTH_GOOGLE_CLIENT_SECRET:-}
+      OIDC_REDIRECT_URIS: ${AUTH_OIDC_REDIRECT_URIS:-}
     depends_on:
       postgres:
         condition: service_healthy

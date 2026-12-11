@@ -12,9 +12,11 @@ info:
     ## Topology
 
     - Exchange `area.events`, type `topic`, durable. Routing key = event `type`.
-    - run-service consumes the quorum queue `q.run.events`, bound to `run.#`, with
-      manual ack. Retries go through `q.retry.5s` / `q.retry.30s` / `q.retry.5m`,
-      then `q.dead` (ARCHITECTURE.md, "Garanties").
+    - run-service consumes the quorum queue `q.run.events`, bound to `run.#` on
+      `area.events` and to `q.run.events` on `area.dlx` (return from the retry
+      queues), with manual ack and a prefetch of 10. Retries go through
+      `q.retry.5s` / `q.retry.30s` / `q.retry.5m`, then `q.dead`; an invalid message
+      goes straight to `q.dead` (ARCHITECTURE.md, "Retries et q.dead").
     - Delivery is at-least-once and order is not guaranteed (redelivery, retries).
 
     ## Producer rules
@@ -42,11 +44,15 @@ info:
     - `createdAt` (sort key of `GET /runs`) is `queuedAt`. When another event
       creates the run first, it takes that event's `startedAt` or `finishedAt`, and
       a later `run.queued` replaces it with `queuedAt`. It is never the time of
-      consumption.
+      consumption. A run whose `createdAt` moves back this way can show again on a
+      later page of `GET /runs`: clients deduplicate on `id`.
+    - The run identity (`userId`, `workflowId`, `workflowVersion`, `mode`) never
+      changes: a run-level event whose identity differs from the stored run is sent
+      to `q.dead` without retry.
     - The run status only moves forward: `queued` → `running` → `succeeded` |
-      `failed` | `cancelled`, and stays frozen once terminal. Only the status is
-      frozen: an event that arrives late, even after `run.finished`, still applies
-      its other fields. `startedAt` keeps the earliest value received (`run.started`
+      `failed` | `cancelled`, and stays frozen once terminal. Apart from the status
+      and the identity, an event that arrives late, even after `run.finished`, still
+      applies its other fields. `startedAt` keeps the earliest value received (`run.started`
       is republished on each retry).
     - `run.started` creates one step per entry of `steps` if absent: `pending`, or
       `skipped` if the run is already terminal.

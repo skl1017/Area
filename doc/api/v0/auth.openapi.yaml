@@ -8,7 +8,9 @@ info:
     Conventions shared by every AREA spec are described in `doc/api/README.md`.
 
     Access tokens are EdDSA (Ed25519) JWTs with a `kid` header, audience
-    `area-api`, valid 15 minutes. Refresh tokens are opaque, valid 30 days,
+    `area-api`, valid 15 minutes. Their `role` claim is `user` or `admin`: an
+    admin reads any run (`GET /api/v1/runs/{runId}`). The role is granted in
+    the database only, no endpoint changes it. Refresh tokens are opaque, valid 30 days,
     rotated on every use; reusing a rotated refresh token revokes its whole
     family.
 servers:
@@ -107,6 +109,10 @@ paths:
       responses:
         '200':
           description: Logged in.
+          headers:
+            Cache-Control:
+              description: Responses carrying tokens are never cached (RFC 6749 §5.1).
+              schema: { type: string, const: no-store }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TokenPair' }
@@ -205,9 +211,10 @@ paths:
           in: query
           required: true
           description: |
-            Where to send the user back. Must be in the allowlist:
-            `http://localhost:8081/auth/callback` (web), `area://auth/callback` (mobile).
-          schema: { type: string, format: uri }
+            Where to send the user back. Must be in the allowlist configured on the
+            server (`OIDC_REDIRECT_URIS`), by default the web client's `/auth/callback`
+            and `area://auth/callback`.
+          schema: { type: string, format: uri, maxLength: 2048 }
         - name: state
           in: query
           required: true
@@ -228,9 +235,19 @@ paths:
           headers:
             Location:
               schema: { type: string, format: uri }
+        '404':
+          description: '`PROVIDER_NOT_CONFIGURED`: login with this provider is disabled on this server.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
         '422':
           description: |
             `VALIDATION_FAILED`, or `REDIRECT_URI_NOT_ALLOWED` when `redirectUri` is not in the allowlist.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '503':
+          description: '`PROVIDER_UNAVAILABLE`: the provider cannot be reached, retry later.'
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
@@ -279,11 +296,12 @@ paths:
               schema: { type: string, format: uri }
         '400':
           description: |
-            `INVALID_STATE`: unknown or expired `state`. The client's `redirectUri`
-            is unknown, so there is no redirect.
+            `INVALID_STATE`: unknown, expired or already used `state`. The client's
+            `redirectUri` is unknown, so there is no redirect.
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
 
   /api/v1/auth/oidc/token:
     post:
@@ -299,6 +317,10 @@ paths:
       responses:
         '200':
           description: Logged in.
+          headers:
+            Cache-Control:
+              description: Responses carrying tokens are never cached (RFC 6749 §5.1).
+              schema: { type: string, const: no-store }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TokenPair' }
@@ -422,6 +444,7 @@ components:
         redirectUri:
           type: string
           format: uri
+          maxLength: 2048
           description: Same value as in `start`.
 
     TokenPair:

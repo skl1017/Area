@@ -1,7 +1,7 @@
 [project]
 name = "area-run"
 version = "0.1.0"
-description = "AREA run-service skeleton"
+description = "AREA run-service: history of workflow runs"
 requires-python = ">=3.14,<3.15"
 dependencies = [
     "fastapi>=0.115",
@@ -10,10 +10,13 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "aio-pika>=9.5",
     "alembic>=1.14",
+    "pydantic>=2.10",
+    "pyjwt[crypto]>=2.10",
+    "httpx>=0.28",
 ]
 
 [dependency-groups]
-dev = ["ruff>=0.9"]
+dev = ["ruff>=0.9", "pytest>=8.3", "jsonschema>=4.23", "pyyaml>=6.0"]
 
 [tool.ruff]
 line-length = 100
@@ -21,6 +24,10 @@ target-version = "py314"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "ASYNC"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
 
 [tool.uv]
 package = false

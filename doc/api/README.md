@@ -50,7 +50,7 @@ Contrat entre les clients (web, Android) et le serveur pour le jalon M2, issu de
 Elles s'appliquent à toutes les specs, et à celles qui seront générées depuis le code.
 
 - **Base** : tout passe par la gateway (`http://localhost`). Chemins complets dans les specs (`/api/v1/...`), pour que les quatre fichiers s'agrègent sans réécriture sur `/api/docs`.
-- **Authentification** : `Authorization: Bearer <JWT>` (EdDSA, `kid`, audience `area-api`, 15 min). Chaque service vérifie le jeton avec le JWKS. Une ressource d'un autre utilisateur répond **404**, jamais 403, pour ne pas révéler qu'elle existe.
+- **Authentification** : `Authorization: Bearer <JWT>` (EdDSA, `kid`, audience `area-api`, 15 min). Chaque service vérifie le jeton avec le JWKS. Une ressource d'un autre utilisateur répond **404**, jamais 403, pour ne pas révéler qu'elle existe. Seule exception : un admin (claim `role: admin`, attribué en base dans auth-service) lit n'importe quel run avec `GET /runs/{runId}`.
 - **Erreurs** : toujours `application/problem+json` (RFC 9457), avec deux extensions :
   - `code` (obligatoire, `UPPER_SNAKE`) : stable, c'est lui que les clients traduisent (`errors.<code>`). `title` et `detail` sont en anglais, pour les logs ;
   - `errors[]` : `{ location, code, message, nodeId?, value? }`, une entrée par champ fautif, toutes renvoyées d'un coup.
@@ -59,7 +59,7 @@ Elles s'appliquent à toutes les specs, et à celles qui seront générées depu
 - **Tableaux** : jamais `null`, toujours `[]` (piège n° 2 du spike). Un champ sans valeur vaut `null` s'il est dans `required`, sinon il est omis.
 - **Entrée et sortie séparées** : `WorkflowInput` / `Workflow`, `RegisterInput` / `User`… Aucun `readOnly` dans un type d'entrée (piège n° 3 du spike).
 - **Pagination** : `?limit=` (1–100, défaut 20) et `?cursor=` opaque ; réponse `{ items, nextCursor }`, `nextCursor: null` sur la dernière page.
-- **Enums ouverts** : `FieldType` et `auth.type` du catalogue gagneront des valeurs (fichier, Telegram). Les clients doivent tolérer une valeur inconnue : `enumUnknownDefaultCase=true` côté openapi-generator Kotlin, champ texte par défaut côté web.
+- **Enums ouverts** : `FieldType` (qui a gagné `file`, une référence `{ ref, mimeType, size }` vers un objet stocké) et `auth.type` du catalogue gagneront des valeurs (Telegram). Les clients doivent tolérer une valeur inconnue : `enumUnknownDefaultCase=true` côté openapi-generator Kotlin, champ texte par défaut côté web.
 - **Pas de liste de services côté client** : les services connectables et les nodes viennent de `GET /api/v1/catalog`.
 
 ## Les trois parcours à redirection
