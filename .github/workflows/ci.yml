@@ -54,6 +54,16 @@ jobs:
         if: matrix.name == 'run'
         run: make test-python
 
+      # Dockerfile `test` stage, as `make test-rust`, with a cache.
+      - name: Test (Rust)
+        if: matrix.name == 'connector'
+        uses: docker/build-push-action@v6
+        with:
+          context: backend/${{ matrix.dir }}
+          target: test
+          cache-from: type=gha,scope=${{ matrix.name }}-test
+          cache-to: type=gha,scope=${{ matrix.name }}-test,mode=max
+
       # Tagged with the name Compose gives it (<project>-<service>), and
       # exported as an artifact so the compose job does not build it again.
       - name: Build runtime image
@@ -77,6 +87,7 @@ jobs:
 
   # Loads the images built above and checks that the whole stack becomes healthy.
   compose:
+    name: Run stack and smoke-test connector
     needs: service
     runs-on: ubuntu-latest
     steps:
@@ -98,6 +109,9 @@ jobs:
 
       - name: Start the whole stack and wait until every container is healthy
         run: docker compose up --no-build -d --wait --wait-timeout 300
+
+      - name: Smoke test connector readiness
+        run: docker compose exec -T connector wget -qO- http://127.0.0.1:8080/health/ready
 
       - name: Show container status
         if: always()

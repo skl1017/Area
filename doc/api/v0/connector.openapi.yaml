@@ -172,7 +172,7 @@ components:
           format: uri
           description: |
             Where to send the user back. Must be in the allowlist:
-            `http://localhost:8081/connections/callback` (web),
+            `<web origin>/connections/callback` (web),
             `area://connections/callback` (mobile).
 
     AuthorizeOutput:

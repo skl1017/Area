@@ -1,6 +1,9 @@
 import type { RouteObject } from 'react-router'
+import { AuthGuard } from './components/AuthGuard'
 import { Layout } from './components/Layout'
 import { HomePage } from './pages/HomePage'
+import { ConnectionCallbackPage } from './pages/connections/ConnectionCallbackPage'
+import { ConnectionsPage } from './pages/connections/ConnectionsPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { LoginPage } from './pages/auth/LoginPage'
 import { RegisterPage } from './pages/auth/RegisterPage'
@@ -16,6 +19,13 @@ export const routes: RouteObject[] = [
       { path: 'login', element: <LoginPage /> },
       { path: 'register', element: <RegisterPage /> },
       { path: 'verify-email', element: <VerifyEmailPage /> },
+      {
+        element: <AuthGuard />,
+        children: [
+          { path: 'connections', element: <ConnectionsPage /> },
+          { path: 'connections/callback', element: <ConnectionCallbackPage /> },
+        ],
+      },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

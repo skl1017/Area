@@ -1,9 +1,11 @@
+mod auth;
 mod config;
 mod db;
+pub mod oauth2;
 mod routes;
 mod state;
 
-use std::{process, time::Duration};
+use std::{process, sync::Arc, time::Duration};
 
 use axum::{Router, http::StatusCode};
 use tokio::{net::TcpListener, signal};
@@ -32,11 +34,30 @@ async fn main() {
     tracing_subscriber::fmt().json().init();
 
     let config = Config::from_env();
-    let pool = db::connect_lazy(&config.database_url);
+    let db = db::connect_lazy(&config.database_url);
+    if let Err(e) = db::migrate(&db).await {
+        eprintln!("cannot run database migrations: {e}");
+        process::exit(1);
+    }
+    let oauth2 = oauth2::OAuth2Service::from_env(db.clone()).unwrap_or_else(|e| {
+        eprintln!("cannot initialize OAuth2 service: {e}");
+        process::exit(1);
+    });
+    let auth = auth::Authenticator::from_env().unwrap_or_else(|e| {
+        eprintln!("cannot initialize connector authentication: {e}");
+        process::exit(1);
+    });
 
     let app = Router::new()
         .merge(routes::health::router())
-        .with_state(AppState { pool })
+        .merge(routes::connections::router())
+        .merge(routes::internal::router())
+        .with_state(AppState {
+            db,
+            oauth2,
+            auth,
+            allowed_client_redirects: Arc::new(config.allowed_client_redirects),
+        })
         .layer(TraceLayer::new_for_http())
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
