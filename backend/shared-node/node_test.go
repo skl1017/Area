@@ -90,7 +90,8 @@ type sendMessage struct{ ctx NodeContext }
 var _ Node[sendIn, sendOut] = sendMessage{}
 
 func (sendMessage) Meta() Meta {
-	return Meta{Type: "discord.send_message", Service: "discord", Kind: KindReaction, Version: 1, Cardinality: CardinalityOne}
+	return Meta{Type: "discord.send_message", Service: "discord", Kind: KindReaction, Version: 1, Cardinality: CardinalityOne,
+		Requires: &Requires{Connection: "discord"}}
 }
 
 func (n sendMessage) Run(ctx context.Context, items []sendIn) ([]sendOut, error) {
