@@ -29,7 +29,11 @@ TERMINAL_RUN_STATUSES = (RunStatus.SUCCEEDED, RunStatus.FAILED, RunStatus.CANCEL
 
 
 class Run(Base):
-    """One execution of a workflow version, built from the run.* events."""
+    """One execution of a workflow version, built from the run.* events.
+
+    The runs_guard trigger (migration c7e2a91d4f30) refuses any UPDATE that changes
+    the identity of a run, or the status, finished_at or error of a finished run.
+    """
 
     __tablename__ = "runs"
     __table_args__ = (
