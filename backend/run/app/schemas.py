@@ -5,7 +5,6 @@ from datetime import datetime
 from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field
-from pydantic.json_schema import SkipJsonSchema
 
 from app.models import Run as RunRow
 from app.models import RunMode, RunStatus, StepStatus
@@ -117,27 +116,3 @@ def run_detail(row: RunRow) -> Run:
         error=row.error,
         steps=[run_step(step) for step in row.steps],
     )
-
-
-ProblemCode = Annotated[str, Field(pattern=r"^[A-Z][A-Z0-9_]*$")]
-UriReference = Annotated[str, Field(json_schema_extra={"format": "uri-reference"})]
-
-
-class ProblemError(BaseModel):
-    location: str
-    code: ProblemCode
-    message: str
-    value: Any = None
-
-
-class Problem(BaseModel):
-    """RFC 9457 Problem Details (app/middlewares/problems.py), for the OpenAPI only.
-    Optional members are omitted, never null."""
-
-    type: UriReference
-    title: str
-    status: int
-    detail: str | SkipJsonSchema[None] = None
-    instance: UriReference | SkipJsonSchema[None] = None
-    code: ProblemCode
-    errors: list[ProblemError] | SkipJsonSchema[None] = None

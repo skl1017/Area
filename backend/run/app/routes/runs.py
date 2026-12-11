@@ -8,9 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import db, queries
 from app.middlewares.auth import CurrentPrincipal
-from app.middlewares.problems import Problem
+from app.middlewares.problems import ApiProblem, Problem, ProblemError
 from app.models import RunMode, RunStatus
-from app.schemas import Problem as ProblemSchema
 from app.schemas import Run, RunPage, run_detail, run_summary
 
 router = APIRouter(prefix="/api/v1/runs", tags=["runs"])
@@ -20,7 +19,7 @@ Session = Annotated[AsyncSession, Depends(db.session)]
 
 def _problem(description: str) -> dict[str, Any]:
     # Documented as application/problem+json by app/openapi.py.
-    return {"description": description, "model": ProblemSchema}
+    return {"description": description, "model": Problem}
 
 
 _UNAUTHORIZED = _problem("`UNAUTHORIZED`: missing, invalid or expired access token.")
@@ -53,18 +52,25 @@ async def list_runs(
     try:
         after = queries.Cursor.decode(cursor) if cursor is not None else None
     except queries.InvalidCursorError:
-        raise Problem.validation_failed(
+        raise ApiProblem.validation_failed(
             [
-                {
-                    "location": "query.cursor",
-                    "code": "INVALID_CURSOR",
-                    "message": "cursor is not a nextCursor of this endpoint",
-                    "value": cursor,
-                }
+                ProblemError(
+                    location="query.cursor",
+                    code="INVALID_CURSOR",
+                    message="cursor is not a nextCursor of this endpoint",
+                    value=cursor,
+                )
             ]
         ) from None
-    filters = queries.RunFilters(workflow_id=workflow_id, status=status, mode=mode)
-    runs, next_cursor = await queries.list_runs(session, principal.user_id, filters, limit, after)
+    runs, next_cursor = await queries.list_runs(
+        session,
+        principal.user_id,
+        limit,
+        after,
+        workflow_id=workflow_id,
+        status=status,
+        mode=mode,
+    )
     return RunPage(
         items=[run_summary(run) for run in runs],
         nextCursor=next_cursor.encode() if next_cursor else None,
@@ -88,7 +94,8 @@ async def get_run(
     Right after `POST /api/v1/workflows/{id}/test`, the run may answer 404 for a short
     time (the event has not reached run-service yet): retry with a backoff.
     """
-    run = await queries.get_run(session, run_id, principal)
+    owner_id = None if principal.is_admin else principal.user_id
+    run = await queries.get_run(session, run_id, owner_id)
     if run is None:
-        raise Problem.not_found()
+        raise ApiProblem.not_found()
     return run_detail(run)

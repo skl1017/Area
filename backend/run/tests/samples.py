@@ -37,25 +37,34 @@ def envelope(type_: str, data: dict[str, Any], attempt: int = 1) -> dict[str, An
     }
 
 
-def _run_fields(run_id: str, mode: str) -> dict[str, Any]:
+def _run_fields(run_id: str, mode: str, user_id: str) -> dict[str, Any]:
     return {
         "runId": run_id,
         "workflowId": WORKFLOW_ID,
         "workflowVersion": 3,
-        "userId": USER_ID,
+        "userId": user_id,
         "mode": mode,
     }
 
 
 def run_queued(
-    run_id: str, at: float = 0, mode: str = "live", trigger_event_key: str | None = "123456:opened"
+    run_id: str,
+    at: float = 0,
+    mode: str = "live",
+    trigger_event_key: str | None = "123456:opened",
+    user_id: str = USER_ID,
 ) -> dict[str, Any]:
-    data = _run_fields(run_id, mode) | {"triggerEventKey": trigger_event_key, "queuedAt": ts(at)}
+    data = _run_fields(run_id, mode, user_id) | {
+        "triggerEventKey": trigger_event_key,
+        "queuedAt": ts(at),
+    }
     return envelope("run.queued", data)
 
 
-def run_started(run_id: str, at: float = 1, mode: str = "live") -> dict[str, Any]:
-    data = _run_fields(run_id, mode) | {
+def run_started(
+    run_id: str, at: float = 1, mode: str = "live", user_id: str = USER_ID
+) -> dict[str, Any]:
+    data = _run_fields(run_id, mode, user_id) | {
         "triggerEventKey": "123456:opened" if mode == "live" else None,
         "startedAt": ts(at),
         "steps": STEPS,
@@ -97,25 +106,33 @@ def step_completed(
 
 
 def run_finished(
-    run_id: str, at: float = 2, status: str = "succeeded", mode: str = "live"
+    run_id: str,
+    at: float = 2,
+    status: str = "succeeded",
+    mode: str = "live",
+    user_id: str = USER_ID,
 ) -> dict[str, Any]:
     error = (
         {"nodeId": "node_2", "code": "MISSING_VALUE", "message": 'input "content" is required'}
         if status == "failed"
         else None
     )
-    data = _run_fields(run_id, mode) | {"status": status, "error": error, "finishedAt": ts(at)}
+    data = _run_fields(run_id, mode, user_id) | {
+        "status": status,
+        "error": error,
+        "finishedAt": ts(at),
+    }
     return envelope("run.finished", data)
 
 
-def full_run(run_id: str) -> list[dict[str, Any]]:
+def full_run(run_id: str, user_id: str = USER_ID) -> list[dict[str, Any]]:
     """A successful three-node run, in the order the producers publish it."""
-    messages = [run_queued(run_id, at=0), run_started(run_id, at=1)]
+    messages = [run_queued(run_id, at=0, user_id=user_id), run_started(run_id, 1, user_id=user_id)]
     for i, step in enumerate(STEPS):
         start = 1.2 + i * 0.5
         messages.append(step_started(run_id, step["nodeId"], at=start))
         messages.append(step_completed(run_id, step["nodeId"], at=start + 0.4))
-    messages.append(run_finished(run_id, at=3))
+    messages.append(run_finished(run_id, at=3, user_id=user_id))
     return messages
 
 

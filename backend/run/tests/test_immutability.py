@@ -8,11 +8,9 @@ import uuid
 import pytest
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import DBAPIError
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from sqlalchemy.pool import NullPool
 
 from app import store
-from app.events import parse
+from app.events import PoisonMessageError, parse
 from tests import samples
 from tests.conftest import seed_run
 
@@ -99,28 +97,21 @@ def test_steps_of_a_finished_run_still_move(engine: Engine) -> None:
         )
 
 
-def _apply_all(database_url: str, messages: list[dict]) -> None:
+def _apply_all(sessions, messages: list[dict]) -> None:
     async def scenario() -> None:
-        engine = create_async_engine(database_url, poolclass=NullPool)
-        sessions = async_sessionmaker(engine, expire_on_commit=False)
-        try:
-            for message in messages:
-                async with sessions.begin() as session:
-                    await store.apply(session, parse(json.dumps(message).encode()))
-        finally:
-            await engine.dispose()
+        for message in messages:
+            async with sessions.begin() as session:
+                await store.apply(session, parse(json.dumps(message).encode()))
 
     asyncio.run(scenario())
 
 
-def test_the_consumer_applies_late_events_to_a_finished_run(
-    engine: Engine, database_url: str
-) -> None:
+def test_the_consumer_applies_late_events_to_a_finished_run(engine: Engine, sessions) -> None:
     """Non-regression T043: run.finished first, then run.queued, run.started and the
     steps, every one a valid UPDATE for the trigger."""
     run_id = str(uuid.uuid4())
     _apply_all(
-        database_url,
+        sessions,
         [
             samples.run_finished(run_id, at=5),
             samples.run_queued(run_id, at=0),
@@ -131,14 +122,21 @@ def test_the_consumer_applies_late_events_to_a_finished_run(
     )
     stored = row(engine, uuid.UUID(run_id))
     assert stored.status == "succeeded"
-    assert stored.created_at.isoformat() == samples.T0.isoformat()
+    assert stored.created_at == samples.T0
 
 
-def test_the_consumer_refuses_an_event_that_changes_the_owner(
-    engine: Engine, database_url: str
-) -> None:
+@pytest.mark.parametrize("field", ["userId", "workflowId", "workflowVersion", "mode"])
+def test_an_event_that_changes_the_identity_is_poison(engine: Engine, sessions, field) -> None:
+    """Refused before the UPDATE: straight to q.dead, no retry (the trigger is the
+    backstop)."""
     run_id = str(uuid.uuid4())
     hijack = samples.run_queued(run_id)
-    hijack["data"]["userId"] = str(uuid.uuid4())
-    with pytest.raises(DBAPIError, match="immutable"):
-        _apply_all(database_url, [samples.run_finished(run_id), hijack])
+    hijack["data"][field] = {
+        "userId": str(uuid.uuid4()),
+        "workflowId": str(uuid.uuid4()),
+        "workflowVersion": 4,
+        "mode": "test",
+    }[field]
+    with pytest.raises(PoisonMessageError, match="identity"):
+        _apply_all(sessions, [samples.run_finished(run_id), hijack])
+    assert str(row(engine, uuid.UUID(run_id)).user_id) == samples.USER_ID

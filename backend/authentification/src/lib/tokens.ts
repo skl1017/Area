@@ -19,7 +19,7 @@ export type TokenPair = {
   refreshExpiresIn: number;
 };
 
-export type UserRole = (typeof users.$inferSelect)["role"];
+type UserRole = (typeof users.$inferSelect)["role"];
 
 // `role` lets services grant admin rights (run-service reads every run).
 export function signAccessToken(

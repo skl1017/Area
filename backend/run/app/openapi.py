@@ -4,7 +4,8 @@
 - error responses are application/problem+json (FastAPI documents application/json);
 - a nullable field is `type: [X, 'null']`, or `oneOf: [$ref, null]` for a reference,
   where Pydantic writes `anyOf: [X, {type: null}]`;
-- an optional query parameter is never null: it is absent.
+- an optional query parameter is absent, never null. (Declaring it
+  `X | SkipJsonSchema[None]` instead would split its 422 into one error per branch.)
 """
 
 from typing import Any
@@ -35,23 +36,23 @@ def _nullable(node: Any) -> Any:
 
 
 def _not_null(schema: dict[str, Any]) -> dict[str, Any]:
-    if isinstance(schema.get("type"), list):
-        types = [t for t in schema["type"] if t != "null"]
-        return schema | {"type": types[0] if len(types) == 1 else types}
-    one_of = schema.get("oneOf")
-    if isinstance(one_of, list) and _NULL in one_of and len(one_of) == 2:
-        rest = {key: value for key, value in schema.items() if key != "oneOf"}
-        return rest | next(s for s in one_of if s != _NULL)
-    return schema
+    any_of = schema.get("anyOf")
+    if not (isinstance(any_of, list) and _NULL in any_of):
+        return schema
+    rest = {key: value for key, value in schema.items() if key != "anyOf"}
+    branches = [branch for branch in any_of if branch != _NULL]
+    return rest | branches[0] if len(branches) == 1 else rest | {"anyOf": branches}
 
 
 def normalize(spec: dict[str, Any]) -> dict[str, Any]:
-    spec = _nullable(spec)
     for item in spec.get("paths", {}).values():
         for operation in item.values():
             for parameter in operation.get("parameters", []):
                 if parameter.get("in") == "query" and "schema" in parameter:
                     parameter["schema"] = _not_null(parameter["schema"])
+    spec = _nullable(spec)
+    for item in spec.get("paths", {}).values():
+        for operation in item.values():
             for status, response in operation.get("responses", {}).items():
                 content = response.get("content", {})
                 if status[:1] in ("4", "5") and "application/json" in content:

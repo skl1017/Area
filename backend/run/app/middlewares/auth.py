@@ -8,6 +8,7 @@ verifies as long as its key is cached.
 
 import asyncio
 import logging
+import math
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -19,7 +20,7 @@ import jwt
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.middlewares.problems import Problem
+from app.middlewares.problems import ApiProblem
 
 log = logging.getLogger("run.auth")
 
@@ -53,26 +54,26 @@ class JwksCache:
         self._fetch = fetch
         self._clock = clock
         self._lock = asyncio.Lock()
-        self._keys: dict[str, jwt.PyJWK] | None = None
-        self._fetched_at = 0.0
-        self._tried_at: float | None = None
+        self._keys: dict[str, jwt.PyJWK] = {}
+        self._fetched_at = -math.inf
+        self._tried_at = -math.inf
 
     async def key_for(self, kid: str) -> jwt.PyJWK:
         async with self._lock:
-            if self._keys is None or self._clock() - self._fetched_at >= CACHE_TTL:
+            if self._clock() - self._fetched_at >= CACHE_TTL:
                 await self._reload()
-            key = (self._keys or {}).get(kid)
+            key = self._keys.get(kid)
             if key is None:
                 # Maybe a new key (rotation): reload, at most once per cooldown.
                 await self._reload()
-                key = (self._keys or {}).get(kid)
+                key = self._keys.get(kid)
         if key is None:
             raise AuthError(f"unknown kid: {kid}")
         return key
 
     async def _reload(self) -> None:
         """Keeps the stale keys if the JWKS cannot be fetched."""
-        if self._tried_at is not None and self._clock() - self._tried_at < REFRESH_COOLDOWN:
+        if self._clock() - self._tried_at < REFRESH_COOLDOWN:
             return
         self._tried_at = self._clock()
         try:
@@ -110,6 +111,7 @@ class TokenVerifier:
             header = jwt.get_unverified_header(token)
         except jwt.PyJWTError as exc:
             raise AuthError(str(exc)) from exc
+        # Checked before the key lookup: a forged alg never triggers a JWKS reload.
         if header.get("alg") != ALGORITHM:
             raise AuthError(f"unexpected alg: {header.get('alg')}")
         kid = header.get("kid")
@@ -146,13 +148,13 @@ async def current_principal(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
 ) -> Principal:
     if credentials is None:
-        raise Problem.unauthorized()
+        raise ApiProblem.unauthorized()
     verifier: TokenVerifier = request.app.state.verifier
     try:
         return await verifier.verify(credentials.credentials)
     except AuthError as exc:
         log.info("rejected access token: %s", exc)
-        raise Problem.unauthorized() from exc
+        raise ApiProblem.unauthorized() from exc
 
 
 CurrentPrincipal = Annotated[Principal, Depends(current_principal)]

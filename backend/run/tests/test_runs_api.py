@@ -2,9 +2,8 @@
 
 Every 200 body is validated against doc/api/v0/run.openapi.yaml."""
 
-import asyncio
 import uuid
-from collections.abc import Iterator
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -13,12 +12,11 @@ import yaml
 from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator
 from sqlalchemy import Engine
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from sqlalchemy.pool import NullPool
 
 from app.main import create_app
 from app.middlewares.auth import JwksCache, TokenVerifier
 from tests.conftest import AUDIENCE, ISSUER, JWKS, seed_run, token
+from tests.samples import T0
 
 CONTRACT = Path(__file__).resolve().parents[3] / "doc/api/v0/run.openapi.yaml"
 SPEC = yaml.safe_load(CONTRACT.read_text())
@@ -40,9 +38,9 @@ STEPS = [
         "node_type": "github.issue_opened",
         "position": 0,
         "status": "succeeded",
-        "items_out": '[{"title": "Bug"}]',
-        "started_at": "2026-12-08T10:00:01Z",
-        "finished_at": "2026-12-08T10:00:01.250Z",
+        "items_out": [{"title": "Bug"}],
+        "started_at": T0 + timedelta(seconds=1),
+        "finished_at": T0 + timedelta(seconds=1.25),
     },
     {
         "node_id": "node_1",
@@ -78,7 +76,7 @@ def bearer(user: uuid.UUID, role: str | None = None) -> dict[str, str]:
 
 
 @pytest.fixture
-def client(engine: Engine, database_url: str) -> Iterator[TestClient]:
+def client(sessions) -> TestClient:
     # Outside a `with` block, TestClient does not run the lifespan (no RabbitMQ):
     # the state it would build is set here.
     app = create_app()
@@ -87,11 +85,8 @@ def client(engine: Engine, database_url: str) -> Iterator[TestClient]:
         return JWKS
 
     app.state.verifier = TokenVerifier(JwksCache(jwks), ISSUER, AUDIENCE)
-    # NullPool: no connection outlives the event loop of the request.
-    async_engine = create_async_engine(database_url, poolclass=NullPool)
-    app.state.sessions = async_sessionmaker(async_engine, expire_on_commit=False)
-    yield TestClient(app, raise_server_exceptions=False)
-    asyncio.run(async_engine.dispose())
+    app.state.sessions = sessions
+    return TestClient(app, raise_server_exceptions=False)
 
 
 # Authentication ---------------------------------------------------------------

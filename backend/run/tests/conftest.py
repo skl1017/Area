@@ -1,18 +1,27 @@
 """Shared fixtures: a signing key and its JWKS, and a real PostgreSQL when DATABASE_URL
 is set (`make test-python` starts one). Without it, database tests are skipped."""
 
+import asyncio
 import os
 import time
 import uuid
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from typing import Any
 
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from jwt.algorithms import OKPAlgorithm
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, insert, text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
+
+from tests.samples import T0
+
+ISSUER = "http://localhost"
+AUDIENCE = "area-api"
+KID = "test-key"
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
 
@@ -20,12 +29,11 @@ DATABASE_URL = os.environ.get("DATABASE_URL")
 os.environ.setdefault("DATABASE_URL", "postgresql://unused@localhost/unused")
 os.environ.setdefault("AMQP_URL", "amqp://unused@localhost/")
 os.environ.setdefault("JWKS_URL", "http://unused/.well-known/jwks.json")
-os.environ.setdefault("JWT_ISSUER", "http://localhost")
-os.environ.setdefault("JWT_AUDIENCE", "area-api")
+os.environ.setdefault("JWT_ISSUER", ISSUER)
+os.environ.setdefault("JWT_AUDIENCE", AUDIENCE)
 
-ISSUER = "http://localhost"
-AUDIENCE = "area-api"
-KID = "test-key"
+from app import db  # noqa: E402  (needs the environment above)
+from app.models import TERMINAL_RUN_STATUSES, Run, RunStep  # noqa: E402
 
 PRIVATE_KEY = Ed25519PrivateKey.generate()
 
@@ -40,12 +48,12 @@ JWKS = {"keys": [jwk()]}
 
 def token(
     user: uuid.UUID | str,
-    role: str | None = None,
     *,
     key: Ed25519PrivateKey = PRIVATE_KEY,
     kid: str = KID,
     **claims: Any,
 ) -> str:
+    """An access token like auth-service's; a claim set to None is left out."""
     now = int(time.time())
     payload: dict[str, Any] = {
         "iss": ISSUER,
@@ -54,10 +62,7 @@ def token(
         "iat": now,
         "exp": now + 900,
         "jti": str(uuid.uuid4()),
-    }
-    if role is not None:
-        payload["role"] = role
-    payload.update(claims)
+    } | claims
     payload = {name: value for name, value in payload.items() if value is not None}
     return jwt.encode(payload, key, algorithm="EdDSA", headers={"kid": kid})
 
@@ -74,16 +79,20 @@ def database_url() -> str:
 @pytest.fixture
 def engine(database_url: str) -> Iterator[Engine]:
     """Sync engine to seed and inspect run_db (migrated to head by the caller)."""
-    from sqlalchemy import create_engine
-
-    sync_engine = create_engine(database_url)
+    sync_engine = db.create_migration_engine(database_url)
     with sync_engine.begin() as conn:
         conn.execute(text("TRUNCATE runs, run_steps"))
     yield sync_engine
     sync_engine.dispose()
 
 
-T0 = datetime(2026, 12, 8, 10, 0, 0, tzinfo=UTC)
+@pytest.fixture
+def sessions(engine: Engine, database_url: str) -> Iterator[async_sessionmaker[AsyncSession]]:
+    """The service's session factory. NullPool: no connection outlives the event loop
+    that opened it (each asyncio.run, each TestClient request)."""
+    async_engine = create_async_engine(database_url, poolclass=NullPool)
+    yield db.create_sessionmaker(async_engine)
+    asyncio.run(async_engine.dispose())
 
 
 def seed_run(
@@ -96,58 +105,33 @@ def seed_run(
     workflow_id: uuid.UUID | None = None,
     steps: list[dict[str, Any]] | None = None,
 ) -> uuid.UUID:
-    """Inserts a run created `at` seconds after T0, finished 1.5 s after its start
-    when terminal, with the given steps (dicts of RunStep columns)."""
-    from app.models import TERMINAL_RUN_STATUSES
-
+    """Inserts a run created `at` seconds after samples.T0, started 1 s later and,
+    when terminal, finished 1.5 s after its start, with the given steps (RunStep
+    columns)."""
     run_id = uuid.uuid4()
     created_at = T0 + timedelta(seconds=at)
     started_at = None if status == "queued" else created_at + timedelta(seconds=1)
-    finished_at = (
-        started_at + timedelta(milliseconds=1500) if status in TERMINAL_RUN_STATUSES else None
-    )
+    terminal = status in TERMINAL_RUN_STATUSES
     with engine.begin() as conn:
         conn.execute(
-            text(
-                "INSERT INTO runs (id, workflow_id, workflow_version, user_id, mode, status,"
-                " trigger_event_key, error, created_at, started_at, finished_at)"
-                " VALUES (:id, :workflow_id, 3, :user_id, :mode, :status, :key,"
-                " CAST(:error AS jsonb), :created_at, :started_at, :finished_at)"
-            ),
-            {
-                "id": run_id,
-                "workflow_id": workflow_id or uuid.uuid4(),
-                "user_id": user_id,
-                "mode": mode,
-                "status": status,
-                "key": "123456:opened" if mode == "live" else None,
-                "error": (
-                    '{"nodeId": "node_2", "code": "TIMEOUT", "message": "too slow"}'
+            insert(Run).values(
+                id=run_id,
+                workflow_id=workflow_id or uuid.uuid4(),
+                workflow_version=3,
+                user_id=user_id,
+                mode=mode,
+                status=status,
+                trigger_event_key="123456:opened" if mode == "live" else None,
+                error=(
+                    {"nodeId": "node_2", "code": "TIMEOUT", "message": "too slow"}
                     if status == "failed"
                     else None
                 ),
-                "created_at": created_at,
-                "started_at": started_at,
-                "finished_at": finished_at,
-            },
+                created_at=created_at,
+                started_at=started_at,
+                finished_at=started_at + timedelta(milliseconds=1500) if terminal else None,
+            )
         )
         for step in steps or []:
-            conn.execute(
-                text(
-                    "INSERT INTO run_steps (run_id, node_id, node_type, position, status,"
-                    " attempt, items_in, items_out, started_at, finished_at)"
-                    " VALUES (:run_id, :node_id, :node_type, :position, :status, :attempt,"
-                    " CAST(:items_in AS jsonb), CAST(:items_out AS jsonb),"
-                    " :started_at, :finished_at)"
-                ),
-                {
-                    "run_id": run_id,
-                    "attempt": 1,
-                    "items_in": "[]",
-                    "items_out": "[]",
-                    "started_at": None,
-                    "finished_at": None,
-                }
-                | step,
-            )
+            conn.execute(insert(RunStep).values({"run_id": run_id, "attempt": 1} | step))
     return run_id

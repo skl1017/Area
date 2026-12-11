@@ -50,7 +50,6 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
         docs_url=None,
         redoc_url=None,
-        openapi_url="/openapi.json",
     )
     problems.install(app)
     openapi.install(app)
