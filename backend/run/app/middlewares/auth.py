@@ -81,8 +81,9 @@ class JwksCache:
         except Exception as exc:
             log.warning("cannot fetch the JWKS: %r", exc)
             return
+        entries = document.get("keys") if isinstance(document, dict) else None
         keys: dict[str, jwt.PyJWK] = {}
-        for entry in document.get("keys", []) if isinstance(document, dict) else []:
+        for entry in entries if isinstance(entries, list) else []:
             kid = entry.get("kid") if isinstance(entry, dict) else None
             if not isinstance(kid, str) or not kid:
                 continue

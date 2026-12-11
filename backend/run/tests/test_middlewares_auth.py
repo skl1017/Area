@@ -140,8 +140,15 @@ def test_keys_stay_cached_and_survive_a_jwks_outage() -> None:
 
 @pytest.mark.parametrize(
     "document",
-    [{"keys": []}, {"keys": [{"kty": "nope", "kid": "test-key"}]}, ["not", "a", "jwks"]],
-    ids=["empty", "invalid-keys", "not-an-object"],
+    [
+        {"keys": []},
+        {"keys": [{"kty": "nope", "kid": "test-key"}]},
+        ["not", "a", "jwks"],
+        {"keys": None},
+        {"keys": 5},
+        {},
+    ],
+    ids=["empty", "invalid-keys", "not-an-object", "keys-null", "keys-not-a-list", "no-keys"],
 )
 def test_a_jwks_without_usable_keys_keeps_the_cached_keys(document) -> None:
     fetch, clock = FakeJwks(), Clock()
