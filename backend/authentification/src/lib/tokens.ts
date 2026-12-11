@@ -1,10 +1,11 @@
+import { eq } from "drizzle-orm";
 import { SignJWT } from "jose";
 import { db } from "./drizzle.js";
 import { PUBLIC_ORIGIN } from "./env.js";
 import { newOpaqueToken } from "./opaque-token.js";
 import { signingKey, signingKid } from "./signing-key.js";
 import { uuidv7 } from "./uuid.js";
-import { refreshTokens } from "../db/schema.js";
+import { refreshTokens, users } from "../db/schema.js";
 
 export const ACCESS_TOKEN_TTL_S = 15 * 60;
 export const REFRESH_TOKEN_TTL_S = 30 * 24 * 60 * 60;
@@ -18,8 +19,14 @@ export type TokenPair = {
   refreshExpiresIn: number;
 };
 
-export function signAccessToken(userId: string): Promise<string> {
-  return new SignJWT({})
+export type UserRole = (typeof users.$inferSelect)["role"];
+
+// `role` lets services grant admin rights (run-service reads every run).
+export function signAccessToken(
+  userId: string,
+  role: UserRole,
+): Promise<string> {
+  return new SignJWT({ role })
     .setProtectedHeader({ alg: "EdDSA", typ: "JWT", kid: signingKid })
     .setIssuer(PUBLIC_ORIGIN)
     .setSubject(userId)
@@ -30,8 +37,19 @@ export function signAccessToken(userId: string): Promise<string> {
     .sign(signingKey);
 }
 
+// Read on every issue, so a role change applies from the next token on.
+async function roleOf(userId: string): Promise<UserRole> {
+  const [user] = await db
+    .select({ role: users.role })
+    .from(users)
+    .where(eq(users.id, userId));
+  if (!user) throw new Error(`unknown user ${userId}`);
+  return user.role;
+}
+
 // Opens a new session: a new refresh token family.
 export async function issueTokenPair(userId: string): Promise<TokenPair> {
+  const role = await roleOf(userId);
   const refresh = newOpaqueToken();
   await db.insert(refreshTokens).values({
     userId,
@@ -40,7 +58,7 @@ export async function issueTokenPair(userId: string): Promise<TokenPair> {
     expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_S * 1000),
   });
   return {
-    accessToken: await signAccessToken(userId),
+    accessToken: await signAccessToken(userId, role),
     tokenType: "Bearer",
     expiresIn: ACCESS_TOKEN_TTL_S,
     refreshToken: refresh.token,
