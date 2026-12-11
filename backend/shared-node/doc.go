@@ -27,4 +27,9 @@
 //
 // The {{ nodeId.key }} references of templatable inputs are resolved by the
 // template package before Run.
+//
+// Every node is added to a Registry with Register or RegisterTrigger, under a
+// Service declared with AddService; ToCatalog generates from it the catalog
+// that clients and workflow-service read. The registry of the project is
+// nodes.Registry: a new node is one line there, plus its i18n labels.
 package sharednode

@@ -1,0 +1,86 @@
+{
+  "schemaVersion": "1.0",
+  "catalogHash": "sha256:5850cdf4b157ecd6650591a3da23db4af06ac56d3662c0e815c29532e8df0cb4",
+  "services": [
+    {
+      "id": "core",
+      "nameKey": "services.core.name",
+      "auth": {
+        "type": "none",
+        "scopes": []
+      },
+      "nodes": [
+        {
+          "type": "core.condition",
+          "kind": "condition",
+          "version": 1,
+          "cardinality": "one",
+          "nameKey": "core.condition.name",
+          "descriptionKey": "core.condition.description",
+          "inputs": [
+            {
+              "key": "left",
+              "type": "string",
+              "required": false,
+              "templatable": true,
+              "secret": false,
+              "labelKey": "core.condition.left",
+              "hasOptions": false
+            },
+            {
+              "key": "operator",
+              "type": "string",
+              "required": true,
+              "templatable": false,
+              "secret": false,
+              "labelKey": "core.condition.operator",
+              "hasOptions": false,
+              "options": [
+                {
+                  "value": "eq",
+                  "labelKey": "core.condition.operator.eq"
+                },
+                {
+                  "value": "neq",
+                  "labelKey": "core.condition.operator.neq"
+                },
+                {
+                  "value": "contains",
+                  "labelKey": "core.condition.operator.contains"
+                },
+                {
+                  "value": "gt",
+                  "labelKey": "core.condition.operator.gt"
+                },
+                {
+                  "value": "lt",
+                  "labelKey": "core.condition.operator.lt"
+                },
+                {
+                  "value": "exists",
+                  "labelKey": "core.condition.operator.exists"
+                }
+              ]
+            },
+            {
+              "key": "right",
+              "type": "string",
+              "required": false,
+              "templatable": true,
+              "secret": false,
+              "labelKey": "core.condition.right",
+              "hasOptions": false
+            }
+          ],
+          "outputs": [
+            {
+              "key": "result",
+              "type": "boolean",
+              "labelKey": "core.condition.result"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

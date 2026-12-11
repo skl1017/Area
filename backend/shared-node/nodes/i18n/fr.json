@@ -1,0 +1,15 @@
+{
+  "core.condition.description": "Continue sur la branche vrai ou faux selon une comparaison",
+  "core.condition.left": "Valeur",
+  "core.condition.name": "Condition",
+  "core.condition.operator": "Opérateur",
+  "core.condition.operator.contains": "contient",
+  "core.condition.operator.eq": "est égal à",
+  "core.condition.operator.exists": "n'est pas vide",
+  "core.condition.operator.gt": "est supérieur à",
+  "core.condition.operator.lt": "est inférieur à",
+  "core.condition.operator.neq": "est différent de",
+  "core.condition.result": "Résultat",
+  "core.condition.right": "Comparée à",
+  "services.core.name": "Intégré"
+}
