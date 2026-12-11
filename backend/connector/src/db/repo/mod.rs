@@ -5,5 +5,5 @@
 mod connection_repo;
 mod oauth_state_repo;
 
-pub use connection_repo::ConnectionRepo;
+pub use connection_repo::{ConnectionRepo, ConnectionTokens};
 pub use oauth_state_repo::{NewOAuthState, OAuthStateRepo};

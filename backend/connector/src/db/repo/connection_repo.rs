@@ -16,7 +16,7 @@ use crate::{
 /// Tokens are refreshed when they expire within this margin.
 const REFRESH_MARGIN: TimeDelta = TimeDelta::seconds(30);
 
-/// A connection row read under a lock, with its tokens still encrypted.
+/// A connection row, with its tokens still encrypted.
 pub struct ConnectionTokens {
     pub service_id: String,
     pub status: String,
@@ -33,6 +33,26 @@ pub struct ConnectionRepo<'a, C: ConnectionTrait = DatabaseConnection> {
 
 /// The expiry of a token from the provider's `expires_in`. A value too large
 /// for a timestamp means the token does not expire in practice: no expiry.
+impl From<oauth_connection::Model> for ConnectionTokens {
+    fn from(connection: oauth_connection::Model) -> Self {
+        let needs_refresh = connection
+            .expires_at
+            .is_some_and(|expires_at| expires_at <= Utc::now() + REFRESH_MARGIN);
+        Self {
+            service_id: connection.service_id,
+            status: connection.status,
+            scopes: connection.scopes,
+            needs_refresh,
+            tokens: EncryptedData {
+                ciphertext: connection.encrypted_tokens,
+                nonce: connection.token_nonce,
+                wrapped_key: connection.wrapped_data_key,
+                key_nonce: connection.data_key_nonce,
+            },
+        }
+    }
+}
+
 fn expiry(expires_in: Option<i64>) -> Option<DateTimeWithTimeZone> {
     let lifetime = TimeDelta::try_seconds(expires_in?)?;
     Utc::now()
@@ -99,6 +119,20 @@ impl<'a, C: ConnectionTrait> ConnectionRepo<'a, C> {
             .map(|connection| connection.service_id))
     }
 
+    /// Reads a connection without locking it.
+    pub async fn find_tokens(
+        &self,
+        connection_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Option<ConnectionTokens>, DbErr> {
+        Ok(Entity::find()
+            .filter(Column::Id.eq(connection_id))
+            .filter(Column::UserId.eq(user_id))
+            .one(self.db)
+            .await?
+            .map(ConnectionTokens::from))
+    }
+
     pub async fn update_tokens(
         &self,
         connection_id: Uuid,
@@ -150,30 +184,13 @@ impl ConnectionRepo<'_, DatabaseTransaction> {
         connection_id: Uuid,
         user_id: Uuid,
     ) -> Result<Option<ConnectionTokens>, DbErr> {
-        let Some(connection) = Entity::find()
+        Ok(Entity::find()
             .filter(Column::Id.eq(connection_id))
             .filter(Column::UserId.eq(user_id))
             .lock_exclusive()
             .one(self.db)
             .await?
-        else {
-            return Ok(None);
-        };
-        let needs_refresh = connection
-            .expires_at
-            .is_some_and(|expires_at| expires_at <= Utc::now() + REFRESH_MARGIN);
-        Ok(Some(ConnectionTokens {
-            service_id: connection.service_id,
-            status: connection.status,
-            scopes: connection.scopes,
-            needs_refresh,
-            tokens: EncryptedData {
-                ciphertext: connection.encrypted_tokens,
-                nonce: connection.token_nonce,
-                wrapped_key: connection.wrapped_data_key,
-                key_nonce: connection.data_key_nonce,
-            },
-        }))
+            .map(ConnectionTokens::from))
     }
 }
 

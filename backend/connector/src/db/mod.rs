@@ -6,7 +6,7 @@ use sqlx::postgres::PgPoolOptions;
 mod entities;
 mod repo;
 
-pub use repo::{ConnectionRepo, NewOAuthState, OAuthStateRepo};
+pub use repo::{ConnectionRepo, ConnectionTokens, NewOAuthState, OAuthStateRepo};
 
 pub const CHECK_TIMEOUT: Duration = Duration::from_secs(2);
 

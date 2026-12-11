@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use rand::{RngCore, rngs::OsRng};
@@ -13,12 +13,14 @@ use super::{
     config::{ClientAuthMethod, OAuth2ProviderConfig},
     crypto::TokenCipher,
     error::OAuth2Error,
+    refresh_locks::RefreshLocks,
 };
-use crate::db::{ConnectionRepo, NewOAuthState, OAuthStateRepo};
+use crate::db::{ConnectionRepo, ConnectionTokens, NewOAuthState, OAuthStateRepo};
 
 const STATE_TTL: Duration = Duration::from_secs(600);
-// Must stay below the 10 s request timeout of the HTTP server so that a slow
-// provider produces a handled error instead of a cut connection.
+// Below the 10 s request timeout of the HTTP server, so a slow provider usually
+// produces a handled error. A refresh still survives that timeout: it runs in
+// its own task (see `usable_tokens`).
 const PROVIDER_TIMEOUT: Duration = Duration::from_secs(8);
 
 #[derive(Clone)]
@@ -26,6 +28,7 @@ pub struct OAuth2Service {
     db: DatabaseConnection,
     http: Client,
     cipher: TokenCipher,
+    refresh_locks: Arc<RefreshLocks>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -110,6 +113,7 @@ impl OAuth2Service {
             db,
             http,
             cipher: TokenCipher::from_env()?,
+            refresh_locks: Arc::default(),
         })
     }
 
@@ -318,7 +322,7 @@ impl OAuth2Service {
         connection_id: Uuid,
         provider: &OAuth2ProviderConfig,
     ) -> Result<(), OAuth2Error> {
-        self.tokens_under_lock(user_id, connection_id, provider, true)
+        self.usable_tokens(user_id, connection_id, provider, true)
             .await
             .map(|_| ())
     }
@@ -335,7 +339,7 @@ impl OAuth2Service {
             .ok_or(OAuth2Error::ConnectionNotFound)?;
         let provider = OAuth2ProviderConfig::from_env(&service_id)?;
         let tokens = self
-            .tokens_under_lock(user_id, connection_id, &provider, false)
+            .usable_tokens(user_id, connection_id, &provider, false)
             .await?;
         Ok(AccessToken {
             access_token: tokens.access_token,
@@ -343,21 +347,61 @@ impl OAuth2Service {
         })
     }
 
-    /// Returns usable tokens, refreshing them when needed. The connection row is
-    /// locked for the whole operation: a concurrent caller waits, then sees the
-    /// freshly stored tokens instead of replaying a (possibly rotated) refresh
-    /// token. A revoked grant moves the connection to `paused_auth`.
-    async fn tokens_under_lock(
+    /// Returns usable tokens, refreshing them when needed. Tokens that are still
+    /// valid are read without any lock.
+    ///
+    /// A refresh runs in its own task, awaited here: if the request is
+    /// cancelled (server timeout, client gone), the task still stores what the
+    /// provider returned. Otherwise a rotated refresh token could be lost
+    /// between the provider's answer and the commit.
+    async fn usable_tokens(
         &self,
         user_id: Uuid,
         connection_id: Uuid,
         provider: &OAuth2ProviderConfig,
         force_refresh: bool,
     ) -> Result<TokenSet, OAuth2Error> {
+        if !force_refresh {
+            let row = self
+                .connections()
+                .find_tokens(connection_id, user_id)
+                .await?
+                .ok_or(OAuth2Error::ConnectionNotFound)?;
+            let stored = self.decode_connection_tokens(row, user_id, provider)?;
+            if !stored.needs_refresh {
+                return Ok(stored.tokens);
+            }
+        }
+        let service = self.clone();
+        let provider = provider.clone();
+        tokio::spawn(async move {
+            service
+                .refresh_under_lock(user_id, connection_id, &provider, force_refresh)
+                .await
+        })
+        .await
+        .map_err(|_| OAuth2Error::RefreshTask)?
+    }
+
+    /// Refreshes the tokens of a connection. Callers in this process take turns
+    /// on an in-memory lock, so only one of them holds a database connection;
+    /// the row lock then covers other replicas. A caller that waited sees the
+    /// freshly stored tokens instead of replaying a (possibly rotated) refresh
+    /// token. A revoked grant moves the connection to `paused_auth`.
+    async fn refresh_under_lock(
+        &self,
+        user_id: Uuid,
+        connection_id: Uuid,
+        provider: &OAuth2ProviderConfig,
+        force_refresh: bool,
+    ) -> Result<TokenSet, OAuth2Error> {
+        let _turn = self.refresh_locks.lock(connection_id).await;
         let tx = self.db.begin().await?;
-        let stored = self
-            .load_connection_tokens(&tx, user_id, connection_id, provider)
-            .await?;
+        let row = ConnectionRepo::new(&tx)
+            .lock_tokens(connection_id, user_id)
+            .await?
+            .ok_or(OAuth2Error::ConnectionNotFound)?;
+        let stored = self.decode_connection_tokens(row, user_id, provider)?;
         if !force_refresh && !stored.needs_refresh {
             return Ok(stored.tokens);
         }
@@ -385,17 +429,12 @@ impl OAuth2Service {
         }
     }
 
-    async fn load_connection_tokens(
+    fn decode_connection_tokens(
         &self,
-        txn: &DatabaseTransaction,
+        row: ConnectionTokens,
         user_id: Uuid,
-        connection_id: Uuid,
         provider: &OAuth2ProviderConfig,
     ) -> Result<StoredConnection, OAuth2Error> {
-        let row = ConnectionRepo::new(txn)
-            .lock_tokens(connection_id, user_id)
-            .await?
-            .ok_or(OAuth2Error::ConnectionNotFound)?;
         if row.service_id != provider.service_id {
             return Err(OAuth2Error::ProviderMismatch);
         }

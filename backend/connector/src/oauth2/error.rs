@@ -24,6 +24,8 @@ pub enum OAuth2Error {
     Encryption,
     #[error("OAuth2 provider returned an invalid response")]
     InvalidProviderResponse,
+    #[error("token refresh task failed")]
+    RefreshTask,
     #[error(transparent)]
     Database(#[from] sea_orm::DbErr),
 }
