@@ -34,12 +34,12 @@ async fn main() {
     tracing_subscriber::fmt().json().init();
 
     let config = Config::from_env();
-    let pool = db::connect_lazy(&config.database_url);
-    if let Err(e) = db::migrate(&pool).await {
+    let db = db::connect_lazy(&config.database_url);
+    if let Err(e) = db::migrate(&db).await {
         eprintln!("cannot run database migrations: {e}");
         process::exit(1);
     }
-    let oauth2 = oauth2::OAuth2Service::from_env(pool.clone()).unwrap_or_else(|e| {
+    let oauth2 = oauth2::OAuth2Service::from_env(db.clone()).unwrap_or_else(|e| {
         eprintln!("cannot initialize OAuth2 service: {e}");
         process::exit(1);
     });
@@ -53,7 +53,7 @@ async fn main() {
         .merge(routes::connections::router())
         .merge(routes::internal::router())
         .with_state(AppState {
-            pool,
+            db,
             oauth2,
             auth,
             allowed_client_redirects: Arc::new(config.allowed_client_redirects),

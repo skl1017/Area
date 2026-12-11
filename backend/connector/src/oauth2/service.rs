@@ -3,17 +3,18 @@ use std::time::Duration;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use rand::{RngCore, rngs::OsRng};
 use reqwest::{Client, header::ACCEPT};
+use sea_orm::{DatabaseConnection, DatabaseTransaction};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use sqlx::{PgConnection, PgPool, Row, postgres::PgRow};
 use uuid::Uuid;
 
 use super::{
     config::{ClientAuthMethod, OAuth2ProviderConfig},
-    crypto::{EncryptedData, TokenCipher},
+    crypto::TokenCipher,
     error::OAuth2Error,
 };
+use crate::db::{ConnectionRepo, NewOAuthState, OAuthStateRepo};
 
 const STATE_TTL: Duration = Duration::from_secs(600);
 // Must stay below the 10 s request timeout of the HTTP server so that a slow
@@ -22,7 +23,8 @@ const PROVIDER_TIMEOUT: Duration = Duration::from_secs(8);
 
 #[derive(Clone)]
 pub struct OAuth2Service {
-    pool: PgPool,
+    states: OAuthStateRepo,
+    connections: ConnectionRepo,
     http: Client,
     cipher: TokenCipher,
 }
@@ -100,13 +102,14 @@ pub struct AccessToken {
 }
 
 impl OAuth2Service {
-    pub fn from_env(pool: PgPool) -> Result<Self, OAuth2Error> {
+    pub fn from_env(db: DatabaseConnection) -> Result<Self, OAuth2Error> {
         let http = Client::builder()
             .timeout(PROVIDER_TIMEOUT)
             .build()
             .map_err(|_| OAuth2Error::InvalidConfiguration("HTTP client".into()))?;
         Ok(Self {
-            pool,
+            states: OAuthStateRepo::new(db.clone()),
+            connections: ConnectionRepo::new(db),
             http,
             cipher: TokenCipher::from_env()?,
         })
@@ -159,26 +162,18 @@ impl OAuth2Service {
             .map(|value| self.cipher.seal(value.as_bytes(), &state_hash))
             .transpose()?;
 
-        sqlx::query("DELETE FROM oauth_states WHERE expires_at <= NOW()")
-            .execute(&self.pool)
+        self.states.delete_expired().await?;
+        self.states
+            .create(NewOAuthState {
+                state_hash: &state_hash,
+                user_id,
+                service_id: &provider.service_id,
+                client_redirect_uri,
+                verifier: encrypted_verifier.as_ref(),
+                browser_nonce_hash: nonce_hash.as_deref(),
+                ttl_secs: STATE_TTL.as_secs() as i64,
+            })
             .await?;
-        sqlx::query(
-            "INSERT INTO oauth_states \
-             (state_hash, user_id, service_id, client_redirect_uri, verifier_ciphertext, verifier_nonce, verifier_wrapped_key, verifier_key_nonce, browser_nonce_hash, expires_at) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW() + ($10 * INTERVAL '1 second'))",
-        )
-        .bind(&state_hash)
-        .bind(user_id)
-        .bind(&provider.service_id)
-        .bind(client_redirect_uri)
-        .bind(encrypted_verifier.as_ref().map(|value| value.ciphertext.clone()))
-        .bind(encrypted_verifier.as_ref().map(|value| value.nonce.clone()))
-        .bind(encrypted_verifier.as_ref().map(|value| value.wrapped_key.clone()))
-        .bind(encrypted_verifier.as_ref().map(|value| value.key_nonce.clone()))
-        .bind(nonce_hash)
-        .bind(STATE_TTL.as_secs() as i64)
-        .execute(&self.pool)
-        .await?;
         Ok((state, verifier, browser_nonce))
     }
 
@@ -188,15 +183,10 @@ impl OAuth2Service {
         state: &str,
     ) -> Result<String, OAuth2Error> {
         let state_hash = Sha256::digest(state.as_bytes()).to_vec();
-        sqlx::query_scalar(
-            "SELECT client_redirect_uri FROM oauth_states \
-             WHERE state_hash = $1 AND service_id = $2 AND expires_at > NOW()",
-        )
-        .bind(state_hash)
-        .bind(service_id)
-        .fetch_optional(&self.pool)
-        .await?
-        .ok_or(OAuth2Error::InvalidState)
+        self.states
+            .find_redirect_uri(service_id, &state_hash)
+            .await?
+            .ok_or(OAuth2Error::InvalidState)
     }
 
     pub async fn consume_state(
@@ -205,15 +195,10 @@ impl OAuth2Service {
         state: &str,
     ) -> Result<String, OAuth2Error> {
         let state_hash = Sha256::digest(state.as_bytes()).to_vec();
-        sqlx::query_scalar(
-            "DELETE FROM oauth_states WHERE state_hash = $1 AND service_id = $2 AND expires_at > NOW() \
-             RETURNING client_redirect_uri",
-        )
-        .bind(state_hash)
-        .bind(service_id)
-        .fetch_optional(&self.pool)
-        .await?
-        .ok_or(OAuth2Error::InvalidState)
+        self.states
+            .take_redirect_uri(service_id, &state_hash)
+            .await?
+            .ok_or(OAuth2Error::InvalidState)
     }
 
     pub async fn exchange_code(
@@ -266,58 +251,34 @@ impl OAuth2Service {
         browser_nonce: Option<&str>,
     ) -> Result<PendingAuthorization, OAuth2Error> {
         let state_hash = Sha256::digest(state.as_bytes()).to_vec();
-        let row = sqlx::query(
-            "DELETE FROM oauth_states WHERE state_hash = $1 AND expires_at > NOW() \
-             RETURNING user_id, service_id, client_redirect_uri, browser_nonce_hash, verifier_ciphertext, verifier_nonce, verifier_wrapped_key, verifier_key_nonce",
-        )
-        .bind(&state_hash)
-        .fetch_optional(&self.pool)
-        .await?
-        .ok_or(OAuth2Error::InvalidState)?;
-        let user_id: Uuid = row.try_get("user_id")?;
-        let service_id: String = row.try_get("service_id")?;
-        let client_redirect_uri: String = row.try_get("client_redirect_uri")?;
-        let expected_nonce_hash: Option<Vec<u8>> = row.try_get("browser_nonce_hash")?;
-        if let Some(expected) = expected_nonce_hash {
+        let taken = self
+            .states
+            .take(&state_hash)
+            .await?
+            .ok_or(OAuth2Error::InvalidState)?;
+        if let Some(expected) = &taken.browser_nonce_hash {
             let provided = browser_nonce
                 .map(|nonce| Sha256::digest(nonce.as_bytes()).to_vec())
                 .ok_or(OAuth2Error::InvalidState)?;
-            if !constant_time_eq(&expected, &provided) {
+            if !constant_time_eq(expected, &provided) {
                 return Err(OAuth2Error::InvalidState);
             }
         }
-        if service_id != provider.service_id {
+        if taken.service_id != provider.service_id {
             return Err(OAuth2Error::ProviderMismatch);
         }
-        let verifier = self.decrypt_verifier(&row, &state_hash)?;
+        let verifier = taken
+            .verifier
+            .map(|encrypted| {
+                String::from_utf8(self.cipher.unseal(&encrypted, &state_hash)?)
+                    .map_err(|_| OAuth2Error::InvalidStoredData)
+            })
+            .transpose()?;
         Ok(PendingAuthorization {
-            user_id,
-            client_redirect_uri,
+            user_id: taken.user_id,
+            client_redirect_uri: taken.client_redirect_uri,
             verifier,
         })
-    }
-
-    fn decrypt_verifier(
-        &self,
-        row: &PgRow,
-        state_hash: &[u8],
-    ) -> Result<Option<String>, OAuth2Error> {
-        let verifier_ciphertext: Option<Vec<u8>> = row.try_get("verifier_ciphertext")?;
-        match verifier_ciphertext {
-            Some(ciphertext) => {
-                let encrypted = EncryptedData {
-                    ciphertext,
-                    nonce: row.try_get("verifier_nonce")?,
-                    wrapped_key: row.try_get("verifier_wrapped_key")?,
-                    key_nonce: row.try_get("verifier_key_nonce")?,
-                };
-                Ok(Some(
-                    String::from_utf8(self.cipher.unseal(&encrypted, state_hash)?)
-                        .map_err(|_| OAuth2Error::InvalidStoredData)?,
-                ))
-            }
-            None => Ok(None),
-        }
     }
 
     async fn store_connection(
@@ -332,22 +293,16 @@ impl OAuth2Service {
         )?;
         // Reconnecting a service keeps the connection id, so workflows that
         // reference it keep working.
-        let connection_id: Uuid = sqlx::query_scalar(
-            "INSERT INTO oauth_connections \
-             (id, user_id, service_id, encrypted_tokens, token_nonce, wrapped_data_key, data_key_nonce, scopes, expires_at) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $9::BIGINT IS NULL THEN NULL ELSE NOW() + ($9 * INTERVAL '1 second') END) \
-             ON CONFLICT (user_id, service_id) DO UPDATE SET \
-             encrypted_tokens = EXCLUDED.encrypted_tokens, token_nonce = EXCLUDED.token_nonce, \
-             wrapped_data_key = EXCLUDED.wrapped_data_key, data_key_nonce = EXCLUDED.data_key_nonce, \
-             scopes = EXCLUDED.scopes, expires_at = EXCLUDED.expires_at, \
-             status = 'active', updated_at = NOW() \
-             RETURNING id",
-        )
-        .bind(Uuid::new_v4()).bind(user_id).bind(service_id)
-        .bind(encrypted.ciphertext).bind(encrypted.nonce)
-        .bind(encrypted.wrapped_key).bind(encrypted.key_nonce)
-        .bind(&token_set.scopes).bind(token_set.expires_in)
-        .fetch_one(&self.pool).await?;
+        let connection_id = self
+            .connections
+            .upsert(
+                user_id,
+                service_id,
+                &encrypted,
+                &token_set.scopes,
+                token_set.expires_in,
+            )
+            .await?;
         Ok(connection_id)
     }
 
@@ -367,14 +322,11 @@ impl OAuth2Service {
         user_id: Uuid,
         connection_id: Uuid,
     ) -> Result<AccessToken, OAuth2Error> {
-        let service_id: String = sqlx::query_scalar(
-            "SELECT service_id FROM oauth_connections WHERE id = $1 AND user_id = $2",
-        )
-        .bind(connection_id)
-        .bind(user_id)
-        .fetch_optional(&self.pool)
-        .await?
-        .ok_or(OAuth2Error::ConnectionNotFound)?;
+        let service_id = self
+            .connections
+            .find_service_id(connection_id, user_id)
+            .await?
+            .ok_or(OAuth2Error::ConnectionNotFound)?;
         let provider = OAuth2ProviderConfig::from_env(&service_id)?;
         let tokens = self
             .tokens_under_lock(user_id, connection_id, &provider, false)
@@ -396,9 +348,9 @@ impl OAuth2Service {
         provider: &OAuth2ProviderConfig,
         force_refresh: bool,
     ) -> Result<TokenSet, OAuth2Error> {
-        let mut tx = self.pool.begin().await?;
+        let tx = self.connections.begin().await?;
         let stored = self
-            .load_connection_tokens(&mut tx, user_id, connection_id, provider)
+            .load_connection_tokens(&tx, user_id, connection_id, provider)
             .await?;
         if !force_refresh && !stored.needs_refresh {
             return Ok(stored.tokens);
@@ -406,7 +358,7 @@ impl OAuth2Service {
         match self.refresh_token_set(provider, &stored).await {
             Ok(refreshed) => {
                 self.store_refreshed_tokens(
-                    &mut tx,
+                    &tx,
                     user_id,
                     connection_id,
                     &stored.service_id,
@@ -417,14 +369,9 @@ impl OAuth2Service {
                 Ok(refreshed)
             }
             Err(OAuth2Error::ReauthRequired) => {
-                sqlx::query(
-                    "UPDATE oauth_connections SET status = 'paused_auth', updated_at = NOW() \
-                     WHERE id = $1 AND user_id = $2",
-                )
-                .bind(connection_id)
-                .bind(user_id)
-                .execute(&mut *tx)
-                .await?;
+                self.connections
+                    .pause_auth(&tx, connection_id, user_id)
+                    .await?;
                 tx.commit().await?;
                 Err(OAuth2Error::ReauthRequired)
             }
@@ -434,44 +381,32 @@ impl OAuth2Service {
 
     async fn load_connection_tokens(
         &self,
-        conn: &mut PgConnection,
+        txn: &DatabaseTransaction,
         user_id: Uuid,
         connection_id: Uuid,
         provider: &OAuth2ProviderConfig,
     ) -> Result<StoredConnection, OAuth2Error> {
-        let row = sqlx::query(
-            "SELECT service_id, status, encrypted_tokens, token_nonce, wrapped_data_key, data_key_nonce, scopes, \
-             COALESCE(expires_at <= NOW() + INTERVAL '30 seconds', FALSE) AS needs_refresh \
-             FROM oauth_connections WHERE id = $1 AND user_id = $2 FOR UPDATE",
-        )
-        .bind(connection_id).bind(user_id).fetch_optional(&mut *conn).await?
-        .ok_or(OAuth2Error::ConnectionNotFound)?;
-        let service_id: String = row.try_get("service_id")?;
-        if service_id != provider.service_id {
+        let row = self
+            .connections
+            .lock_tokens(txn, connection_id, user_id)
+            .await?
+            .ok_or(OAuth2Error::ConnectionNotFound)?;
+        if row.service_id != provider.service_id {
             return Err(OAuth2Error::ProviderMismatch);
         }
-        let status: String = row.try_get("status")?;
-        if status != "active" {
+        if row.status != "active" {
             return Err(OAuth2Error::ReauthRequired);
         }
-        let scopes = row.try_get("scopes")?;
-        let needs_refresh = row.try_get("needs_refresh")?;
-        let encrypted = EncryptedData {
-            ciphertext: row.try_get("encrypted_tokens")?,
-            nonce: row.try_get("token_nonce")?,
-            wrapped_key: row.try_get("wrapped_data_key")?,
-            key_nonce: row.try_get("data_key_nonce")?,
-        };
         let tokens: TokenSet = serde_json::from_slice(
             &self
                 .cipher
-                .unseal(&encrypted, &token_aad(user_id, &service_id))?,
+                .unseal(&row.tokens, &token_aad(user_id, &row.service_id))?,
         )
         .map_err(|_| OAuth2Error::InvalidStoredData)?;
         Ok(StoredConnection {
-            service_id,
-            scopes,
-            needs_refresh,
+            service_id: row.service_id,
+            scopes: row.scopes,
+            needs_refresh: row.needs_refresh,
             tokens,
         })
     }
@@ -513,7 +448,7 @@ impl OAuth2Service {
 
     async fn store_refreshed_tokens(
         &self,
-        conn: &mut PgConnection,
+        txn: &DatabaseTransaction,
         user_id: Uuid,
         connection_id: Uuid,
         service_id: &str,
@@ -523,15 +458,16 @@ impl OAuth2Service {
             &serde_json::to_vec(&token_set).map_err(|_| OAuth2Error::InvalidProviderResponse)?,
             &token_aad(user_id, service_id),
         )?;
-        sqlx::query(
-            "UPDATE oauth_connections SET encrypted_tokens = $1, token_nonce = $2, wrapped_data_key = $3, data_key_nonce = $4, \
-             scopes = $5, expires_at = CASE WHEN $6::BIGINT IS NULL THEN NULL ELSE NOW() + ($6 * INTERVAL '1 second') END, \
-             status = 'active', updated_at = NOW() WHERE id = $7 AND user_id = $8",
-        )
-        .bind(encrypted.ciphertext).bind(encrypted.nonce)
-        .bind(encrypted.wrapped_key).bind(encrypted.key_nonce)
-        .bind(&token_set.scopes).bind(token_set.expires_in)
-        .bind(connection_id).bind(user_id).execute(&mut *conn).await?;
+        self.connections
+            .update_tokens(
+                txn,
+                connection_id,
+                user_id,
+                &encrypted,
+                &token_set.scopes,
+                token_set.expires_in,
+            )
+            .await?;
         Ok(())
     }
 

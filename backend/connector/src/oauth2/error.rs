@@ -25,5 +25,5 @@ pub enum OAuth2Error {
     #[error("OAuth2 provider returned an invalid response")]
     InvalidProviderResponse,
     #[error(transparent)]
-    Database(#[from] sqlx::Error),
+    Database(#[from] sea_orm::DbErr),
 }

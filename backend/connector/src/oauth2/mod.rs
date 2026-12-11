@@ -1,5 +1,5 @@
 mod config;
-mod crypto;
+pub(crate) mod crypto;
 mod error;
 mod service;
 

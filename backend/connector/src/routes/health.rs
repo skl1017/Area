@@ -1,7 +1,10 @@
 use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
 use serde_json::{Value, json};
 
-use crate::{db::CHECK_TIMEOUT, state::AppState};
+use crate::{
+    db::{self, CHECK_TIMEOUT},
+    state::AppState,
+};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -14,8 +17,7 @@ async fn live() -> Json<Value> {
 }
 
 async fn ready(State(state): State<AppState>) -> (StatusCode, Json<Value>) {
-    let result =
-        tokio::time::timeout(CHECK_TIMEOUT, sqlx::query("SELECT 1").execute(&state.pool)).await;
+    let result = tokio::time::timeout(CHECK_TIMEOUT, db::ping(&state.db)).await;
     let check = match result {
         Ok(Ok(_)) => "ok".to_string(),
         Ok(Err(e)) => format!("error: {}", short(&e.to_string())),
