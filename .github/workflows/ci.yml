@@ -50,6 +50,10 @@ jobs:
         if: matrix.lint == 'go'
         run: make test-go GO_MODULES=${{ matrix.dir }}
 
+      - name: Test (Python)
+        if: matrix.name == 'run'
+        run: make test-python
+
       # Tagged with the name Compose gives it (<project>-<service>), and
       # exported as an artifact so the compose job does not build it again.
       - name: Build runtime image
