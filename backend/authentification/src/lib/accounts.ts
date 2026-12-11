@@ -2,8 +2,9 @@ import { and, eq, sql } from "drizzle-orm";
 import { accounts, users } from "../db/schema.js";
 import { db } from "./drizzle.js";
 import type { Locale } from "./mailer.js";
+import type { OidcIdentity, OidcProviderName } from "./oidc.js";
 
-// Users and their local credentials. OIDC identities are linked by T041.
+// Users, their local credentials and their OIDC identities.
 
 export type UserRow = typeof users.$inferSelect;
 export type AccountRow = typeof accounts.$inferSelect;
@@ -37,6 +38,92 @@ export async function findLocalCredentials(
   return { user: row.user, passwordHash: row.passwordHash };
 }
 
+// User already linked to this OIDC identity, if any.
+export async function findUserIdByOidcIdentity(
+  provider: OidcProviderName,
+  subject: string,
+): Promise<string | undefined> {
+  const [row] = await db
+    .select({ userId: accounts.userId })
+    .from(accounts)
+    .where(
+      and(
+        eq(accounts.provider, provider),
+        eq(accounts.providerAccountId, subject),
+      ),
+    );
+  return row?.userId;
+}
+
+// ── OIDC account linking ────────────────────────────────────────────────
+
+export type OidcResolution =
+  | { userId: string }
+  | { error: "email_not_verified" | "account_link_required" };
+
+// 1. identity linked → login; 2. e-mail unverified by the provider → refused;
+// 3. AREA user with this confirmed e-mail → link; 4. same e-mail unconfirmed
+// → refused (pre-account takeover); 5. no user → create.
+export async function resolveOidcUser(
+  provider: OidcProviderName,
+  identity: OidcIdentity,
+): Promise<OidcResolution> {
+  try {
+    return await resolveOnce(provider, identity);
+  } catch (err) {
+    if (!isUniqueViolation(err, ...OIDC_UNIQUE_CONSTRAINTS)) throw err;
+  }
+  // A concurrent login created the row first: decide again.
+  return resolveOnce(provider, identity);
+}
+
+const OIDC_UNIQUE_CONSTRAINTS = [
+  "users_email_lower_key",
+  "accounts_provider_account_id_key",
+  "accounts_user_id_provider_key",
+];
+
+async function resolveOnce(
+  provider: OidcProviderName,
+  identity: OidcIdentity,
+): Promise<OidcResolution> {
+  const linked = await findUserIdByOidcIdentity(provider, identity.subject);
+  if (linked) return { userId: linked };
+
+  if (!identity.emailVerified) return { error: "email_not_verified" };
+
+  const account = {
+    provider,
+    providerAccountId: identity.subject,
+    email: identity.email,
+  };
+  const user = await findUserByEmail(identity.email);
+  if (user) {
+    if (user.emailVerifiedAt === null) {
+      return { error: "account_link_required" };
+    }
+    const [other] = await db
+      .select({ id: accounts.id })
+      .from(accounts)
+      .where(
+        and(eq(accounts.userId, user.id), eq(accounts.provider, provider)),
+      );
+    if (other) return { error: "account_link_required" };
+    await db.insert(accounts).values({ ...account, userId: user.id });
+    return { userId: user.id };
+  }
+
+  return db.transaction(async (tx) => {
+    const [created] = await tx
+      .insert(users)
+      .values({ email: identity.email, emailVerifiedAt: new Date() })
+      .returning({ id: users.id });
+    if (!created) throw new Error("insert into users returned no row");
+    await tx.insert(accounts).values({ ...account, userId: created.id });
+    return { userId: created.id };
+  });
+}
+
 // Creates a user and its local account, or returns null when the e-mail is
 // already used, by a local account or by an OIDC one.
 export async function createLocalUser(input: {
@@ -67,7 +154,7 @@ export async function createLocalUser(input: {
 // Drizzle wraps driver errors in DrizzleQueryError; the Postgres error
 // (code 23505) is its cause. postgres-js names the constraint
 // `constraint_name`, PGlite (tests) `constraint`.
-function isUniqueViolation(err: unknown, constraint: string): boolean {
+function isUniqueViolation(err: unknown, ...constraints: string[]): boolean {
   for (let e: unknown = err; e instanceof Error; e = e.cause) {
     const fields = e as Error & {
       code?: unknown;
@@ -75,7 +162,8 @@ function isUniqueViolation(err: unknown, constraint: string): boolean {
       constraint_name?: unknown;
     };
     if (fields.code === "23505") {
-      return (fields.constraint_name ?? fields.constraint) === constraint;
+      const name = fields.constraint_name ?? fields.constraint;
+      return typeof name === "string" && constraints.includes(name);
     }
   }
   return false;

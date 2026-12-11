@@ -4,6 +4,7 @@ import { createRouter, notFound, onError } from "./lib/openapi.js";
 import { account } from "./routes/account.js";
 import { health } from "./routes/health.js";
 import { keys } from "./routes/keys.js";
+import { oidc } from "./routes/oidc.js";
 import { session } from "./routes/session.js";
 
 // The HTTP application, without server nor database startup, so that tests
@@ -17,6 +18,7 @@ app.route("/health", health);
 const publicRoot = PUBLIC_BASE_PATH || "/";
 app.route(publicRoot, account);
 app.route(publicRoot, session);
+app.route(publicRoot, oidc);
 
 // Fixed path, outside PUBLIC_URL: the gateway routes /.well-known/jwks.json
 // to auth-service as is.

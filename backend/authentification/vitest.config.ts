@@ -11,6 +11,9 @@ export default defineConfig({
       WEB_URL: "http://localhost:8081",
       SMTP_URL: "",
       JWT_PRIVATE_KEY_FILE: "",
+      // Answered by the fake Google of test/fake-oidc.ts (stubbed fetch).
+      GOOGLE_CLIENT_ID: "test-client",
+      GOOGLE_CLIENT_SECRET: "test-secret",
     },
     // Argon2id hashes take tens of milliseconds each.
     testTimeout: 20_000,

@@ -64,3 +64,66 @@ export const MAIL_FROM: string =
 // tokens die with the process). Key rotation and the JWKS come with T034.
 export const JWT_PRIVATE_KEY_FILE: string =
   process.env["JWT_PRIVATE_KEY_FILE"] ?? "";
+
+// ── OIDC ────────────────────────────────────────────────────────────────
+
+// Compose passes "" for an unset variable: treat it as absent.
+function optional(name: string): string | undefined {
+  const value = process.env[name];
+  return value ? value : undefined;
+}
+
+export type OidcClientConfig = {
+  issuer: string;
+  clientId: string;
+  clientSecret: string;
+};
+
+// Both credentials or none.
+function parseOidcClient(
+  prefix: string,
+  issuer: string,
+): OidcClientConfig | null {
+  const clientId = optional(`${prefix}_CLIENT_ID`);
+  const clientSecret = optional(`${prefix}_CLIENT_SECRET`);
+  if (!clientId && !clientSecret) {
+    log(
+      `${prefix}_CLIENT_ID and ${prefix}_CLIENT_SECRET empty: login with this provider is disabled`,
+      {},
+      "warn",
+    );
+    return null;
+  }
+  if (!clientId)
+    fail(`${prefix}_CLIENT_ID`, `missing while ${prefix}_CLIENT_SECRET is set`);
+  if (!clientSecret)
+    fail(`${prefix}_CLIENT_SECRET`, `missing while ${prefix}_CLIENT_ID is set`);
+  return { issuer, clientId, clientSecret };
+}
+
+function parseRedirectUris(raw: string): readonly string[] {
+  const uris = raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (uris.length === 0) fail("OIDC_REDIRECT_URIS", "empty list");
+  for (const uri of uris) {
+    let url: URL;
+    try {
+      url = new URL(uri);
+    } catch {
+      fail("OIDC_REDIRECT_URIS", `not a URL: ${uri}`);
+    }
+    if (url.hash) fail("OIDC_REDIRECT_URIS", `fragment not allowed: ${uri}`);
+  }
+  return uris;
+}
+
+export const GOOGLE: OidcClientConfig | null = parseOidcClient(
+  "GOOGLE",
+  "https://accounts.google.com",
+);
+export const OIDC_REDIRECT_URIS: readonly string[] = parseRedirectUris(
+  optional("OIDC_REDIRECT_URIS") ??
+    `${WEB_URL}/auth/callback,area://auth/callback`,
+);

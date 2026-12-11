@@ -12,9 +12,11 @@ info:
     ## Topology
 
     - Exchange `area.events`, type `topic`, durable. Routing key = event `type`.
-    - run-service consumes the quorum queue `q.run.events`, bound to `run.#`, with
-      manual ack. Retries go through `q.retry.5s` / `q.retry.30s` / `q.retry.5m`,
-      then `q.dead` (ARCHITECTURE.md, "Garanties").
+    - run-service consumes the quorum queue `q.run.events`, bound to `run.#` on
+      `area.events` and to `q.run.events` on `area.dlx` (return from the retry
+      queues), with manual ack and a prefetch of 10. Retries go through
+      `q.retry.5s` / `q.retry.30s` / `q.retry.5m`, then `q.dead`; an invalid message
+      goes straight to `q.dead` (ARCHITECTURE.md, "Retries et q.dead").
     - Delivery is at-least-once and order is not guaranteed (redelivery, retries).
 
     ## Producer rules

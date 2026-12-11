@@ -9,6 +9,12 @@ linters:
     - misspell
     - revive
     - unconvert
+  exclusions:
+    rules:
+      # A comment is written only when it says more than the code does.
+      - linters:
+          - revive
+        text: "^exported:"
 
 formatters:
   enable:

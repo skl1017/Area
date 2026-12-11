@@ -24,7 +24,7 @@ const LoginSchema = z
   })
   .openapi("LoginInput");
 
-const TokenPairSchema = z
+export const TokenPairSchema = z
   .strictObject({
     accessToken: z
       .string()
@@ -37,6 +37,11 @@ const TokenPairSchema = z
       .openapi({ description: "Seconds", example: 2592000 }),
   })
   .openapi("TokenPair");
+
+// Responses carrying tokens are never cached (RFC 6749 §5.1).
+export const NoStoreHeaders = z.object({
+  "Cache-Control": z.literal("no-store"),
+});
 
 // ── Routes ──────────────────────────────────────────────────────────────
 
@@ -56,6 +61,7 @@ const loginRoute = createRoute({
   responses: {
     200: {
       description: "Logged in.",
+      headers: NoStoreHeaders,
       content: { "application/json": { schema: TokenPairSchema } },
     },
     401: problemResponse(
@@ -114,5 +120,6 @@ export const session = createRouter()
         code: "EMAIL_NOT_VERIFIED",
       });
     }
+    c.header("Cache-Control", "no-store");
     return c.json(await issueTokenPair(credentials.user.id), 200);
   });

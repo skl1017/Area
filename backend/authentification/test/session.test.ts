@@ -29,6 +29,7 @@ describe("POST /login", () => {
       password: PASSWORD,
     });
     expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
     const pair = await res.json();
     expect(pair).toEqual({
       accessToken: expect.any(String),

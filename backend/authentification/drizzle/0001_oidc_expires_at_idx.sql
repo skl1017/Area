@@ -1,0 +1,2 @@
+CREATE INDEX "oidc_authorization_codes_expires_at_idx" ON "oidc_authorization_codes" USING btree ("expires_at");--> statement-breakpoint
+CREATE INDEX "oidc_login_requests_expires_at_idx" ON "oidc_login_requests" USING btree ("expires_at");
