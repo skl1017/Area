@@ -34,11 +34,17 @@ class Cursor:
         try:
             raw = base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
             data = json.loads(raw)
+            if not (
+                isinstance(data, dict)
+                and isinstance(data.get("c"), str)
+                and isinstance(data.get("i"), str)
+            ):
+                raise ValueError("malformed cursor")
             created_at = datetime.fromisoformat(data["c"])
             if created_at.tzinfo is None:
                 raise ValueError("naive datetime")
             return cls(created_at=created_at, id=uuid.UUID(data["i"]))
-        except (binascii.Error, UnicodeDecodeError, ValueError, KeyError, TypeError) as exc:
+        except (binascii.Error, ValueError) as exc:
             raise InvalidCursorError(str(exc)) from exc
 
 

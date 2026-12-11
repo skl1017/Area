@@ -138,6 +138,25 @@ def test_keys_stay_cached_and_survive_a_jwks_outage() -> None:
     asyncio.run(scenario())
 
 
+@pytest.mark.parametrize(
+    "document",
+    [{"keys": []}, {"keys": [{"kty": "nope", "kid": "test-key"}]}, ["not", "a", "jwks"]],
+    ids=["empty", "invalid-keys", "not-an-object"],
+)
+def test_a_jwks_without_usable_keys_keeps_the_cached_keys(document) -> None:
+    fetch, clock = FakeJwks(), Clock()
+    v = verifier(fetch, clock)
+
+    async def scenario() -> None:
+        await v.verify(token(USER))
+        fetch.document = document
+        clock.now += CACHE_TTL
+        assert (await v.verify(token(USER))).user_id == USER
+        assert fetch.calls == 2
+
+    asyncio.run(scenario())
+
+
 def test_jwks_down_at_start_answers_unauthorized() -> None:
     fetch = FakeJwks()
     fetch.fail = True

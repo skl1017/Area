@@ -72,7 +72,7 @@ class JwksCache:
         return key
 
     async def _reload(self) -> None:
-        """Keeps the stale keys if the JWKS cannot be fetched."""
+        """Keeps the stale keys if the JWKS cannot be fetched or holds no usable key."""
         if self._clock() - self._tried_at < REFRESH_COOLDOWN:
             return
         self._tried_at = self._clock()
@@ -90,6 +90,9 @@ class JwksCache:
                 keys[kid] = jwt.PyJWK(entry)
             except jwt.PyJWTError as exc:
                 log.warning("ignored JWKS key %s: %s", kid, exc)
+        if not keys:
+            log.warning("the JWKS holds no usable key: the cached keys are kept")
+            return
         self._keys = keys
         self._fetched_at = self._clock()
 

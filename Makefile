@@ -44,7 +44,10 @@ test-python:
 	docker network create $$net >/dev/null && \
 	docker run -d --name $$pg --network $$net -e POSTGRES_PASSWORD=test -e POSTGRES_DB=run_db \
 		postgres:17-alpine >/dev/null && \
-	until docker exec $$pg pg_isready -h 127.0.0.1 -U postgres -d run_db >/dev/null 2>&1; do sleep 1; done && \
+	tries=0; until docker exec $$pg pg_isready -h 127.0.0.1 -U postgres -d run_db >/dev/null 2>&1; do \
+		tries=$$((tries + 1)); [ $$tries -lt 60 ] || { echo "PostgreSQL not ready after 60 s" >&2; exit 1; }; \
+		sleep 1; \
+	done && \
 	docker run --rm $(AS_USER) --network $$net -e UV_CACHE_DIR=/tmp/uv -e UV_LINK_MODE=copy \
 		-e UV_PROJECT_ENVIRONMENT=/tmp/venv -e DATABASE_URL=postgres://postgres:test@$$pg:5432/run_db \
 		-v $(CURDIR):/repo -w /repo/backend/run $(UV_IMAGE) \

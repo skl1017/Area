@@ -2,6 +2,8 @@
 
 Every 200 body is validated against doc/api/v0/run.openapi.yaml."""
 
+import base64
+import json
 import uuid
 from datetime import timedelta
 from pathlib import Path
@@ -20,6 +22,11 @@ from tests.samples import T0
 
 CONTRACT = Path(__file__).resolve().parents[3] / "doc/api/v0/run.openapi.yaml"
 SPEC = yaml.safe_load(CONTRACT.read_text())
+
+
+def crafted_cursor(data: Any) -> str:
+    return base64.urlsafe_b64encode(json.dumps(data).encode()).decode().rstrip("=")
+
 
 ALICE = uuid.uuid4()
 BOB = uuid.uuid4()
@@ -201,6 +208,10 @@ def test_last_full_page_has_no_cursor(client: TestClient, engine: Engine) -> Non
         ({"workflowId": "nope"}, "query.workflowId"),
         ({"cursor": "x" * 257}, "query.cursor"),
         ({"cursor": "not-a-cursor"}, "query.cursor"),
+        ({"cursor": crafted_cursor({"c": "2026-01-01T00:00:00+00:00", "i": 123})}, "query.cursor"),
+        ({"cursor": crafted_cursor({"c": 123, "i": str(uuid.uuid4())})}, "query.cursor"),
+        ({"cursor": crafted_cursor(["2026-01-01T00:00:00+00:00"])}, "query.cursor"),
+        ({"cursor": crafted_cursor({"c": "2026-01-01", "i": str(uuid.uuid4())})}, "query.cursor"),
     ],
 )
 def test_invalid_query_answers_422(client: TestClient, params, location: str) -> None:
