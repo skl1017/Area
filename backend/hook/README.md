@@ -25,7 +25,9 @@ Plans polling triggers, consumes lifecycle events from workflow-service, and rel
 
 ## Schema
 
-Applied on startup from `internal/db/migrations/`:
+On startup, [Goose](https://github.com/pressly/goose) applies SQL from `internal/db/migrations/` under a PostgreSQL session advisory lock and records versions in `goose_db_version`.
+
+Tables:
 
 - `trigger_subscriptions` — one row per enabled workflow (status `baseline` then `active`)
 - `seen_events` — dedup keys `(subscription_id, event_key)`
