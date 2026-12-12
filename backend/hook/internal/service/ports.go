@@ -1,3 +1,4 @@
+// Package service holds hook-service use cases.
 package service
 
 import (
