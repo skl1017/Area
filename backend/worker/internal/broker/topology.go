@@ -1,0 +1,77 @@
+package broker
+
+import (
+	"fmt"
+
+	amqp "github.com/rabbitmq/amqp091-go"
+)
+
+// Names of the AREA topology (ARCHITECTURE.md, "Topologie" and "Retries et
+// q.dead"). On area.dlx the routing key is the name of the target queue.
+const (
+	ExchangeJobs   = "area.jobs"
+	ExchangeEvents = "area.events"
+	ExchangeDLX    = "area.dlx"
+
+	QueueWorkflowRun = "q.workflow.run"
+	KeyWorkflowRun   = "workflow.run"
+	QueueDead        = "q.dead"
+)
+
+type exchange struct{ name, kind string }
+
+type binding struct{ exchange, key string }
+
+type queue struct {
+	name     string
+	args     amqp.Table
+	bindings []binding
+}
+
+// The arguments of a queue must be exactly those every other service declares
+// (run-service declares q.dead too), or RabbitMQ refuses with PRECONDITION_FAILED.
+func quorum() amqp.Table { return amqp.Table{"x-queue-type": "quorum"} }
+
+var exchanges = []exchange{
+	{ExchangeJobs, amqp.ExchangeDirect},
+	{ExchangeEvents, amqp.ExchangeTopic},
+	{ExchangeDLX, amqp.ExchangeDirect},
+}
+
+var queues = []queue{
+	{QueueDead, quorum(), []binding{{ExchangeDLX, QueueDead}}},
+	{QueueWorkflowRun, quorum(), []binding{
+		{ExchangeJobs, KeyWorkflowRun},
+		// Return from the retry queues (T057), which dead-letter on area.dlx
+		// with the original queue as routing key.
+		{ExchangeDLX, QueueWorkflowRun},
+	}},
+}
+
+// declarer is the part of *amqp.Channel that Declare uses.
+type declarer interface {
+	ExchangeDeclare(name, kind string, durable, autoDelete, internal, noWait bool, args amqp.Table) error
+	QueueDeclare(name string, durable, autoDelete, exclusive, noWait bool, args amqp.Table) (amqp.Queue, error)
+	QueueBind(name, key, exchange string, noWait bool, args amqp.Table) error
+}
+
+// Declare creates what the Worker consumes and publishes to. It is
+// idempotent: every replica calls it on every connection.
+func Declare(ch declarer) error {
+	for _, e := range exchanges {
+		if err := ch.ExchangeDeclare(e.name, e.kind, true, false, false, false, nil); err != nil {
+			return fmt.Errorf("declare exchange %s: %w", e.name, err)
+		}
+	}
+	for _, q := range queues {
+		if _, err := ch.QueueDeclare(q.name, true, false, false, false, q.args); err != nil {
+			return fmt.Errorf("declare queue %s: %w", q.name, err)
+		}
+		for _, b := range q.bindings {
+			if err := ch.QueueBind(q.name, b.key, b.exchange, false, nil); err != nil {
+				return fmt.Errorf("bind %s to %s/%s: %w", q.name, b.exchange, b.key, err)
+			}
+		}
+	}
+	return nil
+}
