@@ -1,0 +1,140 @@
+asyncapi: 3.1.0
+info:
+  title: AREA catalog announcement
+  version: 0.1.0
+  description: |
+    Contract v0 (MVP, milestone M2) of the `catalog.announced` event, defined by T055 (#178).
+    Producer: the Worker, which generates the catalog from the `area-nodes` registry
+    (`Registry.ToCatalog`). Consumer: workflow-service (T047, #192), which stores it and
+    serves `GET /about.json`, `GET /api/v1/catalog` and `GET /api/v1/catalog/i18n/{locale}`
+    (`doc/api/v0/workflow.openapi.yaml`). The catalog is never written by hand.
+
+    ## Topology
+
+    - Exchange `area.events`, type `topic`, durable. Routing key `catalog.announced`.
+    - The Worker publishes it without `mandatory`: if no queue is bound yet, the message is
+      dropped, and the next announcement brings it again.
+
+    ## Producer rules
+
+    - Common envelope (`Envelope`), `schemaVersion: 1`, persistent delivery, publisher
+      confirms, `attempt: 1`.
+    - Every Worker replica announces the catalog each time it connects to RabbitMQ: at
+      start and after every reconnection. The same catalog is therefore received many
+      times, with different `messageId`.
+    - A Worker whose registry is invalid does not start, so it never announces a
+      partial catalog.
+
+    ## Consumer rules (workflow-service, T047)
+
+    - `catalogHash` identifies the content, labels included: a catalog whose hash is
+      already stored has no further effect.
+    - `translations` holds, for each locale of `Locale`, the labels served as is by
+      `GET /api/v1/catalog/i18n/{locale}`. Its ETag is the `catalogHash` too.
+    - During a rolling deployment, two versions of the Worker can announce in turn: the
+      last catalog received is the one served.
+
+servers:
+  rabbitmq:
+    host: rabbitmq:5672
+    protocol: amqp
+    protocolVersion: 0-9-1
+    description: RabbitMQ of the Compose stack (never exposed by the gateway).
+
+defaultContentType: application/json
+
+channels:
+  catalogAnnounced:
+    address: catalog.announced
+    title: catalog.announced
+    messages:
+      catalogAnnounced: { $ref: '#/components/messages/CatalogAnnounced' }
+    bindings: { $ref: '#/components/channelBindings/AreaEvents' }
+
+operations:
+  sendCatalogAnnounced:
+    action: send
+    summary: The Worker announces the catalog generated from its registry.
+    channel: { $ref: '#/channels/catalogAnnounced' }
+    messages:
+      - $ref: '#/channels/catalogAnnounced/messages/catalogAnnounced'
+
+components:
+  channelBindings:
+    AreaEvents:
+      amqp:
+        is: routingKey
+        exchange:
+          name: area.events
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: 0.3.0
+
+  messages:
+    CatalogAnnounced:
+      name: catalog.announced
+      title: Catalog announced
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/Envelope'
+          - type: object
+            required: [type, data]
+            properties:
+              type: { const: catalog.announced }
+              data: { $ref: '#/components/schemas/CatalogAnnouncedData' }
+      examples:
+        - name: built-in service (nodes and labels shortened)
+          payload:
+            messageId: 0193a6f0-7c1e-7a11-9d0e-6f1c2b3a4d90
+            type: catalog.announced
+            schemaVersion: 1
+            occurredAt: '2026-12-12T09:00:00.000Z'
+            attempt: 1
+            data:
+              catalog:
+                schemaVersion: '1.0'
+                catalogHash: sha256:5850cdf4b157ecd6650591a3da23db4af06ac56d3662c0e815c29532e8df0cb4
+                services:
+                  - id: core
+                    nameKey: services.core.name
+                    auth: { type: none, scopes: [] }
+                    nodes: []
+              translations:
+                en: { services.core.name: Built-in }
+                fr: { services.core.name: Intégré }
+
+  schemas:
+    Envelope:
+      type: object
+      description: Common envelope of every AREA message, as in `run.asyncapi.yaml`.
+      required: [messageId, type, schemaVersion, occurredAt, attempt, data]
+      properties:
+        messageId:
+          type: string
+          format: uuid
+          description: UUID v7, unique per message.
+        type:
+          type: string
+          description: Equal to the routing key.
+        schemaVersion: { const: 1 }
+        occurredAt: { type: string, format: date-time }
+        traceparent: { type: string }
+        attempt: { type: integer, minimum: 1 }
+        data: { type: object }
+
+    CatalogAnnouncedData:
+      type: object
+      additionalProperties: false
+      required: [catalog, translations]
+      properties:
+        catalog:
+          $ref: './workflow.openapi.yaml#/components/schemas/Catalog'
+        translations:
+          type: object
+          description: Labels by locale (`Locale` in `workflow.openapi.yaml`), then by i18n key.
+          required: [en, fr]
+          additionalProperties:
+            type: object
+            additionalProperties: { type: string }
