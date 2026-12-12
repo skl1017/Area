@@ -64,7 +64,7 @@ Une nouvelle clé tous les 30 jours. L'ancienne reste dans le JWKS au moins la d
 
 ### Inter-services
 
-Chaque service possède un `client_id` / `client_secret` (secret Docker) et obtient son jeton via `POST /oauth/token`, mis en cache jusqu'à une minute avant expiration. Quand le Worker agit pour un utilisateur absent (hook), il n'a pas de jeton utilisateur : il présente son jeton de service et passe `userId` et `connectionId`. connector-service vérifie le scope `credentials:read` et que la connexion appartient bien à ce userId. Alternative écartée pour le MVP : mTLS entre services, plus lourd à outiller (à garder en ADR).
+Chaque service possède un `client_id` / `client_secret` (secret Docker) et obtient son jeton via `POST /internal/oauth/token` (contrat : `doc/api/internal/auth.openapi.yaml`), mis en cache jusqu'à une minute avant expiration. Quand le Worker agit pour un utilisateur absent (hook), il n'a pas de jeton utilisateur : il présente son jeton de service et passe `userId` et `connectionId`. connector-service vérifie le scope `credentials:read` et que la connexion appartient bien à ce userId. Alternative écartée pour le MVP : mTLS entre services, plus lourd à outiller (à garder en ADR).
 
 ### Login local et OIDC
 

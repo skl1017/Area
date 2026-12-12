@@ -96,7 +96,7 @@ Le navigateur ne peut pas porter de Bearer pendant une navigation, d'où ces for
 | `POST /hooks/{subscriptionId}` (webhooks) | M3, polling seul au MVP |
 | Liaison explicite d'une identité OIDC depuis un compte connecté | v1 |
 | État de la souscription (`paused_auth`) affiché avec le workflow | v1 |
-| Routes `/internal/*` (token délégué, version de workflow, checkpoint, `client_credentials`) | contrat interne séparé, jamais exposé ; voir [`internal/connector.openapi.yaml`](internal/connector.openapi.yaml) |
+| Routes `/internal/*` (token délégué, version de workflow, checkpoint, `client_credentials`) | contrat interne séparé, jamais exposé ; voir [`internal/connector.openapi.yaml`](internal/connector.openapi.yaml) et [`internal/auth.openapi.yaml`](internal/auth.openapi.yaml) |
 
 ## Comment le v0 devient le contrat vérifié
 

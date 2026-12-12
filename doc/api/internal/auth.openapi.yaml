@@ -1,0 +1,93 @@
+openapi: 3.1.0
+info:
+  title: AREA auth-service internal API
+  version: 0.1.0
+  summary: Service tokens for AREA services calling each other.
+  description: |
+    Private contract for the Docker service network. The gateway must not route
+    `/internal/*`. An AREA service authenticates with its own client credentials
+    (OAuth2 `client_credentials`, RFC 6749 §4.4) and gets a short JWT for one
+    target service. The JWT is signed with the key of
+    `/.well-known/jwks.json`, like user access tokens: `sub` is
+    `svc:<client_id>`, `aud` the target service, `scope` the space-separated
+    scopes granted.
+servers:
+  - url: http://auth:8080
+    description: Internal Compose network
+paths:
+  /internal/oauth/token:
+    post:
+      operationId: getServiceToken
+      summary: Issue a service token (OAuth2 client_credentials)
+      description: |
+        The client secret is checked against its SHA-256 hash. What a client
+        may ask for is fixed by auth-service: `worker` gets `credentials:read`
+        on `connector-service` and `workflows:read` on `workflow-service`.
+        Tokens live 5 minutes; there is no refresh token, the client asks again.
+      security:
+        - clientBasic: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: '#/components/schemas/ServiceTokenRequest' }
+      responses:
+        '200':
+          description: Service token.
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ServiceToken' }
+        '400':
+          description: '`INVALID_TARGET`: audience not allowed for this client. `INVALID_SCOPE`: a scope not allowed on this audience.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401':
+          description: '`INVALID_CLIENT`: missing or malformed credentials, unknown or disabled client, or wrong secret (same answer for all).'
+          headers:
+            WWW-Authenticate:
+              schema: { type: string, const: Basic }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422':
+          description: '`VALIDATION_FAILED`: `grant_type` is not `client_credentials`, or a field is missing.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+components:
+  securitySchemes:
+    clientBasic:
+      type: http
+      scheme: basic
+      description: '`client_id:client_secret`, each form-urlencoded first (RFC 6749 §2.3.1).'
+
+  schemas:
+    ServiceTokenRequest:
+      type: object
+      required: [grant_type, audience, scope]
+      properties:
+        grant_type: { type: string, const: client_credentials }
+        audience: { type: string, example: connector-service }
+        scope: { type: string, description: Space-separated., example: 'credentials:read' }
+    ServiceToken:
+      type: object
+      additionalProperties: false
+      required: [access_token, token_type, expires_in, scope]
+      properties:
+        access_token: { type: string, description: 'EdDSA JWT.' }
+        token_type: { type: string, const: Bearer }
+        expires_in: { type: integer, description: Seconds, example: 300 }
+        scope: { type: string, example: 'credentials:read' }
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string }
+        status: { type: integer }
+        code: { type: string, pattern: '^[A-Z][A-Z0-9_]*$' }
