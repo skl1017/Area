@@ -1,4 +1,4 @@
-package subscription_test
+package repository_test
 
 import (
 	"context"
@@ -7,9 +7,10 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/rayan-ouer/Area/backend/hook/internal/domain"
 	"github.com/rayan-ouer/Area/backend/hook/internal/hooktest"
 	"github.com/rayan-ouer/Area/backend/hook/internal/messaging"
-	"github.com/rayan-ouer/Area/backend/hook/internal/subscription"
+	"github.com/rayan-ouer/Area/backend/hook/internal/repository"
 )
 
 func TestLifecycleAndBaseline(t *testing.T) {
@@ -19,7 +20,9 @@ func TestLifecycleAndBaseline(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	store := subscription.NewStore(pool, 60)
+	repo := repository.NewSubscriptionRepository(pool)
+	tx := repository.NewTransactor(pool)
+
 	wfID := uuid.Must(uuid.NewV7())
 	userID := uuid.Must(uuid.NewV7())
 	trigger, _ := json.Marshal(map[string]any{
@@ -33,7 +36,13 @@ func TestLifecycleAndBaseline(t *testing.T) {
 		UserID:     userID.String(),
 		Trigger:    trigger,
 	}
-	if err := store.UpsertActivated(ctx, data); err != nil {
+	act, err := domain.NewActivation(data, 60)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.InTx(ctx, func(ctx context.Context) error {
+		return repo.UpsertActivated(ctx, act)
+	}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -48,7 +57,9 @@ func TestLifecycleAndBaseline(t *testing.T) {
 		t.Fatalf("status: got %q, want baseline", status)
 	}
 
-	if err := store.CompleteBaseline(ctx, subID, "42", []string{"40:opened", "41:opened", "42:opened"}); err != nil {
+	if err := tx.InTx(ctx, func(ctx context.Context) error {
+		return repo.CompleteBaseline(ctx, subID, "42", []string{"40:opened", "41:opened", "42:opened"})
+	}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -78,7 +89,13 @@ func TestLifecycleAndBaseline(t *testing.T) {
 	}
 
 	data.Version = 2
-	if err := store.UpsertActivated(ctx, data); err != nil {
+	act, err = domain.NewActivation(data, 60)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.InTx(ctx, func(ctx context.Context) error {
+		return repo.UpsertActivated(ctx, act)
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := pool.QueryRow(ctx, `SELECT status FROM trigger_subscriptions WHERE workflow_id = $1`, wfID).Scan(&status); err != nil {
@@ -94,7 +111,7 @@ func TestLifecycleAndBaseline(t *testing.T) {
 		t.Fatalf("seen_events after reactivation: got %d", seen)
 	}
 
-	if err := store.DeleteByWorkflow(ctx, wfID.String()); err != nil {
+	if err := repo.DeleteByWorkflow(ctx, wfID); err != nil {
 		t.Fatal(err)
 	}
 	var count int

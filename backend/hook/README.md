@@ -2,6 +2,18 @@
 
 Plans polling triggers, consumes lifecycle events from workflow-service, and relays jobs through a transactional outbox.
 
+## Layout
+
+| Layer | Package | Role |
+|-------|---------|------|
+| Entrypoints | `internal/controller` | AMQP event consumer, scheduler and outbox loops, HTTP health |
+| Application | `internal/service` | Lifecycle, polling schedule, outbox relay orchestration |
+| Domain | `internal/domain` | Subscription rules and activation parsing (no I/O) |
+| Persistence | `internal/repository` | PostgreSQL access and `Transactor` |
+| Infrastructure | `internal/db`, `internal/rabbit`, `internal/messaging` | Pool, migrations, AMQP, envelope types |
+
+`cmd/hook/main.go` builds repositories and passes them into controller constructors; each controller constructs its service.
+
 ## Environment
 
 | Variable | Required | Default | Description |

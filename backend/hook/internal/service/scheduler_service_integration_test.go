@@ -1,8 +1,7 @@
-package scheduler_test
+package service_test
 
 import (
 	"context"
-	"log/slog"
 	"sync"
 	"testing"
 	"time"
@@ -10,7 +9,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/rayan-ouer/Area/backend/hook/internal/hooktest"
-	"github.com/rayan-ouer/Area/backend/hook/internal/scheduler"
+	"github.com/rayan-ouer/Area/backend/hook/internal/repository"
+	"github.com/rayan-ouer/Area/backend/hook/internal/service"
 )
 
 func TestTickNoDoubleClaim(t *testing.T) {
@@ -33,18 +33,22 @@ func TestTickNoDoubleClaim(t *testing.T) {
 		}
 	}
 
-	run := scheduler.NewRunner(pool, slog.Default())
+	subRepo := repository.NewSubscriptionRepository(pool)
+	outboxRepo := repository.NewOutboxRepository(pool)
+	tx := repository.NewTransactor(pool)
+	svc := service.NewSchedulerService(subRepo, outboxRepo, tx)
+
 	var wg sync.WaitGroup
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		if _, err := run.Tick(ctx); err != nil {
+		if _, err := svc.Tick(ctx); err != nil {
 			t.Error(err)
 		}
 	}()
 	go func() {
 		defer wg.Done()
-		if _, err := run.Tick(ctx); err != nil {
+		if _, err := svc.Tick(ctx); err != nil {
 			t.Error(err)
 		}
 	}()
@@ -79,8 +83,11 @@ func TestJitterWithinBounds(t *testing.T) {
 	}
 
 	before := time.Now()
-	run := scheduler.NewRunner(pool, slog.Default())
-	if _, err := run.Tick(ctx); err != nil {
+	subRepo := repository.NewSubscriptionRepository(pool)
+	outboxRepo := repository.NewOutboxRepository(pool)
+	tx := repository.NewTransactor(pool)
+	svc := service.NewSchedulerService(subRepo, outboxRepo, tx)
+	if _, err := svc.Tick(ctx); err != nil {
 		t.Fatal(err)
 	}
 

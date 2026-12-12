@@ -1,4 +1,4 @@
-package consumer_test
+package controller_test
 
 import (
 	"context"
@@ -8,10 +8,11 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/rayan-ouer/Area/backend/hook/internal/consumer"
+	"github.com/rayan-ouer/Area/backend/hook/internal/controller"
+	"github.com/rayan-ouer/Area/backend/hook/internal/domain"
 	"github.com/rayan-ouer/Area/backend/hook/internal/hooktest"
 	"github.com/rayan-ouer/Area/backend/hook/internal/messaging"
-	"github.com/rayan-ouer/Area/backend/hook/internal/subscription"
+	"github.com/rayan-ouer/Area/backend/hook/internal/repository"
 )
 
 func TestHandleTriggerPolledBaseline(t *testing.T) {
@@ -21,18 +22,26 @@ func TestHandleTriggerPolledBaseline(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	store := subscription.NewStore(pool, 60)
+	subRepo := repository.NewSubscriptionRepository(pool)
+	tx := repository.NewTransactor(pool)
+
 	wfID := uuid.Must(uuid.NewV7())
 	userID := uuid.Must(uuid.NewV7())
 	trigger, _ := json.Marshal(map[string]any{
 		"type":   "github.issue_opened",
 		"config": map[string]any{},
 	})
-	if err := store.UpsertActivated(ctx, messaging.WorkflowLifecycleData{
+	act, err := domain.NewActivation(messaging.WorkflowLifecycleData{
 		WorkflowID: wfID.String(),
 		Version:    1,
 		UserID:     userID.String(),
 		Trigger:    trigger,
+	}, 60)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.InTx(ctx, func(ctx context.Context) error {
+		return subRepo.UpsertActivated(ctx, act)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -65,8 +74,8 @@ func TestHandleTriggerPolledBaseline(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	h := consumer.NewHandler(store, slog.Default())
-	if err := h.HandleDelivery(ctx, payload); err != nil {
+	ec := controller.NewEventController(nil, subRepo, tx, 60, slog.Default())
+	if err := ec.HandleDelivery(ctx, payload); err != nil {
 		t.Fatal(err)
 	}
 
