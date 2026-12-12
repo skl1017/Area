@@ -13,6 +13,7 @@ import (
 // Status is the lifecycle state of a trigger subscription.
 type Status string
 
+// Subscription statuses stored on trigger_subscriptions.
 const (
 	StatusBaseline   Status = "baseline"
 	StatusActive     Status = "active"

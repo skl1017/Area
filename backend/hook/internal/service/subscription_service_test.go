@@ -16,7 +16,7 @@ type fakeSubs struct {
 }
 
 func (f *fakeSubs) UpsertActivated(context.Context, domain.Activation) error { return nil }
-func (f *fakeSubs) DeleteByWorkflow(context.Context, uuid.UUID) error         { return nil }
+func (f *fakeSubs) DeleteByWorkflow(context.Context, uuid.UUID) error        { return nil }
 func (f *fakeSubs) GetByID(_ context.Context, id int64) (*domain.Subscription, error) {
 	return f.byID[id], nil
 }
