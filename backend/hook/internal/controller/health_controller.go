@@ -2,12 +2,14 @@ package controller
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humago"
 )
 
 const healthCheckTimeout = 2 * time.Second
@@ -34,14 +36,55 @@ func (c *HealthController) Addr() string {
 	return c.addr
 }
 
-// Handler returns the HTTP handler for health routes.
+type liveBody struct {
+	Status string `json:"status" enum:"ok" doc:"ok when the process answers."`
+}
+
+type liveOutput struct {
+	Body liveBody
+}
+
+type readyBody struct {
+	Status string            `json:"status" enum:"ok,error"`
+	Checks map[string]string `json:"checks" doc:"One entry per dependency. ok, or error and a short reason."`
+}
+
+type readyOutput struct {
+	Status int `json:"-"`
+	Body   readyBody
+}
+
+// Handler returns the HTTP handler for health routes and the generated OpenAPI UI.
+// Spec: GET /openapi.json. UI: GET /docs.
 func (c *HealthController) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /health/live", func(w http.ResponseWriter, _ *http.Request) {
-		writeHealthJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+	cfg := huma.DefaultConfig("AREA hook-service", "0.1.0")
+	cfg.Info.Description = "Polling scheduler and webhook intake. " +
+		"These routes are not exposed by the gateway."
+	// Keep the JSON body exactly {status} / {status, checks}, without huma's $schema field.
+	cfg.CreateHooks = nil
+	api := humago.New(mux, cfg)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "healthLive",
+		Method:      http.MethodGet,
+		Path:        "/health/live",
+		Summary:     "Liveness",
+		Description: "The process is up. Does not check Postgres or RabbitMQ.",
+		Tags:        []string{"Health"},
+	}, func(context.Context, *struct{}) (*liveOutput, error) {
+		return &liveOutput{Body: liveBody{Status: "ok"}}, nil
 	})
-	mux.HandleFunc("GET /health/ready", func(w http.ResponseWriter, r *http.Request) {
-		results := runHealthChecks(r.Context(), c.checks)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "healthReady",
+		Method:      http.MethodGet,
+		Path:        "/health/ready",
+		Summary:     "Readiness",
+		Description: "200 when every dependency answers, 503 otherwise. The body shape is the same in both cases.",
+		Tags:        []string{"Health"},
+	}, func(ctx context.Context, _ *struct{}) (*readyOutput, error) {
+		results := runHealthChecks(ctx, c.checks)
 		status, code := "ok", http.StatusOK
 		for _, res := range results {
 			if res != "ok" {
@@ -49,8 +92,18 @@ func (c *HealthController) Handler() http.Handler {
 				break
 			}
 		}
-		writeHealthJSON(w, code, map[string]any{"status": status, "checks": results})
+		if results == nil {
+			results = map[string]string{}
+		}
+		return &readyOutput{Status: code, Body: readyBody{Status: status, Checks: results}}, nil
 	})
+
+	if op := api.OpenAPI().Paths["/health/ready"].Get; op != nil && op.Responses["200"] != nil {
+		unavailable := *op.Responses["200"]
+		unavailable.Description = "At least one dependency is unreachable."
+		op.Responses["503"] = &unavailable
+	}
+
 	return mux
 }
 
@@ -108,10 +161,4 @@ func shortenHealthErr(s string) string {
 		return s[:120]
 	}
 	return s
-}
-
-func writeHealthJSON(w http.ResponseWriter, code int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(v)
 }

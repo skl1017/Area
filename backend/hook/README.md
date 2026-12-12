@@ -20,7 +20,7 @@ Plans polling triggers, consumes lifecycle events from workflow-service, and rel
 |----------|----------|---------|-------------|
 | `DATABASE_URL` | yes | — | PostgreSQL URL for `hook_db` |
 | `AMQP_URL` | yes | — | RabbitMQ connection URL |
-| `PORT` | no | `8080` | HTTP port (`/health/live`, `/health/ready`) |
+| `PORT` | no | `8080` | HTTP port (`/health/live`, `/health/ready`, OpenAPI on `/openapi.json`, UI on `/docs`) |
 | `HOOK_DEFAULT_POLL_INTERVAL_SEC` | no | `60` | Poll interval when the trigger has no `pollIntervalSec` |
 
 ## Schema
