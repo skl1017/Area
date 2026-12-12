@@ -1,0 +1,9 @@
+# Context is backend/: send only the Worker and the node library.
+*
+!shared-node
+!worker
+**/*.md
+**/*_test.go
+**/testdata
+worker/Dockerfile*
+worker/docker-compose.yml

@@ -1,10 +1,14 @@
 # syntax=docker/dockerfile:1
+# Build context: backend/ (the Worker imports ../shared-node); what is sent is
+# limited by Dockerfile.dockerignore.
 FROM golang:1.27-alpine AS build
 ENV GOWORK=off CGO_ENABLED=0
-WORKDIR /src
-COPY go.mod go.sum ./
+WORKDIR /src/worker
+COPY shared-node/go.mod /src/shared-node/
+COPY worker/go.mod worker/go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
-COPY . .
+COPY shared-node /src/shared-node
+COPY worker ./
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     go build -trimpath -ldflags "-s -w" -o /out/worker ./cmd/worker
 

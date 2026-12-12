@@ -1,6 +1,9 @@
 services:
   worker:
-    build: .
+    # Context backend/: the Worker builds with ../shared-node.
+    build:
+      context: ..
+      dockerfile: worker/Dockerfile
     restart: unless-stopped
     deploy:
       replicas: 2
