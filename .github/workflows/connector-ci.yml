@@ -35,7 +35,11 @@ jobs:
 
   build:
     name: build connector image
-    needs: [lint, test]
+    # Parallel with lint and test. The compose job waits for every connector
+    # job, so a failed lint still blocks the stack. Sharing one cache scope
+    # with lint would race: both jobs write mode=max at the same time.
+    # scope=connector holds the release layers. Pull requests can restore it
+    # from the base branch and from the default branch.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

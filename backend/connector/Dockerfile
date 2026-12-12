@@ -7,9 +7,15 @@ COPY Cargo.toml Cargo.lock ./
 RUN mkdir src && echo 'fn main() {}' > src/main.rs \
     && cargo build --release --locked && rm -rf src
 
-FROM deps AS lint
+# Clippy uses the dev profile, so it cannot reuse the release artifacts in deps.
+# Compiling dependencies here keeps the release build in the image stage only.
+FROM base AS lint
 RUN rustup component add rustfmt clippy
-COPY rustfmt.toml ./
+COPY Cargo.toml Cargo.lock rustfmt.toml ./
+RUN mkdir src \
+    && echo 'fn main() {}' > src/main.rs \
+    && cargo clippy --all-targets --locked -- -D warnings \
+    && rm -rf src
 COPY src ./src
 COPY migrations ./migrations
 RUN cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings
