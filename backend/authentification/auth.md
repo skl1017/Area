@@ -92,10 +92,61 @@ docker compose exec postgres psql -U postgres -d auth_db \
   -c "UPDATE users SET role = 'admin' WHERE lower(email) = lower('ada@example.com')"
 ```
 
+## Jetons de service (`client_credentials`)
+
+Le Worker agit sans utilisateur connecté (hooks), mais appelle les routes `/internal/*` des autres services, par exemple le token délégué de connector-service. Il s'authentifie donc en son propre nom, avec le grant OAuth2 `client_credentials` (RFC 6749 §4.4). Contrat : [`doc/api/internal/auth.openapi.yaml`](../../doc/api/internal/auth.openapi.yaml).
+
+```
+POST http://auth:8080/internal/oauth/token
+Authorization: Basic base64(worker:<secret>)
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=client_credentials&audience=connector-service&scope=credentials:read
+```
+
+Réponse : `{ access_token, token_type: "Bearer", expires_in: 300, scope }`, sans refresh token. Le JWT est signé avec la même clé que les jetons utilisateur, donc vérifié avec le même JWKS : `sub = svc:worker`, `aud = connector-service`, `scope = credentials:read`.
+
+- **Route interne** : montée sous `/internal`, hors de `PUBLIC_URL`. La gateway ne la route pas et elle n'est pas dans `/doc`.
+- **Le secret n'est pas stocké** : auth-service ne connaît que son empreinte SHA-256 (`WORKER_CLIENT_SECRET_SHA256`). Il hache le secret reçu et compare en temps constant. Un secret aléatoire long n'a pas besoin d'Argon2id, réservé aux mots de passe humains.
+- **Mêmes réponses pour tous les échecs d'identification** : `401 INVALID_CLIENT` (client inconnu, désactivé, mauvais secret, en-tête absent).
+- **Droits** : ce que chaque client peut demander est fixé dans `src/lib/service-clients.ts`. Audience hors liste : `400 INVALID_TARGET` ; scope hors liste pour cette audience : `400 INVALID_SCOPE`.
+
+| Client   | Audience            | Scopes             |
+| -------- | ------------------- | ------------------ |
+| `worker` | `connector-service` | `credentials:read` |
+| `worker` | `workflow-service`  | `workflows:read`   |
+
+Ajouter un client : une entrée dans `CLIENTS`, une variable `<CLIENT>_CLIENT_SECRET_SHA256` dans `src/lib/env.ts`, puis dans `.env.example`, Compose et Dokploy.
+
+Générer un secret et son empreinte :
+
+```sh
+secret=$(openssl rand -base64 32)
+printf %s "$secret" | sha256sum   # → WORKER_CLIENT_SECRET_SHA256 (auth-service)
+echo "$secret"                    # → secret du Worker, jamais donné à auth-service
+```
+
+Côté Go, `golang.org/x/oauth2/clientcredentials` gère l'appel, le cache et le renouvellement avant expiration :
+
+```go
+cfg := clientcredentials.Config{
+	ClientID:       "worker",
+	ClientSecret:   secret,
+	TokenURL:       "http://auth:8080/internal/oauth/token",
+	Scopes:         []string{"credentials:read"},
+	EndpointParams: url.Values{"audience": {"connector-service"}},
+	AuthStyle:      oauth2.AuthStyleInHeader,
+}
+httpClient := cfg.Client(ctx) // ajoute Authorization: Bearer <jeton de service>
+```
+
+Un `Config` par audience : un jeton ne vaut que pour un service.
+
 ## Configuration
 
 | Variable (`.env` racine / Dokploy)                   | Dans le conteneur                          | Rôle                                                                                                                                               |
 | ---------------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AUTH_WORKER_CLIENT_SECRET_SHA256`                   | `WORKER_CLIENT_SECRET_SHA256`              | empreinte SHA-256 (hex) du secret du Worker. Vide : client désactivé (warning au démarrage). Mal formée : le service refuse de démarrer            |
 | `AUTH_GOOGLE_CLIENT_ID`, `AUTH_GOOGLE_CLIENT_SECRET` | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | les deux ou aucun. Aucun : login Google désactivé (warning au démarrage). Un seul : le service refuse de démarrer                                  |
 | `AUTH_OIDC_REDIRECT_URIS`                            | `OIDC_REDIRECT_URIS`                       | liste blanche des `redirectUri` clients, séparées par des virgules, comparées exactement. Défaut : `${WEB_URL}/auth/callback,area://auth/callback` |
 

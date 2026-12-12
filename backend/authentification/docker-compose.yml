@@ -12,6 +12,9 @@ services:
       GOOGLE_CLIENT_ID: ${AUTH_GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${AUTH_GOOGLE_CLIENT_SECRET:-}
       OIDC_REDIRECT_URIS: ${AUTH_OIDC_REDIRECT_URIS:-}
+      # Empty: the worker service client is disabled. `make dev` sets the hash
+      # of a development secret (backend/docker-compose.override.yml).
+      WORKER_CLIENT_SECRET_SHA256: ${AUTH_WORKER_CLIENT_SECRET_SHA256:-}
     depends_on:
       postgres:
         condition: service_healthy

@@ -14,6 +14,9 @@ export default defineConfig({
       // Answered by the fake Google of test/fake-oidc.ts (stubbed fetch).
       GOOGLE_CLIENT_ID: "test-client",
       GOOGLE_CLIENT_SECRET: "test-secret",
+      // SHA-256 of "test-worker-secret" (test/service-token.test.ts).
+      WORKER_CLIENT_SECRET_SHA256:
+        "4525f717dfd17fe2ebd15b3ef2105ae3dc6224ca7fd55bb200eaefdb3a1604cb",
     },
     // Argon2id hashes take tens of milliseconds each.
     testTimeout: 20_000,

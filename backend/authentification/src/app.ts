@@ -3,6 +3,7 @@ import { PUBLIC_BASE_PATH, PUBLIC_ORIGIN } from "./lib/env.js";
 import { createRouter, notFound, onError } from "./lib/openapi.js";
 import { account } from "./routes/account.js";
 import { health } from "./routes/health.js";
+import { internal } from "./routes/internal.js";
 import { keys } from "./routes/keys.js";
 import { oidc } from "./routes/oidc.js";
 import { session } from "./routes/session.js";
@@ -23,6 +24,10 @@ app.route(publicRoot, oidc);
 // Fixed path, outside PUBLIC_URL: the gateway routes /.well-known/jwks.json
 // to auth-service as is.
 app.route("/.well-known", keys);
+
+// Service-to-service routes, outside PUBLIC_URL: the gateway never routes
+// them, only the Docker network reaches them.
+app.route("/internal", internal);
 
 // Public contract of auth-service, aggregated by the gateway on /api/docs.
 // OpenAPI 3.1 to stay compatible with doc/api/v0/auth.openapi.yaml.
