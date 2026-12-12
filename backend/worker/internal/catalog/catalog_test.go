@@ -17,7 +17,7 @@ type recorder struct {
 	msg           amqp.Publishing
 }
 
-func (r *recorder) Publish(_ context.Context, exchange, key string, msg amqp.Publishing) error {
+func (r *recorder) Publish(_ context.Context, exchange, key string, _ bool, msg amqp.Publishing) error {
 	r.exchange, r.key, r.msg = exchange, key, msg
 	return nil
 }

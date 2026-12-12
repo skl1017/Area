@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
+	"time"
 
 	amqp "github.com/rabbitmq/amqp091-go"
 
@@ -43,10 +45,11 @@ func Build() (Announced, error) {
 }
 
 type publisher interface {
-	Publish(ctx context.Context, exchange, key string, msg amqp.Publishing) error
+	Publish(ctx context.Context, exchange, key string, mandatory bool, msg amqp.Publishing) error
 }
 
-// Announce publishes a in a catalog.announced envelope, with confirm.
+// Announce publishes a in a catalog.announced envelope, with confirm. It is
+// not mandatory: an event with no subscriber yet is not an error.
 func Announce(ctx context.Context, pub publisher, a Announced) error {
 	env, err := message.New(Type, a)
 	if err != nil {
@@ -56,9 +59,39 @@ func Announce(ctx context.Context, pub publisher, a Announced) error {
 	if err != nil {
 		return err
 	}
-	return pub.Publish(ctx, broker.ExchangeEvents, Type, amqp.Publishing{
+	return pub.Publish(ctx, broker.ExchangeEvents, Type, false, amqp.Publishing{
 		MessageId: env.MessageID,
 		Type:      Type,
 		Body:      body,
 	})
+}
+
+// Delays between two announce attempts.
+const (
+	minRetry = 5 * time.Second
+	maxRetry = time.Minute
+)
+
+// AnnounceUntilDone announces a, and retries with a capped backoff until it is
+// confirmed or ctx is done. It never stops the Worker from consuming jobs: a
+// late catalog delays the builder, a stopped consumer delays every run.
+func AnnounceUntilDone(ctx context.Context, pub publisher, a Announced, logger *slog.Logger) {
+	delay := minRetry
+	for {
+		err := Announce(ctx, pub, a)
+		if err == nil {
+			logger.Info("catalog announced", "catalog_hash", a.Catalog.CatalogHash)
+			return
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		logger.Warn("catalog announce failed", "error", err, "retry_in", delay.String())
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(delay):
+		}
+		delay = min(delay*2, maxRetry)
+	}
 }

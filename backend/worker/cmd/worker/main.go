@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -83,7 +84,8 @@ func main() {
 }
 
 // session is what the Worker does on each RabbitMQ connection: declare the
-// topology, announce the catalog, then consume until the connection is lost.
+// topology, then announce the catalog in the background and consume until the
+// connection or the publish channel is lost.
 func session(ctx context.Context, conn *amqp.Connection, announced catalog.Announced, consumer *jobs.Consumer, logger *slog.Logger) error {
 	ch, err := conn.Channel()
 	if err != nil {
@@ -101,10 +103,11 @@ func session(ctx context.Context, conn *amqp.Connection, announced catalog.Annou
 	}
 	defer func() { _ = pub.Close() }()
 
-	if err := catalog.Announce(ctx, pub, announced); err != nil {
-		return fmt.Errorf("announce catalog: %w", err)
-	}
-	logger.Info("catalog announced", "catalog_hash", announced.Catalog.CatalogHash)
+	announceCtx, stopAnnounce := context.WithCancel(ctx)
+	var announcing sync.WaitGroup
+	announcing.Go(func() { catalog.AnnounceUntilDone(announceCtx, pub, announced, logger) })
+	defer announcing.Wait()
+	defer stopAnnounce()
 
 	return consumer.Run(ctx, conn, pub)
 }

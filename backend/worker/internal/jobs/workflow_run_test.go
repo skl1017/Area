@@ -27,17 +27,20 @@ func (a *ack) Reject(_ uint64, requeue bool) error { return a.Nack(0, false, req
 type fakePublisher struct {
 	err           error
 	exchange, key string
+	mandatory     bool
 	msg           amqp.Publishing
 	published     bool
 }
 
-func (p *fakePublisher) Publish(_ context.Context, exchange, key string, msg amqp.Publishing) error {
+func (p *fakePublisher) Publish(_ context.Context, exchange, key string, mandatory bool, msg amqp.Publishing) error {
 	if p.err != nil {
 		return p.err
 	}
-	p.exchange, p.key, p.msg, p.published = exchange, key, msg, true
+	p.exchange, p.key, p.mandatory, p.msg, p.published = exchange, key, mandatory, msg, true
 	return nil
 }
+
+func (p *fakePublisher) Done() <-chan struct{} { return nil }
 
 // The job workflow-service publishes (WorkflowTestRunner), example of
 // doc/api/v0/jobs.asyncapi.yaml.
@@ -63,9 +66,14 @@ const validJob = `{
 
 func deliver(t *testing.T, handler Handler, pub *fakePublisher, body string) *ack {
 	t.Helper()
+	return deliverCtx(t, context.Background(), handler, pub, body)
+}
+
+func deliverCtx(t *testing.T, ctx context.Context, handler Handler, pub *fakePublisher, body string) *ack {
+	t.Helper()
 	a := &ack{}
 	c := NewConsumer(handler, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	c.handle(context.Background(), pub, amqp.Delivery{
+	c.handle(ctx, pub, amqp.Delivery{
 		Acknowledger: a,
 		MessageId:    "m1",
 		Headers:      amqp.Table{"x-other": "kept"},
@@ -119,7 +127,7 @@ func TestInvalidJobGoesToDead(t *testing.T) {
 			if !a.acked || a.nacked {
 				t.Errorf("settled %+v: want acked after the move to q.dead", a)
 			}
-			if pub.exchange != "area.dlx" || pub.key != "q.dead" || string(pub.msg.Body) != body {
+			if pub.exchange != "area.dlx" || pub.key != "q.dead" || !pub.mandatory || string(pub.msg.Body) != body {
 				t.Errorf("published %q to %s/%s, want the original body on area.dlx/q.dead", pub.msg.Body, pub.exchange, pub.key)
 			}
 			if pub.msg.Headers["x-area-error"] == "" || pub.msg.Headers["x-other"] != "kept" || pub.msg.MessageId != "m1" {
@@ -139,6 +147,33 @@ func TestFailedJobGoesToDead(t *testing.T) {
 	}
 	if pub.msg.Headers["x-area-error"] != "boom" {
 		t.Errorf("x-area-error = %v", pub.msg.Headers["x-area-error"])
+	}
+}
+
+// One bad job never takes the Worker down: a panic sends it to q.dead.
+func TestPanickingJobGoesToDead(t *testing.T) {
+	handler := func(context.Context, Job) error { panic("nil map") }
+	pub := &fakePublisher{}
+	a := deliver(t, handler, pub, validJob)
+
+	if !a.acked || a.nacked || pub.key != "q.dead" {
+		t.Errorf("settled %+v, published to %q", a, pub.key)
+	}
+	if pub.msg.Headers["x-area-error"] != "panic: nil map" {
+		t.Errorf("x-area-error = %v", pub.msg.Headers["x-area-error"])
+	}
+}
+
+// A job cancelled because the session was lost is left to redelivery, not
+// sent to q.dead.
+func TestCancelledJobIsNotSettled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	handler := func(ctx context.Context, _ Job) error { cancel(); return ctx.Err() }
+	pub := &fakePublisher{}
+	a := deliverCtx(t, ctx, handler, pub, validJob)
+
+	if a.acked || a.nacked || pub.published {
+		t.Errorf("settled %+v, published %v: want nothing", a, pub.published)
 	}
 }
 

@@ -49,10 +49,21 @@ func TestDeclare(t *testing.T) {
 	// The same arguments as run-service (app/topology.py), or RabbitMQ refuses
 	// the second declaration with PRECONDITION_FAILED.
 	quorumOnly := amqp.Table{"x-queue-type": "quorum"}
-	for _, q := range []string{"q.workflow.run", "q.dead"} {
-		if !reflect.DeepEqual(r.queues[q], quorumOnly) {
-			t.Errorf("%s args = %v, want %v", q, r.queues[q], quorumOnly)
-		}
+	if !reflect.DeepEqual(r.queues["q.dead"], quorumOnly) {
+		t.Errorf("q.dead args = %v, want %v", r.queues["q.dead"], quorumOnly)
+	}
+	// Past the delivery limit, a job goes to q.dead instead of being dropped
+	// (doc/api/v0/jobs.asyncapi.yaml).
+	jobArgs := amqp.Table{
+		"x-queue-type":              "quorum",
+		"x-delivery-limit":          20,
+		"x-dead-letter-exchange":    "area.dlx",
+		"x-dead-letter-routing-key": "q.dead",
+		"x-dead-letter-strategy":    "at-least-once",
+		"x-overflow":                "reject-publish",
+	}
+	if !reflect.DeepEqual(r.queues["q.workflow.run"], jobArgs) {
+		t.Errorf("q.workflow.run args = %v, want %v", r.queues["q.workflow.run"], jobArgs)
 	}
 	if len(r.queues) != 2 {
 		t.Errorf("queues = %v: the retry queues belong to T057", r.queues)

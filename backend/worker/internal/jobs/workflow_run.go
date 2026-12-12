@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -25,8 +26,12 @@ const (
 	// Prefetch is the number of unacked jobs a Worker holds at once.
 	Prefetch = 10
 	// drainTimeout bounds the wait for the jobs in progress at shutdown;
-	// the ones still running are redelivered to another Worker.
+	// the ones still running are then cancelled and redelivered to another
+	// Worker.
 	drainTimeout = 10 * time.Second
+	// abandonTimeout bounds the wait for cancelled jobs to return, so the
+	// next session does not run them a second time alongside.
+	abandonTimeout = 10 * time.Second
 	// errorHeader carries, on a message sent to q.dead, why it was.
 	errorHeader = "x-area-error"
 )
@@ -58,7 +63,9 @@ type Job struct {
 type Handler func(ctx context.Context, job Job) error
 
 type publisher interface {
-	Publish(ctx context.Context, exchange, key string, msg amqp.Publishing) error
+	Publish(ctx context.Context, exchange, key string, mandatory bool, msg amqp.Publishing) error
+	// Done is closed once the publisher can no longer publish.
+	Done() <-chan struct{}
 }
 
 // Consumer consumes q.workflow.run, one connection at a time.
@@ -72,7 +79,9 @@ func NewConsumer(handler Handler, logger *slog.Logger) *Consumer {
 }
 
 // Run consumes on its own channel of conn until ctx is done (nil, after the
-// jobs in progress are over) or the channel is lost (error).
+// jobs in progress are over) or the consume channel or pub is lost (error,
+// after the jobs in progress are cancelled). It never returns while its jobs
+// run, unless they ignore their cancellation.
 func (c *Consumer) Run(ctx context.Context, conn *amqp.Connection, pub publisher) error {
 	ch, err := conn.Channel()
 	if err != nil {
@@ -89,20 +98,37 @@ func (c *Consumer) Run(ctx context.Context, conn *amqp.Connection, pub publisher
 	}
 	c.logger.Info("consuming", "queue", broker.QueueWorkflowRun, "prefetch", Prefetch)
 
-	// Jobs are not cancelled by the shutdown: they get drainTimeout to finish
-	// and be acked.
-	jobCtx := context.WithoutCancel(ctx)
+	// Jobs are not cancelled by the shutdown, which gives them drainTimeout
+	// to finish and be acked; they are cancelled when the session is lost.
+	jobCtx, cancelJobs := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancelJobs()
 	var inFlight sync.WaitGroup
+	// abandon cancels the jobs in progress, which the broker redelivers, and
+	// waits for them to return.
+	abandon := func() {
+		cancelJobs()
+		if !wait(&inFlight, abandonTimeout) {
+			c.logger.Error("cancelled jobs still running, they may run twice")
+		}
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			_ = ch.Cancel(tag, false)
-			c.drain(&inFlight)
+			if !wait(&inFlight, drainTimeout) {
+				c.logger.Warn("jobs still running at shutdown, left to redelivery")
+				abandon()
+			}
 			return nil
+		case <-pub.Done():
+			// Without a publisher, no job can go to q.dead.
+			abandon()
+			return errors.New("publish channel closed")
 		case d, ok := <-deliveries:
 			if !ok {
 				// The jobs in progress can no longer be acked: the broker
-				// redelivers them, and the caller reconnects without waiting.
+				// redelivers them.
+				abandon()
 				return errors.New("delivery channel closed")
 			}
 			// One goroutine per job (at most Prefetch): a lost connection is
@@ -112,7 +138,8 @@ func (c *Consumer) Run(ctx context.Context, conn *amqp.Connection, pub publisher
 	}
 }
 
-func (c *Consumer) drain(inFlight *sync.WaitGroup) {
+// wait reports whether every job of inFlight returned within timeout.
+func wait(inFlight *sync.WaitGroup, timeout time.Duration) bool {
 	done := make(chan struct{})
 	go func() {
 		inFlight.Wait()
@@ -120,14 +147,23 @@ func (c *Consumer) drain(inFlight *sync.WaitGroup) {
 	}()
 	select {
 	case <-done:
-	case <-time.After(drainTimeout):
-		c.logger.Warn("jobs still running at shutdown, left to redelivery")
+		return true
+	case <-time.After(timeout):
+		return false
 	}
 }
 
 // handle settles one delivery: ack once handled, q.dead when it is invalid or
-// its handling failed (no retry queue before T057), never a requeue loop.
+// its handling failed or panicked (no retry queue before T057), never a
+// requeue loop. A job cancelled with ctx is not settled: the broker
+// redelivers it.
 func (c *Consumer) handle(ctx context.Context, pub publisher, d amqp.Delivery) {
+	defer func() {
+		if r := recover(); r != nil {
+			c.logger.Error("job panicked", "panic", r, "message_id", d.MessageId, "stack", string(debug.Stack()))
+			c.deadLetter(ctx, pub, d, fmt.Errorf("panic: %v", r))
+		}
+	}()
 	job, err := Decode(d.Body)
 	if err != nil {
 		c.logger.Warn("invalid job", "error", err, "message_id", d.MessageId)
@@ -138,6 +174,10 @@ func (c *Consumer) handle(ctx context.Context, pub publisher, d amqp.Delivery) {
 	log := c.logger.With("run_id", job.Run.RunID, "message_id", job.Envelope.MessageID)
 
 	if err := c.handler(ctx, job); err != nil {
+		if ctx.Err() != nil {
+			log.Warn("job cancelled, left to redelivery", "error", err)
+			return
+		}
 		log.Error("job failed", "error", err)
 		c.deadLetter(ctx, pub, d, err)
 		return
@@ -149,14 +189,15 @@ func (c *Consumer) handle(ctx context.Context, pub publisher, d amqp.Delivery) {
 }
 
 // deadLetter moves the message to q.dead, then acks it. If the move is not
-// confirmed, the message goes back to its queue instead of being lost.
+// confirmed, or no queue received it (mandatory publish), the message goes
+// back to its queue instead of being lost.
 func (c *Consumer) deadLetter(ctx context.Context, pub publisher, d amqp.Delivery, cause error) {
 	headers := maps.Clone(d.Headers)
 	if headers == nil {
 		headers = amqp.Table{}
 	}
 	headers[errorHeader] = cause.Error()
-	err := pub.Publish(ctx, broker.ExchangeDLX, broker.QueueDead, amqp.Publishing{
+	err := pub.Publish(ctx, broker.ExchangeDLX, broker.QueueDead, true, amqp.Publishing{
 		ContentType: d.ContentType,
 		MessageId:   d.MessageId,
 		Type:        d.Type,

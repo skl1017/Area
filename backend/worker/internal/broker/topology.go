@@ -32,6 +32,24 @@ type queue struct {
 // (run-service declares q.dead too), or RabbitMQ refuses with PRECONDITION_FAILED.
 func quorum() amqp.Table { return amqp.Table{"x-queue-type": "quorum"} }
 
+// DeliveryLimit is the number of deliveries of a job after which the broker
+// stops requeueing it: it is the RabbitMQ 4 default, written down here.
+const DeliveryLimit = 20
+
+// jobQueue is a quorum queue whose jobs past DeliveryLimit (a job that keeps
+// crashing its Worker, for instance) go to q.dead instead of being dropped.
+// Without the last two arguments, a quorum queue dead-letters at most once.
+func jobQueue() amqp.Table {
+	return amqp.Table{
+		"x-queue-type":              "quorum",
+		"x-delivery-limit":          DeliveryLimit,
+		"x-dead-letter-exchange":    ExchangeDLX,
+		"x-dead-letter-routing-key": QueueDead,
+		"x-dead-letter-strategy":    "at-least-once",
+		"x-overflow":                "reject-publish",
+	}
+}
+
 var exchanges = []exchange{
 	{ExchangeJobs, amqp.ExchangeDirect},
 	{ExchangeEvents, amqp.ExchangeTopic},
@@ -40,7 +58,7 @@ var exchanges = []exchange{
 
 var queues = []queue{
 	{QueueDead, quorum(), []binding{{ExchangeDLX, QueueDead}}},
-	{QueueWorkflowRun, quorum(), []binding{
+	{QueueWorkflowRun, jobQueue(), []binding{
 		{ExchangeJobs, KeyWorkflowRun},
 		// Return from the retry queues (T057), which dead-letter on area.dlx
 		// with the original queue as routing key.
