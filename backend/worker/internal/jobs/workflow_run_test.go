@@ -66,10 +66,10 @@ const validJob = `{
 
 func deliver(t *testing.T, handler Handler, pub *fakePublisher, body string) *ack {
 	t.Helper()
-	return deliverCtx(t, context.Background(), handler, pub, body)
+	return deliverCtx(context.Background(), t, handler, pub, body)
 }
 
-func deliverCtx(t *testing.T, ctx context.Context, handler Handler, pub *fakePublisher, body string) *ack {
+func deliverCtx(ctx context.Context, t *testing.T, handler Handler, pub *fakePublisher, body string) *ack {
 	t.Helper()
 	a := &ack{}
 	c := NewConsumer(handler, slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -170,7 +170,7 @@ func TestCancelledJobIsNotSettled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	handler := func(ctx context.Context, _ Job) error { cancel(); return ctx.Err() }
 	pub := &fakePublisher{}
-	a := deliverCtx(t, ctx, handler, pub, validJob)
+	a := deliverCtx(ctx, t, handler, pub, validJob)
 
 	if a.acked || a.nacked || pub.published {
 		t.Errorf("settled %+v, published %v: want nothing", a, pub.published)
