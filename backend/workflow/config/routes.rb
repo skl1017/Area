@@ -7,6 +7,8 @@ Rails.application.routes.draw do
   scope "/api/v1" do
     resources :workflows, only: %i[index show create update destroy] do
       member do
+        post :enable
+        post :disable
         post :test
       end
     end

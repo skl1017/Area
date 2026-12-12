@@ -7,7 +7,7 @@ class OutboxRelayTest < ActiveSupport::TestCase
     end
   end
 
-  FakeChannel = Struct.new(:exchange) do
+  FakeChannel = Struct.new(:jobs_exchange, :events_exchange) do
     def confirm_select; end
 
     def wait_for_confirms
@@ -21,7 +21,11 @@ class OutboxRelayTest < ActiveSupport::TestCase
     def close; end
 
     def direct(_name, durable:)
-      exchange
+      jobs_exchange
+    end
+
+    def topic(_name, durable:)
+      events_exchange
     end
   end
 
@@ -33,17 +37,40 @@ class OutboxRelayTest < ActiveSupport::TestCase
       payload: payload
     )
 
-    exchange = FakeExchange.new([])
-    channel = FakeChannel.new(exchange)
+    jobs_exchange = FakeExchange.new([])
+    channel = FakeChannel.new(jobs_exchange, FakeExchange.new([]))
     fake_connection = Object.new
     fake_connection.define_singleton_method(:create_channel) { channel }
 
     original_connection = Rabbitmq.method(:connection)
     Rabbitmq.define_singleton_method(:connection) { fake_connection }
     OutboxRelay.drain_once!
-    assert_equal 1, exchange.messages.length
-    assert_equal payload.to_json, exchange.messages.first[0]
-    assert_equal "workflow.run", exchange.messages.first[1][:routing_key]
+    assert_equal 1, jobs_exchange.messages.length
+    assert_equal payload.to_json, jobs_exchange.messages.first[0]
+    assert_equal "workflow.run", jobs_exchange.messages.first[1][:routing_key]
+    assert row.reload.sent_at.present?
+  ensure
+    Rabbitmq.define_singleton_method(:connection, original_connection)
+  end
+
+  test "drain_once publishes lifecycle events on area.events topic" do
+    payload = { "type" => "workflow.activated" }
+    row = Outbox.create!(
+      exchange: "area.events",
+      routing_key: "workflow.activated",
+      payload: payload
+    )
+
+    events_exchange = FakeExchange.new([])
+    channel = FakeChannel.new(FakeExchange.new([]), events_exchange)
+    fake_connection = Object.new
+    fake_connection.define_singleton_method(:create_channel) { channel }
+
+    original_connection = Rabbitmq.method(:connection)
+    Rabbitmq.define_singleton_method(:connection) { fake_connection }
+    OutboxRelay.drain_once!
+    assert_equal 1, events_exchange.messages.length
+    assert_equal "workflow.activated", events_exchange.messages.first[1][:routing_key]
     assert row.reload.sent_at.present?
   ensure
     Rabbitmq.define_singleton_method(:connection, original_connection)

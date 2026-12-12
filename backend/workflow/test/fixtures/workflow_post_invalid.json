@@ -1,0 +1,16 @@
+{
+  "name": "",
+  "trigger": {
+    "type": "github.issue_opened",
+    "connectionId": "not-a-uuid",
+    "config": { "repo": "acme/api" }
+  },
+  "nodes": [
+    {
+      "id": "1bad",
+      "type": "discord.send_message",
+      "config": { "content": "Hello" }
+    }
+  ],
+  "edges": [{ "from": "trigger", "to": "node_1" }]
+}

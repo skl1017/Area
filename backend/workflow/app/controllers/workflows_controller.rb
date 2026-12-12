@@ -57,6 +57,18 @@ class WorkflowsController < ApplicationController
     head :no_content
   end
 
+  def enable
+    workflow = find_owned_workflow!
+    workflow.enable!
+    render json: WorkflowSerializer.workflow(workflow.reload)
+  end
+
+  def disable
+    workflow = find_owned_workflow!
+    workflow.disable!
+    render json: WorkflowSerializer.workflow(workflow.reload)
+  end
+
   def test
     workflow = find_owned_workflow!
     payload = parse_optional_body
