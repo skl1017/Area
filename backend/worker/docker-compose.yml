@@ -6,16 +6,27 @@ services:
       dockerfile: worker/Dockerfile
     restart: unless-stopped
     deploy:
-      replicas: 2
+      replicas: ${WORKER_REPLICAS:-2}
     environment:
       PORT: "8080"
       AMQP_URL: amqp://${RABBITMQ_USER:-area}:${RABBITMQ_PASSWORD:-area}@rabbitmq:5672/
+      WORKER_PREFETCH: ${WORKER_PREFETCH:-10}
       # Service token (client_credentials) to call the /internal/* routes.
       AUTH_TOKEN_URL: http://auth:8080/internal/oauth/token
       CONNECTOR_URL: http://connector:8080
+      WORKFLOW_URL: http://workflow:8080
       SERVICE_CLIENT_SECRET: ${WORKER_CLIENT_SECRET:-}
+    # Covers the drain of the jobs in progress (40 s) and their cancellation.
+    stop_grace_period: 1m
+    # A job consumed before these can answer would fail.
     depends_on:
       rabbitmq:
+        condition: service_healthy
+      auth:
+        condition: service_healthy
+      workflow:
+        condition: service_healthy
+      connector:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8080/health/ready"]

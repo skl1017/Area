@@ -315,7 +315,7 @@ Enveloppe commune, décrite par un JSON Schema versionné dans `area-messaging` 
 ### Garanties
 
 - Publication : publisher confirms et transactional outbox dans hook-service et workflow-service. Le message est écrit en base dans la même transaction que l'état, puis relayé vers RabbitMQ.
-- Consommation : ack manuel après publication des événements, `prefetch` de 10 par Worker, livraison at-least-once.
+- Consommation : ack manuel après publication des événements, `prefetch` de 10 par Worker (`WORKER_PREFETCH`), livraison at-least-once.
 - Idempotence : `runId` unique (run-service ignore un doublon) ; le Worker dédoublonne les nodes sur `runId:nodeId`, et chaque node envoie au fournisseur une clé par item, `runId:nodeId:n` (`n` = rang de l'item dans le run), pour que deux items d'un même run ne se confondent pas. À la relivraison, le Worker lit le checkpoint (`GET /internal/runs/{runId}/checkpoint`) et saute les nodes déjà `succeeded` en réutilisant leurs items.
 - Retries : erreur retryable → republication vers `q.retry.<délai>` avec `attempt + 1` (5 s, 30 s, 5 min) ; au-delà de trois tentatives → `q.dead` et run `failed`. Erreur non retryable → échec immédiat.
 
@@ -468,7 +468,7 @@ Traefik proposé : configuration par labels Docker, rate limiting et healthcheck
 | connector-service | 1 | postgres, auth | `/health/ready` |
 | workflow-service | 1 | postgres, rabbitmq, auth | `/health/ready` |
 | hook-service | 1, ou N grâce à SKIP LOCKED | postgres, rabbitmq | `/health/ready` |
-| worker | 2 par défaut, `--scale worker=N` | rabbitmq, auth | `/health/ready` (connexion AMQP) |
+| worker | 2 par défaut, `WORKER_REPLICAS=N` ou `--scale worker=N` | rabbitmq, auth | `/health/ready` (connexion AMQP) |
 | run-service | 1 | postgres, rabbitmq | `/health/ready` |
 | postgres | 1 | — | `pg_isready` ; un script d'init crée une base par service |
 | rabbitmq (management) | 1 | — | `rabbitmq-diagnostics ping` ; `definitions.json` déclare exchanges et queues |
