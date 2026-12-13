@@ -44,10 +44,32 @@ module AuthTestHelper
   end
 end
 
+module CatalogTestHelper
+  HASH_A = "sha256:#{"1" * 64}".freeze
+  HASH_B = "sha256:#{"2" * 64}".freeze
+
+  module_function
+
+  # The catalog.announced envelope of test/fixtures/catalog_announced.json,
+  # with an optional other catalogHash.
+  def announced(hash: HASH_A, at: "2026-12-10T10:00:00.000Z")
+    envelope = JSON.parse(Rails.root.join("test/fixtures/catalog_announced.json").read)
+    envelope["data"]["catalog"]["catalogHash"] = hash
+    envelope["occurredAt"] = at
+    envelope
+  end
+
+  def store_catalog!(hash: HASH_A, at: Time.utc(2026, 12, 10, 10))
+    data = announced(hash:)["data"]
+    CatalogSnapshot.record!(catalog: data["catalog"], translations: data["translations"], announced_at: at)
+  end
+end
+
 class ActiveSupport::TestCase
   parallelize(workers: 1)
 
   setup do
+    CatalogSnapshot.delete_all
     Outbox.delete_all
     WorkflowVersion.delete_all
     Workflow.delete_all

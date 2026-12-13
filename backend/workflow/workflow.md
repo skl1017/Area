@@ -1,8 +1,8 @@
 # workflow-service — chemin des données
 
-Ce service **enregistre** les workflows.
+Ce service **enregistre** les workflows et **sert le catalogue** annoncé par le Worker.
 
-Les routes publiques sont sous `/api/v1/workflows`. Toutes demandent `Authorization: Bearer <JWT>`. Le `sub` du jeton est le `user_id`. Un workflow d'un autre utilisateur répond **404**, jamais 403.
+Les routes des workflows sont sous `/api/v1/workflows`. Toutes demandent `Authorization: Bearer <JWT>`. Le `sub` du jeton est le `user_id`. Un workflow d'un autre utilisateur répond **404**, jamais 403.
 
 ## Créer ou modifier
 
@@ -40,6 +40,8 @@ Toutes les erreurs volontaires sont du JSON `application/problem+json` avec un `
 | JSON illisible, champs manquants, `limit` hors 1–100, curseur illisible, `triggerData` qui n'est pas un objet | 422 | `VALIDATION_FAILED` |
 | Graphe invalide (cycle, fusion, condition dans une branche, etc.) | 422 | `WORKFLOW_INVALID` |
 | Test d'un workflow `status = needs_update` | 409 | `WORKFLOW_NEEDS_UPDATE` |
+| Catalogue ou libellés demandés avant la première annonce d'un Worker | 503 (+ `Retry-After: 5`) | `CATALOG_UNAVAILABLE` |
+| Locale de `/api/v1/catalog/i18n/{locale}` autre que `en` ou `fr` | 422 | `VALIDATION_FAILED` (`path.locale`) |
 
 `VALIDATION_FAILED` porte un tableau `errors` (`location`, `code`, `message`), par exemple `body.name` ou `query.cursor`.
 
@@ -82,3 +84,28 @@ Réponse : **202**, en-tête `Location: /api/v1/runs/{runId}`, corps `{ runId, w
 `OutboxRelay` est un thread démarré si `OUTBOX_RELAY=true` (pas en environnement de test Rails). Toutes les secondes il prend jusqu'à 100 lignes `sent_at` NULL (`FOR UPDATE SKIP LOCKED`), publie sur l'exchange durable `area.jobs`, attend la confirmation du broker, puis remplit `sent_at`.
 
 Le run n'est visible et marqué `test` côté `GET /runs` qu'à réception d'un événement `run.*`, qui porte toujours `mode` (contrat `doc/api/v0/run.asyncapi.yaml`, T042 #127). Le contrat prévoit que ce service publie aussi `run.queued` dans la même transaction d'outbox que le `workflow.run` ; ce n'est pas encore implémenté.
+
+## Catalogue
+
+Le catalogue n'est jamais écrit ici : le Worker le génère depuis le registre `area-nodes` et l'annonce par `catalog.announced` à chaque connexion à RabbitMQ (contrat `doc/api/v0/catalog.asyncapi.yaml`). Ce service le stocke et le sert, **sans authentification**.
+
+```mermaid
+flowchart LR
+  worker[Worker] -->|"area.events / catalog.announced"| queue[(q.workflow.catalog)]
+  queue --> consumer[CatalogConsumer]
+  consumer -->|"si le hash change"| db[(catalog_snapshots)]
+  db --> about["GET /about.json"]
+  db --> catalog["GET /api/v1/catalog"]
+  db --> i18n["GET /api/v1/catalog/i18n/{locale}"]
+```
+
+1. `q.workflow.catalog` (quorum) est déclarée par le Worker **et** par ce service, avec les mêmes arguments. Une annonce faite avant le premier démarrage de workflow-service attend donc dans la queue.
+2. `CatalogConsumer` est un thread démarré par Puma (`after_booted` dans `config/puma.rb`) si `CATALOG_CONSUMER=true` : jamais dans `rails db:prepare`, une console ou les tests. Il s'abonne en ack manuel, prefetch 1. Un superviseur vérifie chaque seconde que la connexion, le channel et le consumer sont vivants, et se réabonne avec un backoff (1 s → 30 s) sinon : broker injoignable au démarrage, channel fermé, consumer annulé par le broker. Après une coupure réseau, Bunny restaure lui-même la queue et le consumer.
+3. Un message est validé (`type`, `occurredAt`, `schemaVersion` `1.0`, format de `catalogHash`, `services`, libellés `en` et `fr`). Invalide : il est loggé et rejeté sans requeue, le Worker le réannoncera. Base indisponible : le message reste non acké et l'écriture est réessayée avec un backoff (1 s → 30 s), pour ne pas épuiser la limite de livraisons de la queue quorum.
+4. `CatalogSnapshot.record!` : un hash déjà stocké ne fait rien (un réplica resté sur l'ancienne version qui se reconnecte ne ramène pas son catalogue) ; un nouveau hash est inséré avec l'`occurredAt` de l'annonce. Le catalogue servi est celui dont `announced_at` est le plus récent, quel que soit l'ordre de stockage. Limite assumée : après un rollback vers un catalogue déjà servi, le plus récent reste servi jusqu'à l'annonce d'un nouveau hash.
+
+Endpoints :
+
+- `GET /api/v1/catalog` : le catalogue tel qu'annoncé. `ETag: "<catalogHash>"`, `Cache-Control: no-cache`. Avec `If-None-Match` égal (`W/` accepté, liste et `*` aussi) : **304**, sans lire le catalogue en base.
+- `GET /api/v1/catalog/i18n/{locale}` : les libellés de `en` ou `fr`, même ETag, même 304.
+- `GET /about.json` : format du sujet AREA, construit par `AboutDocument`. Chaque service garde son `id` comme `name` ; ses nodes `trigger` sont les `actions`, ses `reaction` les `reactions` (les conditions sont exclues), nommés par leur `type` sans le préfixe du service et décrits par leur libellé anglais. Un service sans action ni réaction n'apparaît pas. Toujours **200**, même avant le premier catalogue (`services: []`) : le déploiement attend cette route.

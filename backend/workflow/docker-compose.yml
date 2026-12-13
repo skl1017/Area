@@ -11,6 +11,7 @@ services:
       JWT_ISSUER: ${JWT_ISSUER:-https://area.local/auth}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-area-api}
       OUTBOX_RELAY: ${WORKFLOW_OUTBOX_RELAY:-true}
+      CATALOG_CONSUMER: ${WORKFLOW_CATALOG_CONSUMER:-true}
     depends_on:
       postgres:
         condition: service_healthy
