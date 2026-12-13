@@ -27,9 +27,6 @@ class Workflow < ApplicationRecord
     end
   end
 
-  # A version is saved against the catalog served: it is ready unless it uses a
-  # node that catalog does not have. Refusing such a definition with a 422 is
-  # save-time validation (T049).
   def self.status_against(definition, catalog)
     return "ready" if catalog.nil?
 
@@ -41,11 +38,9 @@ class Workflow < ApplicationRecord
     workflow_versions.find_by!(version: active_version)
   end
 
-  # A new version is saved against the catalog served now: it clears
-  # needs_update (WorkflowStaleness) unless it still uses a node that is gone.
   def save_new_version!(name:, definition:)
     transaction do
-      # Before lock!: WorkflowStaleness takes the catalog lock, then row locks.
+      # Before lock!: same lock order as WorkflowStaleness.
       catalog = CatalogSnapshot.current_for_save
       lock!
       next_version = active_version + 1

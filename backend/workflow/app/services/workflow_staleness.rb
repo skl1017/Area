@@ -1,19 +1,11 @@
-# Marks needs_update the workflows whose active version no longer matches the
-# catalog now served (CatalogCompatibility). Runs inside the transaction that
-# stores the catalog, so a failure stores neither and the announcement is retried.
 module WorkflowStaleness
   module_function
 
-  # catalog: the catalog now served. previous: the one served before it, nil
-  # for the first catalog; it stands in for versions saved without a catalog_hash.
-  # Returns the ids of the workflows marked.
+  # previous stands in for the versions saved without a catalog_hash.
   def mark!(catalog, previous: nil)
     current = CatalogCompatibility.node_index(catalog)
     fallback = previous && CatalogCompatibility.node_index(previous)
 
-    # The caller holds the catalog lock, so no version is being saved
-    # (CatalogSnapshot.current_for_save). The rows are locked anyway, before the
-    # versions are read, against any other write to a workflow.
     workflows = Workflow.not_deleted.where(status: "ready").order(:id).lock.pluck(:id, :active_version)
     return [] if workflows.empty?
 
@@ -42,7 +34,6 @@ module WorkflowStaleness
     stale
   end
 
-  # The active version of each workflow, by [workflow_id, version].
   def active_versions(workflows)
     WorkflowVersion.joins(:workflow)
       .where(workflow_id: workflows.map(&:first))
@@ -51,8 +42,6 @@ module WorkflowStaleness
       .index_by { |v| [ v.workflow_id, v.version ] }
   end
 
-  # Node indexes of the catalogs the versions were saved with, by hash.
-  # A hash whose snapshot is gone is left out: the fallback applies.
   def baseline_indexes(hashes)
     return {} if hashes.empty?
 

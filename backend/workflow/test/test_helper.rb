@@ -65,8 +65,6 @@ module CatalogTestHelper
     CatalogSnapshot.record!(catalog: catalog, translations: data["translations"], announced_at: at)
   end
 
-  # The fixture catalog with node versions or kinds changed, by node type,
-  # and the nodes of remove taken out.
   def catalog_with(hash: HASH_A, versions: {}, kinds: {}, remove: [])
     catalog = announced(hash:)["data"]["catalog"]
     catalog["services"].each do |service|
