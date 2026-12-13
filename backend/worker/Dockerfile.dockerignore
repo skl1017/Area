@@ -1,6 +1,7 @@
-# Context is backend/: send only the Worker and the node library.
+# Context is backend/: send only the Worker and the modules it imports.
 *
 !shared-node
+!serviceauth
 !worker
 **/*.md
 **/*_test.go

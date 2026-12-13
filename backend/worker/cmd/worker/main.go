@@ -17,6 +17,7 @@ import (
 
 	"github.com/rayan-ouer/Area/backend/worker/internal/broker"
 	"github.com/rayan-ouer/Area/backend/worker/internal/catalog"
+	"github.com/rayan-ouer/Area/backend/worker/internal/config"
 	"github.com/rayan-ouer/Area/backend/worker/internal/health"
 	"github.com/rayan-ouer/Area/backend/worker/internal/jobs"
 )
@@ -25,14 +26,13 @@ func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
 
-	amqpURL := os.Getenv("AMQP_URL")
-	if amqpURL == "" {
-		logger.Error("missing required environment variable", "name", "AMQP_URL")
+	cfg, err := config.Load()
+	if err != nil {
+		logger.Error("invalid configuration", "error", err)
 		os.Exit(1)
 	}
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = "8080"
+	if cfg.Service == nil {
+		logger.Warn("SERVICE_CLIENT_SECRET empty: no service token, nodes that need a connection will fail")
 	}
 
 	// An invalid registry stops the Worker: it never announces a wrong catalog.
@@ -43,11 +43,11 @@ func main() {
 	}
 
 	hostname, _ := os.Hostname()
-	mq := broker.New(amqpURL, "worker@"+hostname, logger)
+	mq := broker.New(cfg.AMQPURL, "worker@"+hostname, logger)
 	consumer := jobs.NewConsumer(jobs.LogHandler(logger), logger)
 
 	srv := &http.Server{
-		Addr:              "0.0.0.0:" + port,
+		Addr:              "0.0.0.0:" + cfg.Port,
 		Handler:           health.Handler(map[string]health.Check{"rabbitmq": mq.Ping}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}

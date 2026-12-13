@@ -1,6 +1,6 @@
 services:
   worker:
-    # Context backend/: the Worker builds with ../shared-node.
+    # Context backend/: the Worker builds with ../shared-node and ../serviceauth.
     build:
       context: ..
       dockerfile: worker/Dockerfile
@@ -10,6 +10,10 @@ services:
     environment:
       PORT: "8080"
       AMQP_URL: amqp://${RABBITMQ_USER:-area}:${RABBITMQ_PASSWORD:-area}@rabbitmq:5672/
+      # Service token (client_credentials) to call the /internal/* routes.
+      AUTH_TOKEN_URL: http://auth:8080/internal/oauth/token
+      CONNECTOR_URL: http://connector:8080
+      SERVICE_CLIENT_SECRET: ${WORKER_CLIENT_SECRET:-}
     depends_on:
       rabbitmq:
         condition: service_healthy
