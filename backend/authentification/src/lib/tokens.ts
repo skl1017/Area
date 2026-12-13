@@ -58,9 +58,13 @@ export function signServiceToken(
     .sign(signingKey);
 }
 
+// The database, or a transaction opened on it.
+export type Executor =
+  typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
+
 // Read on every issue, so a role change applies from the next token on.
-async function roleOf(userId: string): Promise<UserRole> {
-  const [user] = await db
+async function roleOf(executor: Executor, userId: string): Promise<UserRole> {
+  const [user] = await executor
     .select({ role: users.role })
     .from(users)
     .where(eq(users.id, userId));
@@ -68,14 +72,19 @@ async function roleOf(userId: string): Promise<UserRole> {
   return user.role;
 }
 
-// Opens a new session: a new refresh token family.
-export async function issueTokenPair(userId: string): Promise<TokenPair> {
-  const role = await roleOf(userId);
+// Issues a token pair. Without `familyId`, opens a new session (a new refresh
+// token family); a refresh passes the family of the token it replaces.
+export async function issueTokenPair(
+  userId: string,
+  familyId: string = uuidv7(),
+  executor: Executor = db,
+): Promise<TokenPair> {
+  const role = await roleOf(executor, userId);
   const refresh = newOpaqueToken();
-  await db.insert(refreshTokens).values({
+  await executor.insert(refreshTokens).values({
     userId,
     tokenHash: refresh.hash,
-    familyId: uuidv7(),
+    familyId,
     expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_S * 1000),
   });
   return {

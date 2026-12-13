@@ -81,6 +81,13 @@ Lier `/start` au navigateur par un cookie n'y change rien : c'est le navigateur 
 
 La parade est un **Android App Link** : une `redirectUri` en `https://<domaine>/…`, que seule l'app AREA peut recevoir, parce que le domaine le déclare dans `/.well-known/assetlinks.json`. À faire avec le client Android (T164), puis retirer `area://auth/callback` de `OIDC_REDIRECT_URIS`. D'ici là, le risque est accepté : il demande une app malveillante installée sur le téléphone de la victime. Le web n'est pas concerné, son `redirectUri` est en `https`.
 
+## Session : refresh et logout
+
+- Un login ouvre une **famille** de refresh tokens. `POST /api/v1/auth/refresh` révoque le jeton envoyé et en émet un nouveau dans la même famille (usage unique, durée 30 jours glissants), avec un nouvel access token qui reprend le rôle courant.
+- Un jeton déjà tourné qui revient a été copié : toute la famille est révoquée et l'utilisateur doit se reconnecter (`401 INVALID_REFRESH_TOKEN`, log `warn`). Deux refresh simultanés avec le même jeton comptent comme une réutilisation (verrou de ligne) : le client web n'en envoie qu'un à la fois (`frontend/web/src/auth/session.ts`).
+- `POST /api/v1/auth/logout` révoque la famille du jeton et répond toujours 204. Les autres sessions de l'utilisateur (autres appareils) restent ouvertes.
+- Le code est dans `src/lib/refresh-tokens.ts`.
+
 ## Rôle et claim `role`
 
 Chaque utilisateur a un rôle (`users.role`) : `user` par défaut, ou `admin`. Le jeton d'accès le porte dans le claim `role`, lu à chaque émission : un changement de rôle vaut dès le jeton suivant (15 min au plus). Les autres services ne lisent que ce claim. Aujourd'hui, seul run-service s'en sert : un admin lit n'importe quel run.
