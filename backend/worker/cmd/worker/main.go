@@ -143,12 +143,16 @@ func session(ctx context.Context, conn *amqp.Connection, announced catalog.Annou
 	errCh := make(chan error, 2)
 	go func() { errCh <- runConsumer.Run(ctx, conn, pub) }()
 	go func() { errCh <- pollConsumer.Run(ctx, conn, pub) }()
-	select {
-	case <-ctx.Done():
-		<-errCh
-		<-errCh
-		return ctx.Err()
-	case err := <-errCh:
-		return err
+	return firstConsumerError(<-errCh, <-errCh)
+}
+
+// firstConsumerError reports the first failure that is not the shutdown cancellation.
+// A nil result means both consumers stopped cleanly, including when ctx is done.
+func firstConsumerError(a, b error) error {
+	for _, err := range []error{a, b} {
+		if err != nil && !errors.Is(err, context.Canceled) {
+			return err
+		}
 	}
+	return nil
 }
