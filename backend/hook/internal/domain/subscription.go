@@ -50,6 +50,7 @@ type Activation struct {
 type ClaimedSubscription struct {
 	ID           int64
 	Version      int
+	UserID       uuid.UUID
 	TriggerType  string
 	Config       json.RawMessage
 	ConnectionID *uuid.UUID

@@ -35,7 +35,7 @@ func (s *SchedulerService) Tick(ctx context.Context) (int, error) {
 				s := c.ConnectionID.String()
 				connStr = &s
 			}
-			payload, err := messaging.NewTriggerPollEnvelope(c.ID, c.Version, c.TriggerType, c.Config, connStr, c.Cursor)
+			payload, err := messaging.NewTriggerPollEnvelope(c.ID, c.Version, c.UserID.String(), c.TriggerType, c.Config, connStr, c.Cursor)
 			if err != nil {
 				return err
 			}

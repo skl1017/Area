@@ -69,6 +69,7 @@ type TriggerDefinition struct {
 type TriggerPollData struct {
 	SubscriptionID int64           `json:"subscriptionId"`
 	Version        int             `json:"version"`
+	UserID         string          `json:"userId"`
 	Type           string          `json:"type"`
 	Config         json.RawMessage `json:"config"`
 	ConnectionID   *string         `json:"connectionId,omitempty"`
@@ -144,7 +145,7 @@ type RunQueuedData struct {
 }
 
 // NewTriggerPollEnvelope builds a trigger.poll outbox payload.
-func NewTriggerPollEnvelope(subID int64, version int, typ string, config json.RawMessage, conn *string, cursor *string) (json.RawMessage, error) {
+func NewTriggerPollEnvelope(subID int64, version int, userID string, typ string, config json.RawMessage, conn *string, cursor *string) (json.RawMessage, error) {
 	msgID, err := uuidFromV7()
 	if err != nil {
 		return nil, err
@@ -152,6 +153,7 @@ func NewTriggerPollEnvelope(subID int64, version int, typ string, config json.Ra
 	data := TriggerPollData{
 		SubscriptionID: subID,
 		Version:        version,
+		UserID:         userID,
 		Type:           typ,
 		Config:         config,
 		ConnectionID:   conn,

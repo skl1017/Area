@@ -124,10 +124,11 @@ components:
     TriggerPollData:
       type: object
       additionalProperties: false
-      required: [subscriptionId, version, type, config]
+      required: [subscriptionId, version, userId, type, config]
       properties:
         subscriptionId: { type: integer, minimum: 1 }
         version: { type: integer, minimum: 1 }
+        userId: { type: string, format: uuid }
         type:
           type: string
           description: Catalog trigger id, e.g. `github.issue_opened`.

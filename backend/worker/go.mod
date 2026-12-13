@@ -10,6 +10,11 @@ require (
 	golang.org/x/oauth2 v0.38.0
 )
 
+require (
+	github.com/google/go-github/v93 v93.0.0 // indirect
+	github.com/google/go-querystring v1.2.0 // indirect
+)
+
 // shared-node and serviceauth live in this repository: no version is ever published.
 replace (
 	github.com/rayan-ouer/Area/backend/serviceauth => ../serviceauth

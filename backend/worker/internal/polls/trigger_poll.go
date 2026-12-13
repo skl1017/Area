@@ -10,6 +10,7 @@ import (
 	"runtime/debug"
 	"time"
 
+	"github.com/google/uuid"
 	amqp "github.com/rabbitmq/amqp091-go"
 
 	sharednode "github.com/rayan-ouer/Area/backend/shared-node"
@@ -32,15 +33,17 @@ type publisher = consume.Publisher
 // Consumer runs trigger polls through the node registry.
 type Consumer struct {
 	registry *sharednode.Registry
+	tokens   TokenSource
+	http     sharednode.HTTPClient
 	logger   *slog.Logger
 }
 
 // NewConsumer returns a trigger.poll consumer.
-func NewConsumer(registry *sharednode.Registry, logger *slog.Logger) *Consumer {
+func NewConsumer(registry *sharednode.Registry, tokens TokenSource, httpClient sharednode.HTTPClient, logger *slog.Logger) *Consumer {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Consumer{registry: registry, logger: logger}
+	return &Consumer{registry: registry, tokens: tokens, http: httpClient, logger: logger}
 }
 
 // Run consumes q.trigger.poll until ctx is cancelled or the broker is lost.
@@ -81,14 +84,15 @@ func (c *Consumer) handle(ctx context.Context, pub publisher, d amqp.Delivery) {
 		consume.DeadLetter(ctx, pub, d, fmt.Errorf("unknown trigger %q", poll.Type), c.logger)
 		return
 	}
-	if trigger.Meta().Requires != nil {
-		consume.DeadLetter(ctx, pub, d, fmt.Errorf("trigger %q needs connector credentials", poll.Type), c.logger)
+	nodeCtx, err := c.nodeContext(poll, trigger.Meta())
+	if err != nil {
+		consume.DeadLetter(ctx, pub, d, err, c.logger)
 		return
 	}
 
 	pollCtx, cancel := context.WithTimeout(ctx, pollTimeout)
 	defer cancel()
-	events, cursor, err := trigger.Poll(pollCtx, sharednode.NodeContext{}, poll.Config, poll.CursorString())
+	events, cursor, err := trigger.Poll(pollCtx, nodeCtx, poll.Config, poll.CursorString())
 	if err != nil {
 		if ctx.Err() != nil {
 			return
@@ -142,6 +146,7 @@ func (c *Consumer) handle(ctx context.Context, pub publisher, d amqp.Delivery) {
 type TriggerPollData struct {
 	SubscriptionID int64           `json:"subscriptionId"`
 	Version        int             `json:"version"`
+	UserID         string          `json:"userId"`
 	Type           string          `json:"type"`
 	Config         json.RawMessage `json:"config"`
 	ConnectionID   *string         `json:"connectionId,omitempty"`
@@ -187,8 +192,32 @@ func Decode(body []byte) (TriggerPollData, error) {
 		return TriggerPollData{}, errors.New("version must be at least 1")
 	case data.Type == "":
 		return TriggerPollData{}, errors.New("missing type")
+	case data.UserID == "":
+		return TriggerPollData{}, errors.New("missing userId")
 	case !message.IsObject(data.Config):
 		return TriggerPollData{}, errors.New("config must be an object")
 	}
+	if _, err := uuid.Parse(data.UserID); err != nil {
+		return TriggerPollData{}, fmt.Errorf("userId %q is not a uuid", data.UserID)
+	}
 	return data, nil
+}
+
+func (c *Consumer) nodeContext(poll TriggerPollData, meta sharednode.Meta) (sharednode.NodeContext, error) {
+	nc := sharednode.NodeContext{
+		UserID: poll.UserID,
+		HTTP:   c.http,
+		Log:    c.logger,
+	}
+	if meta.Requires == nil {
+		return nc, nil
+	}
+	if poll.ConnectionID == nil || *poll.ConnectionID == "" {
+		return nc, fmt.Errorf("trigger %q requires connectionId", meta.Type)
+	}
+	if c.tokens == nil {
+		return nc, fmt.Errorf("connector not configured for trigger %q", meta.Type)
+	}
+	nc.Credentials = connectionCredentials{src: c.tokens, connID: *poll.ConnectionID, userID: poll.UserID}
+	return nc, nil
 }

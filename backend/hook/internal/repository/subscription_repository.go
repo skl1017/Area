@@ -163,7 +163,7 @@ func (r *SubscriptionRepository) ClaimDue(ctx context.Context, limit int) ([]dom
 		    poll_requested_at = now()
 		FROM due
 		WHERE s.id = due.id
-		RETURNING s.id, s.version, s.trigger_type, s.config, s.connection_id, s.cursor, s.interval_sec`,
+		RETURNING s.id, s.version, s.user_id, s.trigger_type, s.config, s.connection_id, s.cursor, s.interval_sec`,
 		limit,
 	)
 	if err != nil {
@@ -174,7 +174,7 @@ func (r *SubscriptionRepository) ClaimDue(ctx context.Context, limit int) ([]dom
 	var claimed []domain.ClaimedSubscription
 	for rows.Next() {
 		var c domain.ClaimedSubscription
-		if err := rows.Scan(&c.ID, &c.Version, &c.TriggerType, &c.Config, &c.ConnectionID, &c.Cursor, &c.IntervalSec); err != nil {
+		if err := rows.Scan(&c.ID, &c.Version, &c.UserID, &c.TriggerType, &c.Config, &c.ConnectionID, &c.Cursor, &c.IntervalSec); err != nil {
 			return nil, err
 		}
 		claimed = append(claimed, c)

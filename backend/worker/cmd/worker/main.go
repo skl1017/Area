@@ -15,6 +15,7 @@ import (
 
 	amqp "github.com/rabbitmq/amqp091-go"
 
+	sharednode "github.com/rayan-ouer/Area/backend/shared-node"
 	"github.com/rayan-ouer/Area/backend/shared-node/nodes"
 	"github.com/rayan-ouer/Area/backend/worker/internal/broker"
 	"github.com/rayan-ouer/Area/backend/worker/internal/catalog"
@@ -57,6 +58,8 @@ func main() {
 		RunTimeout:  engine.DefaultRunTimeout,
 	}
 	var versions jobs.VersionLoader = workflows.Unavailable{}
+	var tokens polls.TokenSource
+	nodeHTTP := sharednode.HTTPClient(&http.Client{Timeout: 30 * time.Second})
 	if cfg.Service == nil {
 		logger.Warn("SERVICE_CLIENT_SECRET empty: no service token, every run will fail")
 	} else {
@@ -66,6 +69,7 @@ func main() {
 			os.Exit(1)
 		}
 		eng.Credentials = conn.Credentials
+		tokens = conn
 		if versions, err = workflows.New(cfg.Service); err != nil {
 			logger.Error("workflow client", "error", err)
 			os.Exit(1)
@@ -75,7 +79,7 @@ func main() {
 	hostname, _ := os.Hostname()
 	mq := broker.New(cfg.AMQPURL, "worker@"+hostname, logger)
 	runConsumer := jobs.NewConsumer(jobs.RunHandler(versions, eng, logger), cfg.Prefetch, logger)
-	pollConsumer := polls.NewConsumer(registry, logger)
+	pollConsumer := polls.NewConsumer(registry, tokens, nodeHTTP, logger)
 
 	srv := &http.Server{
 		Addr:              "0.0.0.0:" + cfg.Port,
