@@ -23,12 +23,10 @@ import (
 const TypeWorkflowRun = "workflow.run"
 
 const (
-	// Prefetch is the number of unacked jobs a Worker holds at once.
-	Prefetch = 10
 	// drainTimeout bounds the wait for the jobs in progress at shutdown;
 	// the ones still running are then cancelled and redelivered to another
 	// Worker.
-	drainTimeout = 10 * time.Second
+	drainTimeout = 40 * time.Second
 	// abandonTimeout bounds the wait for cancelled jobs to return, so the
 	// next session does not run them a second time alongside.
 	abandonTimeout = 10 * time.Second
@@ -71,11 +69,13 @@ type publisher interface {
 // Consumer consumes q.workflow.run, one connection at a time.
 type Consumer struct {
 	handler Handler
-	logger  *slog.Logger
+	// prefetch is the number of unacked jobs a Worker holds, and runs, at once.
+	prefetch int
+	logger   *slog.Logger
 }
 
-func NewConsumer(handler Handler, logger *slog.Logger) *Consumer {
-	return &Consumer{handler: handler, logger: logger}
+func NewConsumer(handler Handler, prefetch int, logger *slog.Logger) *Consumer {
+	return &Consumer{handler: handler, prefetch: prefetch, logger: logger}
 }
 
 // Run consumes on its own channel of conn until ctx is done (nil, after the
@@ -88,7 +88,7 @@ func (c *Consumer) Run(ctx context.Context, conn *amqp.Connection, pub publisher
 		return fmt.Errorf("open consume channel: %w", err)
 	}
 	defer func() { _ = ch.Close() }()
-	if err := ch.Qos(Prefetch, 0, false); err != nil {
+	if err := ch.Qos(c.prefetch, 0, false); err != nil {
 		return fmt.Errorf("set prefetch: %w", err)
 	}
 	tag := "worker-" + uuid.NewString()
@@ -96,7 +96,7 @@ func (c *Consumer) Run(ctx context.Context, conn *amqp.Connection, pub publisher
 	if err != nil {
 		return fmt.Errorf("consume %s: %w", broker.QueueWorkflowRun, err)
 	}
-	c.logger.Info("consuming", "queue", broker.QueueWorkflowRun, "prefetch", Prefetch)
+	c.logger.Info("consuming", "queue", broker.QueueWorkflowRun, "prefetch", c.prefetch)
 
 	// Jobs are not cancelled by the shutdown, which gives them drainTimeout
 	// to finish and be acked; they are cancelled when the session is lost.
@@ -131,7 +131,7 @@ func (c *Consumer) Run(ctx context.Context, conn *amqp.Connection, pub publisher
 				abandon()
 				return errors.New("delivery channel closed")
 			}
-			// One goroutine per job (at most Prefetch): a lost connection is
+			// One goroutine per job (at most prefetch): a lost connection is
 			// seen at once, not at the end of the job in progress.
 			inFlight.Go(func() { c.handle(jobCtx, pub, d) })
 		}

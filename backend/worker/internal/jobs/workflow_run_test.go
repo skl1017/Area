@@ -72,7 +72,7 @@ func deliver(t *testing.T, handler Handler, pub *fakePublisher, body string) *ac
 func deliverCtx(ctx context.Context, t *testing.T, handler Handler, pub *fakePublisher, body string) *ack {
 	t.Helper()
 	a := &ack{}
-	c := NewConsumer(handler, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	c := NewConsumer(handler, 1, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	c.handle(ctx, pub, amqp.Delivery{
 		Acknowledger: a,
 		MessageId:    "m1",

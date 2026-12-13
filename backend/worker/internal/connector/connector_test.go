@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	sharednode "github.com/rayan-ouer/Area/backend/shared-node"
 	"github.com/rayan-ouer/Area/backend/worker/internal/config"
 )
 
@@ -134,5 +135,31 @@ func TestWrongSecretIsReported(t *testing.T) {
 	if _, err := client.AccessToken(context.Background(), connectionID, userID); err == nil ||
 		!strings.Contains(err.Error(), "invalid_client") {
 		t.Fatalf("err = %v, want invalid_client", err)
+	}
+}
+
+func TestCredentialsFailWithoutRetry(t *testing.T) {
+	s := newStack(t)
+	client, err := New(s.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := client.Credentials(connectionID, userID).AccessToken(context.Background())
+	if err != nil || token != "gho_provider" {
+		t.Fatalf("token = %q, err = %v", token, err)
+	}
+
+	for status, code := range map[int]string{http.StatusConflict: "AUTH_REVOKED", http.StatusNotFound: "CONNECTION_NOT_FOUND"} {
+		s.status = status
+		_, err := client.Credentials(connectionID, userID).AccessToken(context.Background())
+		var ne *sharednode.NodeError
+		if !errors.As(err, &ne) || ne.Code != code || ne.Retryable {
+			t.Errorf("status %d: err = %v, want non-retryable %s", status, err, code)
+		}
+	}
+
+	s.status = http.StatusBadGateway
+	if _, err := client.Credentials(connectionID, userID).AccessToken(context.Background()); !sharednode.IsRetryable(err) {
+		t.Errorf("err = %v must be retryable", err)
 	}
 }

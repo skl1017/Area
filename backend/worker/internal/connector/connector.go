@@ -17,6 +17,7 @@ import (
 	"golang.org/x/oauth2"
 
 	"github.com/rayan-ouer/Area/backend/serviceauth"
+	sharednode "github.com/rayan-ouer/Area/backend/shared-node"
 	"github.com/rayan-ouer/Area/backend/worker/internal/config"
 )
 
@@ -106,4 +107,29 @@ func (c *Client) AccessToken(ctx context.Context, connectionID, userID string) (
 		_ = json.Unmarshal(raw, &problem)
 		return AccessToken{}, fmt.Errorf("connector: status %d %s", resp.StatusCode, problem.Code)
 	}
+}
+
+// Credentials gives nodes the token of connectionID, which must belong to
+// userID. A connection that is gone or must be authorized again fails the run
+// without retry.
+func (c *Client) Credentials(connectionID, userID string) sharednode.Credentials {
+	return credentials{c, connectionID, userID}
+}
+
+type credentials struct {
+	client               *Client
+	connectionID, userID string
+}
+
+func (c credentials) AccessToken(ctx context.Context) (string, error) {
+	token, err := c.client.AccessToken(ctx, c.connectionID, c.userID)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return "", &sharednode.NodeError{Code: "CONNECTION_NOT_FOUND", Message: "connection " + c.connectionID, Err: err}
+	case errors.Is(err, ErrReauthRequired):
+		return "", &sharednode.NodeError{Code: "AUTH_REVOKED", Message: "connection " + c.connectionID + " must be authorized again", Err: err}
+	case err != nil:
+		return "", err
+	}
+	return token.AccessToken, nil
 }

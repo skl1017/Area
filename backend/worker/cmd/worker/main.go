@@ -15,11 +15,15 @@ import (
 
 	amqp "github.com/rabbitmq/amqp091-go"
 
+	"github.com/rayan-ouer/Area/backend/shared-node/nodes"
 	"github.com/rayan-ouer/Area/backend/worker/internal/broker"
 	"github.com/rayan-ouer/Area/backend/worker/internal/catalog"
 	"github.com/rayan-ouer/Area/backend/worker/internal/config"
+	"github.com/rayan-ouer/Area/backend/worker/internal/connector"
+	"github.com/rayan-ouer/Area/backend/worker/internal/engine"
 	"github.com/rayan-ouer/Area/backend/worker/internal/health"
 	"github.com/rayan-ouer/Area/backend/worker/internal/jobs"
+	"github.com/rayan-ouer/Area/backend/worker/internal/workflows"
 )
 
 func main() {
@@ -31,9 +35,6 @@ func main() {
 		logger.Error("invalid configuration", "error", err)
 		os.Exit(1)
 	}
-	if cfg.Service == nil {
-		logger.Warn("SERVICE_CLIENT_SECRET empty: no service token, nodes that need a connection will fail")
-	}
 
 	// An invalid registry stops the Worker: it never announces a wrong catalog.
 	announced, err := catalog.Build()
@@ -42,9 +43,37 @@ func main() {
 		os.Exit(1)
 	}
 
+	registry, err := nodes.Registry()
+	if err != nil {
+		logger.Error("invalid node registry", "error", err)
+		os.Exit(1)
+	}
+	eng := &engine.Engine{
+		Registry:    registry,
+		HTTP:        &http.Client{Timeout: engine.DefaultNodeTimeout},
+		Log:         logger,
+		NodeTimeout: engine.DefaultNodeTimeout,
+		RunTimeout:  engine.DefaultRunTimeout,
+	}
+	var versions jobs.VersionLoader = workflows.Unavailable{}
+	if cfg.Service == nil {
+		logger.Warn("SERVICE_CLIENT_SECRET empty: no service token, every run will fail")
+	} else {
+		conn, err := connector.New(cfg.Service)
+		if err != nil {
+			logger.Error("connector client", "error", err)
+			os.Exit(1)
+		}
+		eng.Credentials = conn.Credentials
+		if versions, err = workflows.New(cfg.Service); err != nil {
+			logger.Error("workflow client", "error", err)
+			os.Exit(1)
+		}
+	}
+
 	hostname, _ := os.Hostname()
 	mq := broker.New(cfg.AMQPURL, "worker@"+hostname, logger)
-	consumer := jobs.NewConsumer(jobs.LogHandler(logger), logger)
+	consumer := jobs.NewConsumer(jobs.RunHandler(versions, eng, logger), cfg.Prefetch, logger)
 
 	srv := &http.Server{
 		Addr:              "0.0.0.0:" + cfg.Port,

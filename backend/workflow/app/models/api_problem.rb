@@ -27,6 +27,10 @@ class ApiProblem < StandardError
     new(status: 401, code: "UNAUTHORIZED", title: "Unauthorized")
   end
 
+  def self.forbidden
+    new(status: 403, code: "FORBIDDEN", title: "Forbidden")
+  end
+
   def self.not_found
     new(status: 404, code: "NOT_FOUND", title: "Not found")
   end

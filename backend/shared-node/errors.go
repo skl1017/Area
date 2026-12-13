@@ -14,6 +14,8 @@ const (
 	CodeInvalidInput = "INVALID_INPUT"
 	// CodeUnsupportedOperator: a condition operator the node does not know.
 	CodeUnsupportedOperator = "UNSUPPORTED_OPERATOR"
+	// CodeInvalidOutput: a node broke its contract (item count, non-object item).
+	CodeInvalidOutput = "INVALID_OUTPUT"
 )
 
 // NodeError is how a node reports a failure: returned as the error of Run,

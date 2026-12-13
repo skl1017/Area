@@ -19,7 +19,7 @@ info:
       `x-dead-letter-routing-key: q.dead`, `x-dead-letter-strategy: at-least-once`,
       `x-overflow: reject-publish`. A job delivered more than 20 times (a job that keeps
       crashing its Worker) goes to `q.dead` instead of being dropped.
-    - Manual ack, prefetch of 10 per Worker, at-least-once delivery: the same job can be
+    - Manual ack, prefetch of `WORKER_PREFETCH` per Worker (10 by default), at-least-once delivery: the same job can be
       delivered twice (Worker crash, broker restart). The Worker deduplicates on
       `runId:nodeId` (T132).
 
@@ -30,8 +30,11 @@ info:
       contract) is published on `area.dlx` with the key `q.dead` (publisher confirm,
       `mandatory`: a message no queue receives counts as a failure), then acked. It is never nacked with requeue, which would loop without delay.
     - If that publication fails, the job is nacked with requeue: it is never lost.
-    - Until the retry queues of T057, a job whose handling fails or panics also goes to
-      `q.dead`.
+    - The job is run as in ARCHITECTURE.md ("Exécution dans le Worker"): a run that
+      ends, succeeded or failed on a non-retryable error, a version not found or the
+      run timeout (5 min), is acked. Until the retry queues of T057, a job whose
+      handling fails on a transient error (node timeout of 30 s included) or panics goes
+      to `q.dead`.
     - A job cancelled because its Worker lost the broker is never settled: the broker
       redelivers it.
 
