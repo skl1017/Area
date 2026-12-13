@@ -53,11 +53,11 @@ func DeclareSharedRetryAndDLX(ch *amqp.Channel) error {
 
 	for name, ttl := range retryTTLMs {
 		args := amqp.Table{
-			"x-queue-type":              "quorum",
-			"x-message-ttl":             ttl,
-			"x-dead-letter-exchange":    ExchangeDLX,
-			"x-dead-letter-strategy":    "at-least-once",
-			"x-overflow":                "reject-publish",
+			"x-queue-type":           "quorum",
+			"x-message-ttl":          ttl,
+			"x-dead-letter-exchange": ExchangeDLX,
+			"x-dead-letter-strategy": "at-least-once",
+			"x-overflow":             "reject-publish",
 		}
 		if _, err := ch.QueueDeclare(name, true, false, false, false, args); err != nil {
 			return fmt.Errorf("declare %s: %w", name, err)

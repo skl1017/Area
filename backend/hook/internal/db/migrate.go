@@ -24,7 +24,7 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if err != nil {
 		return err
 	}
-	defer sqlDB.Close()
+	defer func() { _ = sqlDB.Close() }()
 
 	if _, err := provider.Up(ctx); err != nil {
 		return fmt.Errorf("goose up: %w", err)
@@ -41,7 +41,7 @@ func newProvider(pool *pgxpool.Pool) (*goose.Provider, *sql.DB, error) {
 	sqlDB := stdlib.OpenDBFromPool(pool)
 	sessionLocker, err := lock.NewPostgresSessionLocker()
 	if err != nil {
-		sqlDB.Close()
+		_ = sqlDB.Close()
 		return nil, nil, fmt.Errorf("migration locker: %w", err)
 	}
 
@@ -52,7 +52,7 @@ func newProvider(pool *pgxpool.Pool) (*goose.Provider, *sql.DB, error) {
 		goose.WithSessionLocker(sessionLocker),
 	)
 	if err != nil {
-		sqlDB.Close()
+		_ = sqlDB.Close()
 		return nil, nil, fmt.Errorf("goose provider: %w", err)
 	}
 	return provider, sqlDB, nil
@@ -65,7 +65,7 @@ func downTo(ctx context.Context, pool *pgxpool.Pool, version int64) error {
 	if err != nil {
 		return err
 	}
-	defer sqlDB.Close()
+	defer func() { _ = sqlDB.Close() }()
 
 	if _, err := provider.DownTo(ctx, version); err != nil {
 		return fmt.Errorf("goose down to %d: %w", version, err)
