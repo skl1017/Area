@@ -9,6 +9,8 @@ Contrat entre les clients (web, Android) et le serveur pour le jalon M2, issu de
 | [`v0/workflow.openapi.yaml`](v0/workflow.openapi.yaml) | workflow-service | T044 (#144), T045 (#157), T046 (#158), T047 (#192), T049 (#203) |
 | [`v0/run.openapi.yaml`](v0/run.openapi.yaml) | run-service | T048 (#159) |
 | [`v0/run.asyncapi.yaml`](v0/run.asyncapi.yaml) (événements `run.*`, AsyncAPI) | run-service (consommateur), Worker, hook-service, workflow-service | T042 (#127), T043 (#143) |
+| [`v0/catalog.asyncapi.yaml`](v0/catalog.asyncapi.yaml) (événement `catalog.announced`, AsyncAPI) | Worker (producteur), workflow-service (consommateur) | T055 (#178), T047 (#192) |
+| [`v0/jobs.asyncapi.yaml`](v0/jobs.asyncapi.yaml) (job `workflow.run`, AsyncAPI) | workflow-service, hook-service (producteurs), Worker (consommateur) | T055 (#178), T059 (#194) |
 
 **Règle du v0 : tout ce qui est dans la spec est livré au 16/12.** Ce qui vient après est listé plus bas, pas décrit à moitié : le test de contrat (T170) échouerait sur une route documentée mais absente.
 

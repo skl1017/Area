@@ -25,7 +25,8 @@ jobs:
           - { name: workflow, dir: workflow, lint: docker, build: true }
           - { name: run, dir: run, lint: docker, build: true }
           - { name: hook, dir: hook, lint: go, build: true }
-          - { name: worker, dir: worker, lint: go, build: true }
+          # Built from backend/: it imports ../shared-node.
+          - { name: worker, dir: worker, lint: go, build: true, context: backend }
           - { name: shared-node, dir: shared-node, lint: go, build: false }
     steps:
       - uses: actions/checkout@v4
@@ -70,7 +71,8 @@ jobs:
         if: matrix.build
         uses: docker/build-push-action@v6
         with:
-          context: backend/${{ matrix.dir }}
+          context: ${{ matrix.context || format('backend/{0}', matrix.dir) }}
+          file: backend/${{ matrix.dir }}/Dockerfile
           tags: area-${{ matrix.name }}:latest
           outputs: type=docker,dest=${{ runner.temp }}/area-${{ matrix.name }}.tar
           cache-from: type=gha,scope=${{ matrix.name }}

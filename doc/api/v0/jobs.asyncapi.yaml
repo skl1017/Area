@@ -1,0 +1,168 @@
+asyncapi: 3.1.0
+info:
+  title: AREA worker jobs
+  version: 0.1.0
+  description: |
+    Contract v0 (MVP, milestone M2) of the `workflow.run` job, written with T055 (#178)
+    from what workflow-service already publishes (`WorkflowTestRunner`).
+    Producers: workflow-service (`mode: test`, `POST /workflows/{id}/test`) and
+    hook-service (`mode: live`, T059), both through their transactional outbox.
+    Consumer: the Worker. A job is work to do, not a fact: it goes to one Worker only.
+
+    ## Topology
+
+    - Exchange `area.jobs`, type `direct`, durable. Routing key `workflow.run`.
+    - Quorum queue `q.workflow.run`, bound to `workflow.run` on `area.jobs` and to
+      `q.workflow.run` on `area.dlx` (return from the retry queues). The Worker is its
+      only declarer, at every connection, idempotently, with these arguments:
+      `x-queue-type: quorum`, `x-delivery-limit: 20`, `x-dead-letter-exchange: area.dlx`,
+      `x-dead-letter-routing-key: q.dead`, `x-dead-letter-strategy: at-least-once`,
+      `x-overflow: reject-publish`. A job delivered more than 20 times (a job that keeps
+      crashing its Worker) goes to `q.dead` instead of being dropped.
+    - Manual ack, prefetch of 10 per Worker, at-least-once delivery: the same job can be
+      delivered twice (Worker crash, broker restart). The Worker deduplicates on
+      `runId:nodeId` (T132).
+
+    ## Consumer rules (Worker)
+
+    - The job is acked once it is handled, never before.
+    - An invalid message (JSON, envelope, `schemaVersion`, `type` or `data` out of
+      contract) is published on `area.dlx` with the key `q.dead` (publisher confirm,
+      `mandatory`: a message no queue receives counts as a failure), then acked. It is never nacked with requeue, which would loop without delay.
+    - If that publication fails, the job is nacked with requeue: it is never lost.
+    - Until the retry queues of T057, a job whose handling fails or panics also goes to
+      `q.dead`.
+    - A job cancelled because its Worker lost the broker is never settled: the broker
+      redelivers it.
+
+    ## Producer rules
+
+    - Common envelope (`Envelope`), `schemaVersion: 1`, persistent delivery, publisher
+      confirms, `attempt: 1`.
+    - `run.queued` (`run.asyncapi.yaml`) is written in the same outbox transaction as
+      the job (T227).
+
+servers:
+  rabbitmq:
+    host: rabbitmq:5672
+    protocol: amqp
+    protocolVersion: 0-9-1
+    description: RabbitMQ of the Compose stack (never exposed by the gateway).
+
+defaultContentType: application/json
+
+channels:
+  workflowRun:
+    address: workflow.run
+    title: workflow.run
+    messages:
+      workflowRun: { $ref: '#/components/messages/WorkflowRun' }
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: area.jobs
+          type: direct
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: 0.3.0
+
+operations:
+  receiveWorkflowRun:
+    action: receive
+    summary: The Worker runs a workflow version for one trigger event.
+    channel: { $ref: '#/channels/workflowRun' }
+    messages:
+      - $ref: '#/channels/workflowRun/messages/workflowRun'
+    bindings:
+      amqp:
+        ack: true
+        bindingVersion: 0.3.0
+
+components:
+  messages:
+    WorkflowRun:
+      name: workflow.run
+      title: Run a workflow
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/Envelope'
+          - type: object
+            required: [type, data]
+            properties:
+              type: { const: workflow.run }
+              data: { $ref: '#/components/schemas/WorkflowRunData' }
+      examples:
+        - name: test run from the builder
+          payload:
+            messageId: 0193a6f0-7c1e-7a11-9d0e-6f1c2b3a4d5f
+            type: workflow.run
+            schemaVersion: 1
+            occurredAt: '2026-12-08T10:00:00.000Z'
+            attempt: 1
+            data:
+              runId: 0193a6f0-7c1e-7a11-9d0e-000000000001
+              workflowId: 3f1b8c2e-1d4a-4b6f-9a2c-5e7d8f9a0b1c
+              version: 3
+              userId: 8a2d4e6f-0b1c-4d3e-8f5a-6b7c8d9e0f1a
+              mode: test
+              triggerEvent:
+                key: 'test:0193a6f0-7c1e-7a11-9d0e-000000000001'
+                occurredAt: '2026-12-08T10:00:00.000Z'
+                data: { title: Login broken, labels: [critical] }
+
+  schemas:
+    Envelope:
+      type: object
+      description: Common envelope of every AREA message, as in `run.asyncapi.yaml`.
+      required: [messageId, type, schemaVersion, occurredAt, attempt, data]
+      properties:
+        messageId:
+          type: string
+          format: uuid
+          description: UUID v7, unique per message. A redelivery keeps the same `messageId`.
+        type:
+          type: string
+          description: Equal to the routing key.
+        schemaVersion: { const: 1 }
+        occurredAt: { type: string, format: date-time }
+        traceparent: { type: string }
+        attempt:
+          type: integer
+          minimum: 1
+          description: Delivery attempt of the job (retry queues).
+        data: { type: object }
+
+    WorkflowRunData:
+      type: object
+      required: [runId, workflowId, version, userId, mode, triggerEvent]
+      properties:
+        runId:
+          type: string
+          format: uuid
+          description: Generated by the producer (UUID v7), the id of the run in run-service.
+        workflowId: { type: string, format: uuid }
+        version:
+          type: integer
+          minimum: 1
+          description: Immutable workflow version to run, the active one when triggered.
+        userId: { type: string, format: uuid }
+        mode:
+          type: string
+          enum: [live, test]
+          description: '`live`: triggered by an event. `test`: started from the builder (dry run).'
+        triggerEvent: { $ref: '#/components/schemas/TriggerEvent' }
+
+    TriggerEvent:
+      type: object
+      required: [key, occurredAt, data]
+      properties:
+        key:
+          type: string
+          minLength: 1
+          description: Provider event id, e.g. `123456:opened`; `test:<runId>` in test mode.
+        occurredAt: { type: string, format: date-time }
+        data:
+          type: object
+          description: Outputs of the trigger, the first items of the run.
