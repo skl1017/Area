@@ -12,7 +12,9 @@ concurrency:
 jobs:
   # One job per service, all in parallel: lint + format check, then build the
   # runtime image. Docker layers are cached in the GitHub Actions cache, per
-  # service, so dependencies are only rebuilt when a manifest changes.
+  # service, so dependencies are only rebuilt when a manifest changes. The cache
+  # only speeds things up: a failed export (evicted blob, concurrent write on
+  # the same scope) must not fail the job, hence `ignore-error=true`.
   service:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
@@ -42,7 +44,7 @@ jobs:
           context: backend/${{ matrix.dir }}
           target: lint
           cache-from: type=gha,scope=${{ matrix.name }}-lint
-          cache-to: type=gha,scope=${{ matrix.name }}-lint,mode=max
+          cache-to: type=gha,scope=${{ matrix.name }}-lint,mode=max,ignore-error=true
 
       - name: Lint and format check (Go)
         if: matrix.lint == 'go'
@@ -64,7 +66,7 @@ jobs:
           context: backend/${{ matrix.dir }}
           target: test
           cache-from: type=gha,scope=${{ matrix.name }}-test
-          cache-to: type=gha,scope=${{ matrix.name }}-test,mode=max
+          cache-to: type=gha,scope=${{ matrix.name }}-test,mode=max,ignore-error=true
 
       # Tagged with the name Compose gives it (<project>-<service>), and
       # exported as an artifact so the compose job does not build it again.
@@ -77,7 +79,7 @@ jobs:
           tags: area-${{ matrix.name }}:latest
           outputs: type=docker,dest=${{ runner.temp }}/area-${{ matrix.name }}.tar
           cache-from: type=gha,scope=${{ matrix.name }}
-          cache-to: type=gha,scope=${{ matrix.name }},mode=max
+          cache-to: type=gha,scope=${{ matrix.name }},mode=max,ignore-error=true
 
       - name: Upload image
         if: matrix.build
