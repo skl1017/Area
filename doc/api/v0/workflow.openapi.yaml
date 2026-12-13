@@ -132,6 +132,7 @@ paths:
               schema: { $ref: '#/components/schemas/Workflow' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '422': { $ref: '#/components/responses/WorkflowInvalid' }
+        '503': { $ref: '#/components/responses/CatalogUnavailable' }
 
   /api/v1/workflows/{workflowId}:
     parameters:
@@ -156,8 +157,8 @@ paths:
         Creates an immutable version `version + 1`, which becomes the active one.
         If the workflow is enabled, `workflow.activated` is published again with
         the new version. Runs already started keep their version. The version is
-        saved against the catalog served now: `status` becomes `ready`, or
-        `needs_update` if it still uses a node absent from that catalog.
+        validated and saved against the catalog served now, so its `status` is
+        `ready`. Before any catalog is announced: 503.
       requestBody:
         required: true
         content:
@@ -172,6 +173,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/WorkflowInvalid' }
+        '503': { $ref: '#/components/responses/CatalogUnavailable' }
     delete:
       tags: [workflows]
       operationId: deleteWorkflow
@@ -352,11 +354,11 @@ components:
         | `CONDITION_IN_BRANCH` | a condition placed after another condition |
         | `MISSING_INPUT` | required input missing from `config` |
         | `UNKNOWN_INPUT` | key of `config` not declared in the node inputs |
-        | `INVALID_INPUT_TYPE` | value does not match the declared type |
+        | `INVALID_INPUT_TYPE` | value does not match the declared type (a string of a templatable input is read as the Worker does: `"42"` is a number, `""` leaves an optional input unset), is not one of its `options`, or is not a list of distinct identifiers for an `outputKeys` input |
         | `NOT_TEMPLATABLE` | `{{ }}` in an input declared `templatable: false` |
         | `TEMPLATE_SYNTAX` | not of the form `{{ nodeId.key }}` |
         | `TEMPLATE_NOT_ANCESTOR` | the referenced node is not an ancestor |
-        | `TEMPLATE_UNKNOWN_KEY` | the key is not an output of the referenced node |
+        | `TEMPLATE_UNKNOWN_KEY` | the key is not an output of the referenced node (for `dynamicOutputs`, one of the keys listed in its `config`). A path below an output of type `object` or `file` (`{{ trigger.author.login }}`) is accepted |
         | `CONNECTION_REQUIRED` | the node needs a connection and `connectionId` is missing |
         | `CONNECTION_NOT_FOUND` | the connection does not exist or belongs to another user |
         | `CONNECTION_WRONG_SERVICE` | the connection is for another service |
@@ -485,7 +487,8 @@ components:
           description: |
             The published keys depend on the configuration of each instance
             (e.g. an AI extraction with one key per requested field): `outputs`
-            is then empty. Absent means false.
+            is then empty, and the keys are the values of the input marked
+            `outputKeys` in the instance `config`. Absent means false.
 
     FieldType:
       type: string
@@ -519,6 +522,13 @@ components:
             properties:
               value: { type: string }
               labelKey: { type: string }
+        outputKeys:
+          type: boolean
+          description: |
+            The value, a list of distinct identifiers (`[A-Za-z_][A-Za-z0-9_]*`),
+            is the list of keys the instance publishes (node with
+            `dynamicOutputs`). At most one input per node; never templatable.
+            Absent means false.
 
     CatalogOutput:
       type: object
