@@ -24,6 +24,12 @@ paths:
       tags: [catalog]
       operationId: getAbout
       summary: Services, actions and reactions in the format required by the AREA subject
+      description: |
+        Built from the catalog served by `/api/v1/catalog`: `name` is the service `id`,
+        `actions` are its nodes of kind `trigger` and `reactions` its nodes of kind
+        `reaction` (conditions are left out), each named after its `type` without the
+        service prefix and described by its English label. A service with neither is left
+        out. `services` is empty until a Worker has announced a catalog.
       security: []
       responses:
         '200':
@@ -55,6 +61,7 @@ paths:
           description: Not modified.
           headers:
             ETag: { $ref: '#/components/headers/ETag' }
+        '503': { $ref: '#/components/responses/CatalogUnavailable' }
 
   /api/v1/catalog/i18n/{locale}:
     get:
@@ -86,6 +93,7 @@ paths:
           headers:
             ETag: { $ref: '#/components/headers/ETag' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
+        '503': { $ref: '#/components/responses/CatalogUnavailable' }
 
   /api/v1/workflows:
     get:
@@ -286,6 +294,9 @@ components:
     ETag:
       description: '`"<catalogHash>"`'
       schema: { type: string }
+    RetryAfter:
+      description: Seconds to wait before trying again.
+      schema: { type: integer }
 
   responses:
     Unauthorized:
@@ -300,6 +311,13 @@ components:
           schema: { $ref: '#/components/schemas/Problem' }
     ValidationFailed:
       description: '`VALIDATION_FAILED`: the request does not match the schema. `errors` lists each field.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    CatalogUnavailable:
+      description: '`CATALOG_UNAVAILABLE`: no Worker has announced a catalog yet.'
+      headers:
+        Retry-After: { $ref: '#/components/headers/RetryAfter' }
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }

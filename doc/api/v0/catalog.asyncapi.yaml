@@ -12,6 +12,10 @@ info:
     ## Topology
 
     - Exchange `area.events`, type `topic`, durable. Routing key `catalog.announced`.
+    - Queue `q.workflow.catalog`, durable, arguments `{"x-queue-type": "quorum"}` only, bound
+      to `area.events` with `catalog.announced`. The Worker and workflow-service both declare
+      it, with exactly these arguments (otherwise `PRECONDITION_FAILED`): a catalog announced
+      before workflow-service first starts waits in the queue.
     - The Worker publishes it without `mandatory`: if no queue is bound yet, the message is
       dropped, and the next announcement brings it again.
 
@@ -27,12 +31,20 @@ info:
 
     ## Consumer rules (workflow-service, T047)
 
+    - Manual ack, prefetch 1. The consumer does not recompute `catalogHash`.
     - `catalogHash` identifies the content, labels included: a catalog whose hash is
       already stored has no further effect.
     - `translations` holds, for each locale of `Locale`, the labels served as is by
       `GET /api/v1/catalog/i18n/{locale}`. Its ETag is the `catalogHash` too.
     - During a rolling deployment, two versions of the Worker can announce in turn: the
-      last catalog received is the one served.
+      catalog served is the new hash whose first announcement has the latest `occurredAt`,
+      whatever the order in which messages are stored. A replica still on the old version
+      that reconnects re-announces a stored hash: it has no effect.
+    - Consequence: rolling back to a catalog already served does not switch back to it.
+      After a rollback, the catalog served stays the newer one until a new hash is announced.
+    - A message that is not a valid `catalog.announced` (including an `occurredAt` that is
+      not a date-time) is rejected without requeue and logged. A catalog that cannot be
+      stored (database down) stays unacked and is retried with a backoff (1 s to 30 s).
 
 servers:
   rabbitmq:
@@ -58,6 +70,16 @@ operations:
     channel: { $ref: '#/channels/catalogAnnounced' }
     messages:
       - $ref: '#/channels/catalogAnnounced/messages/catalogAnnounced'
+  receiveCatalogAnnounced:
+    action: receive
+    summary: workflow-service stores the catalog from `q.workflow.catalog` and serves it.
+    channel: { $ref: '#/channels/catalogAnnounced' }
+    messages:
+      - $ref: '#/channels/catalogAnnounced/messages/catalogAnnounced'
+    bindings:
+      amqp:
+        ack: true
+        bindingVersion: 0.3.0
 
 components:
   channelBindings:
