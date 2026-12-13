@@ -1,0 +1,101 @@
+openapi: 3.1.0
+info:
+  title: AREA workflow-service internal API
+  version: 0.1.0
+  summary: Workflow versions for the Worker.
+  description: |
+    Private contract for the Docker service network. The gateway must not route
+    `/internal/*`. Callers authenticate with an auth-service client_credentials
+    JWT whose subject is `svc:worker`, audience is `workflow-service`, and scope
+    includes `workflows:read`.
+servers:
+  - url: http://workflow:8080
+    description: Internal Compose network
+paths:
+  /internal/workflows/{workflowId}/versions/{version}:
+    get:
+      operationId: getWorkflowVersion
+      summary: Get an immutable workflow version to run it
+      description: |
+        A version never changes: the Worker caches it by `workflowId:version`. A deleted
+        workflow is still served, so a run queued before the deletion can load its version.
+      security:
+        - serviceBearer: []
+      parameters:
+        - name: workflowId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: version
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: userId
+          in: query
+          required: true
+          description: Owner of the workflow, from the `workflow.run` job.
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The version.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkflowVersion' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+components:
+  securitySchemes:
+    serviceBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid service JWT.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Forbidden:
+      description: Valid JWT without the required subject or scope.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: No such version of a workflow of `userId`.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ValidationFailed:
+      description: '`userId` is missing.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    WorkflowVersion:
+      type: object
+      additionalProperties: false
+      required: [workflowId, version, userId, trigger, nodes, edges]
+      properties:
+        workflowId: { type: string, format: uuid }
+        version: { type: integer, minimum: 1 }
+        userId: { type: string, format: uuid }
+        trigger: { $ref: '../v0/workflow.openapi.yaml#/components/schemas/TriggerInput' }
+        nodes:
+          type: array
+          items: { $ref: '../v0/workflow.openapi.yaml#/components/schemas/NodeInput' }
+        edges:
+          type: array
+          items: { $ref: '../v0/workflow.openapi.yaml#/components/schemas/Edge' }
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string }
+        status: { type: integer }
+        code: { type: string, pattern: '^[A-Z][A-Z0-9_]*$' }

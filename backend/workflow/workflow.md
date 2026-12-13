@@ -69,6 +69,14 @@ Une chaîne d'un input `templatable` peut contenir `{{ nodeId.key }}`. `Template
 - Publish Rabbit sans confirmation : `sent_at` n'est pas rempli, la ligne sera reprise.
 - Le Worker ou run-service n'existent pas encore : le message part (ou reste en outbox), personne ne crée le run. `GET /runs/{runId}` peut donc 404.
 
+## Version pour le Worker
+
+`GET /internal/workflows/{id}/versions/{version}?userId=…` sert au Worker la définition d'une version (`trigger`, `nodes`, `edges`) pour l'exécuter. La route n'est pas routée par la gateway (contrat : `doc/api/internal/workflow.openapi.yaml`).
+
+- Jeton de service seulement (`ServiceAuthentication`) : audience `workflow-service`, `sub` `svc:worker`, scope `workflows:read`. Jeton absent ou invalide (un jeton utilisateur compris) : 401. Autre client ou scope : 403.
+- Le workflow doit appartenir à `userId`, sinon 404. Un workflow supprimé est encore servi : un run mis en file avant la suppression charge sa version.
+- Une version est immuable : le Worker la garde en cache par `workflowId:version`.
+
 ## Mode test
 
 `POST /api/v1/workflows/{id}/test` ne lance pas le workflow dans ce processus. Il **note** un travail à faire, puis répond.

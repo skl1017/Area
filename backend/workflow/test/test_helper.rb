@@ -39,6 +39,11 @@ module AuthTestHelper
     JWT.encode(payload, signing_key, "EdDSA", { kid: TEST_KID })
   end
 
+  def service_headers(sub: "svc:worker", scope: "workflows:read", aud: "workflow-service")
+    payload = { sub: sub, scope: scope, iss: ENV.fetch("JWT_ISSUER"), aud: aud, exp: 5.minutes.from_now.to_i }
+    { "Authorization" => "Bearer #{JWT.encode(payload, signing_key, "EdDSA", { kid: TEST_KID })}" }
+  end
+
   def auth_headers(sub:)
     { "Authorization" => "Bearer #{bearer_token(sub:)}" }
   end

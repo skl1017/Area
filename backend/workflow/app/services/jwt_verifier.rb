@@ -1,10 +1,11 @@
-# Verifies user access tokens (EdDSA, audience area-api).
+# Verifies the EdDSA JWTs of auth-service: user access tokens (audience
+# area-api) and service tokens (audience workflow-service).
 module JwtVerifier
   LEEWAY = 30
 
   class Error < StandardError; end
 
-  def self.verify!(token)
+  def self.verify!(token, audience: ENV.fetch("JWT_AUDIENCE"))
     raise Error, "missing token" if token.blank?
 
     header = JWT.decode(token, nil, false).last
@@ -20,7 +21,7 @@ module JwtVerifier
         algorithm: "EdDSA",
         iss: ENV.fetch("JWT_ISSUER"),
         verify_iss: true,
-        aud: ENV.fetch("JWT_AUDIENCE"),
+        aud: audience,
         verify_aud: true,
         exp_leeway: LEEWAY
       }

@@ -14,4 +14,9 @@ Rails.application.routes.draw do
       end
     end
   end
+
+  # Never routed by the gateway: service token of the Worker only.
+  namespace :internal do
+    get "workflows/:id/versions/:version", to: "workflow_versions#show", format: false, constraints: { version: /[1-9][0-9]*/ }
+  end
 end
