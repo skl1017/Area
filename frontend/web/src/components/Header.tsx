@@ -29,9 +29,14 @@ export function Header() {
           {t('nav.home')}
         </NavLink>
         {loggedIn && (
-          <NavLink to="/connections" className={NAV_LINK}>
-            {t('nav.connections')}
-          </NavLink>
+          <>
+            <NavLink to="/connections" className={NAV_LINK}>
+              {t('nav.connections')}
+            </NavLink>
+            <NavLink to="/runs" className={NAV_LINK}>
+              {t('nav.runs')}
+            </NavLink>
+          </>
         )}
         {!loggedIn && (
           <>

@@ -9,7 +9,8 @@
     "login": "Log in",
     "register": "Sign up",
     "logout": "Log out",
-    "connections": "Connections"
+    "connections": "Connections",
+    "runs": "Runs"
   },
   "language": {
     "label": "Language",
@@ -81,6 +82,65 @@
       "pending": "Confirming…",
       "done": "Your e-mail address is confirmed. You can log in now.",
       "retryHint": "Log in to get a new link if your address is not confirmed yet."
+    }
+  },
+  "runs": {
+    "title": "Run history",
+    "caption": "Runs, most recent first",
+    "loading": "Loading runs…",
+    "loadingMore": "Loading…",
+    "loadMore": "Show more runs",
+    "empty": "No runs yet. A run shows up here when a workflow triggers or is tested.",
+    "back": "Back to the history",
+    "notFound": "This run cannot be found.",
+    "runTitle": "Run of {{name}}",
+    "workflowVersion": "{{name}} (v{{version}})",
+    "steps": "Steps",
+    "noSteps": "No step recorded yet.",
+    "runError": "The run stopped at step {{node}}: {{code}}, {{message}}",
+    "stepError": "Error {{code}}: {{message}}.",
+    "retryable": "It will be retried.",
+    "notRetryable": "It will not be retried.",
+    "truncated": "The data of this step was too large: it has been truncated.",
+    "inputs_one": "Input ({{count}} item)",
+    "inputs_other": "Inputs ({{count}} items)",
+    "outputs_one": "Output ({{count}} item)",
+    "outputs_other": "Outputs ({{count}} items)",
+    "filters": {
+      "status": "Status",
+      "all": "All",
+      "allWorkflows": "Show runs of every workflow"
+    },
+    "columns": {
+      "date": "Date",
+      "workflow": "Workflow",
+      "mode": "Mode",
+      "status": "Status",
+      "duration": "Duration"
+    },
+    "fields": {
+      "status": "Status:",
+      "mode": "Mode:",
+      "version": "Version:",
+      "createdAt": "Created:",
+      "startedAt": "Started:",
+      "finishedAt": "Finished:",
+      "duration": "Duration:",
+      "attempt": "Attempt:",
+      "event": "Event:"
+    },
+    "mode": {
+      "live": "Live",
+      "test": "Test"
+    },
+    "status": {
+      "queued": "Queued",
+      "running": "Running",
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "cancelled": "Cancelled",
+      "pending": "Pending",
+      "skipped": "Skipped"
     }
   },
   "errors": {

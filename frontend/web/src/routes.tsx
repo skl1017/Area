@@ -8,6 +8,8 @@ import { NotFoundPage } from './pages/NotFoundPage'
 import { LoginPage } from './pages/auth/LoginPage'
 import { RegisterPage } from './pages/auth/RegisterPage'
 import { VerifyEmailPage } from './pages/auth/VerifyEmailPage'
+import { RunPage } from './pages/runs/RunPage'
+import { RunsPage } from './pages/runs/RunsPage'
 
 // Pages that need an account go under a `{ element: <AuthGuard />, children }`
 // route (components/AuthGuard.tsx).
@@ -24,6 +26,8 @@ export const routes: RouteObject[] = [
         children: [
           { path: 'connections', element: <ConnectionsPage /> },
           { path: 'connections/callback', element: <ConnectionCallbackPage /> },
+          { path: 'runs', element: <RunsPage /> },
+          { path: 'runs/:runId', element: <RunPage /> },
         ],
       },
       { path: '*', element: <NotFoundPage /> },

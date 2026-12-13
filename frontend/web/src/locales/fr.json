@@ -9,7 +9,8 @@
     "login": "Se connecter",
     "register": "Créer un compte",
     "logout": "Se déconnecter",
-    "connections": "Connexions"
+    "connections": "Connexions",
+    "runs": "Runs"
   },
   "language": {
     "label": "Langue",
@@ -81,6 +82,65 @@
       "pending": "Confirmation en cours…",
       "done": "Votre adresse e-mail est confirmée. Vous pouvez vous connecter.",
       "retryHint": "Connectez-vous pour recevoir un nouveau lien si votre adresse n'est pas encore confirmée."
+    }
+  },
+  "runs": {
+    "title": "Historique des runs",
+    "caption": "Runs, du plus récent au plus ancien",
+    "loading": "Chargement des runs…",
+    "loadingMore": "Chargement…",
+    "loadMore": "Afficher plus de runs",
+    "empty": "Aucun run pour le moment. Un run apparaît ici quand un workflow se déclenche ou qu'on le teste.",
+    "back": "Retour à l'historique",
+    "notFound": "Ce run est introuvable.",
+    "runTitle": "Run de {{name}}",
+    "workflowVersion": "{{name}} (v{{version}})",
+    "steps": "Étapes",
+    "noSteps": "Aucune étape enregistrée pour l'instant.",
+    "runError": "Le run s'est arrêté à l'étape {{node}} : {{code}}, {{message}}",
+    "stepError": "Erreur {{code}} : {{message}}.",
+    "retryable": "Elle sera retentée.",
+    "notRetryable": "Elle ne sera pas retentée.",
+    "truncated": "Les données de cette étape étaient trop volumineuses : elles ont été tronquées.",
+    "inputs_one": "Entrée ({{count}} élément)",
+    "inputs_other": "Entrées ({{count}} éléments)",
+    "outputs_one": "Sortie ({{count}} élément)",
+    "outputs_other": "Sorties ({{count}} éléments)",
+    "filters": {
+      "status": "Statut",
+      "all": "Tous",
+      "allWorkflows": "Voir les runs de tous les workflows"
+    },
+    "columns": {
+      "date": "Date",
+      "workflow": "Workflow",
+      "mode": "Mode",
+      "status": "Statut",
+      "duration": "Durée"
+    },
+    "fields": {
+      "status": "Statut :",
+      "mode": "Mode :",
+      "version": "Version :",
+      "createdAt": "Créé :",
+      "startedAt": "Démarré :",
+      "finishedAt": "Terminé :",
+      "duration": "Durée :",
+      "attempt": "Tentative :",
+      "event": "Événement :"
+    },
+    "mode": {
+      "live": "Réel",
+      "test": "Test"
+    },
+    "status": {
+      "queued": "En attente",
+      "running": "En cours",
+      "succeeded": "Réussi",
+      "failed": "Échoué",
+      "cancelled": "Annulé",
+      "pending": "En attente",
+      "skipped": "Ignoré"
     }
   },
   "errors": {

@@ -40,3 +40,9 @@ En développement, Vite redirige `/api`, `/about.json` et `/.well-known` vers la
 - `src/auth/session.ts` rafraîchit l'access token 30 s avant son expiration, une seule fois même si plusieurs requêtes partent en même temps (le serveur considère la réutilisation d'un refresh token comme un vol). Un refresh refusé (401) ferme la session ; une panne réseau ou un 5xx la garde.
 - Les clients `connector`, `workflow` et `run` ajoutent `Authorization: Bearer …` ; un 401 sur une requête authentifiée ferme la session. Le client `auth` n'a pas ce middleware : ses routes publiques répondent 401 pour un mauvais mot de passe.
 - Une page qui demande un compte se place sous la route `AuthGuard` (`src/components/AuthGuard.tsx`) : sans session, elle renvoie vers `/login?next=<page>`.
+
+## Runs
+
+- `/runs` liste les runs de l'utilisateur, du plus récent au plus ancien, avec « Afficher plus » (curseur `nextCursor`). Les filtres sont dans l'URL (`?status=failed`, `?workflowId=…`) : une autre page peut renvoyer vers une liste filtrée.
+- `/runs/:runId` montre le run et ses étapes dans l'ordre d'exécution, avec leurs entrées et sorties en JSON.
+- Pas de SSE avant M3 : la liste est relue toutes les 5 s tant qu'un run n'est pas terminé, le détail toutes les 2 s. Juste après un test, le détail peut répondre 404 un court instant : la requête est retentée avec backoff.
