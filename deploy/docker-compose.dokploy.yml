@@ -41,6 +41,11 @@ services:
       # The origin of AUTH_PUBLIC_URL: the local default would reject every token.
       JWT_ISSUER: ${JWT_ISSUER:?set JWT_ISSUER in Dokploy}
 
+  workflow:
+    environment:
+      # Same as run: the local default would reject every token.
+      JWT_ISSUER: ${JWT_ISSUER:?set JWT_ISSUER in Dokploy}
+
 secrets:
   # Ed25519 PKCS#8 PEM, set in the Environment tab of each Dokploy compose, one
   # key per environment: `openssl genpkey -algorithm ed25519`. The deployment
