@@ -28,6 +28,7 @@ jobs:
           # Built from backend/: it imports ../shared-node.
           - { name: worker, dir: worker, lint: go, build: true, context: backend }
           - { name: shared-node, dir: shared-node, lint: go, build: false }
+          - { name: serviceauth, dir: serviceauth, lint: go, build: false }
     steps:
       - uses: actions/checkout@v4
 
