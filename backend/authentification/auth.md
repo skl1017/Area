@@ -126,21 +126,31 @@ printf %s "$secret" | sha256sum   # → WORKER_CLIENT_SECRET_SHA256 (auth-servic
 echo "$secret"                    # → secret du Worker, jamais donné à auth-service
 ```
 
-Côté Go, `golang.org/x/oauth2/clientcredentials` gère l'appel, le cache et le renouvellement avant expiration :
+Côté Go, le package [`backend/serviceauth`](../serviceauth/) fait les deux côtés. Il obtient le jeton (avec `golang.org/x/oauth2/clientcredentials`, qui le met en cache et le renouvelle avant expiration) :
 
 ```go
-cfg := clientcredentials.Config{
-	ClientID:       "worker",
-	ClientSecret:   secret,
-	TokenURL:       "http://auth:8080/internal/oauth/token",
-	Scopes:         []string{"credentials:read"},
-	EndpointParams: url.Values{"audience": {"connector-service"}},
-	AuthStyle:      oauth2.AuthStyleInHeader,
-}
-httpClient := cfg.Client(ctx) // ajoute Authorization: Bearer <jeton de service>
+httpClient, err := serviceauth.NewClient(ctx, serviceauth.ClientConfig{
+	TokenURL:     "http://auth:8080/internal/oauth/token",
+	ClientID:     "worker",
+	ClientSecret: secret,
+	Audience:     "connector-service",
+	Scopes:       []string{"credentials:read"},
+}) // ajoute Authorization: Bearer <jeton de service>
 ```
 
-Un `Config` par audience : un jeton ne vaut que pour un service.
+Un `ClientConfig` par audience : un jeton ne vaut que pour un service.
+
+Il vérifie aussi un jeton reçu, pour un service Go qui expose des routes `/internal/*` :
+
+```go
+verifier, err := serviceauth.NewVerifier(serviceauth.VerifierConfig{
+	JWKSURL: "http://auth:8080/.well-known/jwks.json", Issuer: jwtIssuer, Audience: "hook-service",
+})
+claims, err := verifier.Verify(ctx, r.Header.Get("Authorization")) // ErrInvalidToken → 401, ErrUnavailable → 503
+err = claims.Authorize("worker", "hooks:write")                    // ErrForbidden → 403
+```
+
+Les autres services vérifient les mêmes jetons dans leur langage : connector (`src/auth.rs`), workflow (`app/services/jwt_verifier.rb`), run (`app/middlewares/auth.py`).
 
 ## Configuration
 
