@@ -123,6 +123,18 @@ type (
 	inputOnlyOnOutput struct {
 		A string `json:"a" area:"required,label=x"`
 	}
+	outputKeysNotList struct {
+		A string `json:"a" area:"outputs,label=x"`
+	}
+	outputKeysNotStrings struct {
+		A []int `json:"a" area:"outputs,label=x"`
+	}
+	outputKeysTemplatable struct {
+		A []string `json:"a" area:"outputs,templatable,label=x"`
+	}
+	outputKeysOnOutput struct {
+		A []string `json:"a" area:"outputs,label=x"`
+	}
 )
 
 func TestStrictTags(t *testing.T) {
@@ -142,6 +154,10 @@ func TestStrictTags(t *testing.T) {
 		{"embedded field", errOf(InputsOf[embedded]), "embedded fields"},
 		{"input option on an output", errOf(OutputsOf[inputOnlyOnOutput]), "only valid on an input"},
 		{"duplicate json key", duplicateKey, `duplicate json key "title"`},
+		{"outputs on a string", errOf(InputsOf[outputKeysNotList]), "outputs needs a list of strings"},
+		{"outputs on numbers", errOf(InputsOf[outputKeysNotStrings]), "outputs needs a list of strings"},
+		{"outputs templatable", errOf(InputsOf[outputKeysTemplatable]), "outputs cannot be templatable"},
+		{"outputs on an output", errOf(OutputsOf[outputKeysOnOutput]), "only valid on an input"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
