@@ -1,16 +1,15 @@
 openapi: 3.1.0
 info:
   title: AREA run-service
-  version: 0.1.0
+  version: 0.2.0
   summary: History of workflow runs and of their steps.
   description: |
-    Contract v0 (MVP, milestone M2). Owner: run-service.
+    Contract v0 (MVP, milestone M2; live tracking added in M3). Owner: run-service.
     Conventions shared by every AREA spec are described in `doc/api/README.md`.
 
     run-service builds runs from the `run.*` events published by the Worker.
     The outcome of a finished run (status, finishedAt, error) is never modified:
-    the database refuses it. Live tracking (SSE on
-    `GET /api/v1/runs/{runId}/events`) comes in M3.
+    the database refuses it. `GET /api/v1/runs/{runId}/events` follows a run live.
 servers:
   - url: http://localhost:8080
     description: Gateway (docker compose)
@@ -68,7 +67,7 @@ paths:
 
         Right after `POST /api/v1/workflows/{id}/test`, the run may answer 404 for
         a short time (the event has not reached run-service yet): retry with a
-        backoff. While the run is not finished, poll this endpoint (SSE in M3).
+        backoff. While the run is not finished, follow it with `streamRunEvents`.
       parameters:
         - name: runId
           in: path
@@ -80,6 +79,40 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Run' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /api/v1/runs/{runId}/events:
+    get:
+      tags: [runs]
+      operationId: streamRunEvents
+      summary: Follow a run live (Server-Sent Events)
+      description: |
+        Same visibility as `getRun`, checked before the stream opens: errors are
+        still `application/problem+json`. The token goes in the `Authorization`
+        header only, never in the URL: a browser reads the stream with `fetch`,
+        not `EventSource`, which cannot send it.
+
+        Each event is `event: run` with, in `data`, the whole `Run` as `getRun`
+        returns it: one at once, then one each time the run changes. The server
+        ends the stream once the run is terminal (`succeeded`, `failed`,
+        `cancelled`) and no step is `pending` or `running` any more, or 10 s
+        after the run became terminal: a step event may still arrive late, so
+        `getRun` gives the final state. A client that reconnects gets the current
+        state first, so there is no `Last-Event-ID`. A `: ping` comment comes
+        after 15 s without event.
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Stream of `run` events.
+          content:
+            text/event-stream:
+              schema: { type: string }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationFailed' }

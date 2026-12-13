@@ -8,6 +8,7 @@ from fastapi import FastAPI
 
 from app import db, openapi
 from app.consumer import RunEventConsumer
+from app.live import RunChanges
 from app.logging import setup_logging
 from app.middlewares import problems
 from app.middlewares.auth import JwksCache, TokenVerifier, http_fetcher
@@ -33,11 +34,14 @@ def create_app() -> FastAPI:
         app.state.rabbitmq = RabbitMQ(settings.amqp_url)
         consumer = RunEventConsumer(app.state.rabbitmq, app.state.sessions)
         consuming = asyncio.create_task(consumer.run(), name="run-event-consumer")
+        app.state.changes = RunChanges(settings.listen_url)
+        listening = asyncio.create_task(app.state.changes.run(), name="run-changes")
         log.info("run-service started on port %d", settings.port)
         yield
-        consuming.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await consuming
+        for task in (consuming, listening):
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
         await app.state.rabbitmq.close()
         await app.state.engine.dispose()
         log.info("run-service stopped")
@@ -45,12 +49,13 @@ def create_app() -> FastAPI:
     # /openapi.json is not routed by the gateway: only /api/v1/runs is public.
     app = FastAPI(
         title="AREA run-service",
-        version="0.1.0",
+        version="0.2.0",
         summary="History of workflow runs and of their steps.",
         lifespan=lifespan,
         docs_url=None,
         redoc_url=None,
     )
+    app.state.stream_reads = asyncio.Semaphore(runs.STREAM_READS)
     problems.install(app)
     openapi.install(app)
     app.include_router(health.router)

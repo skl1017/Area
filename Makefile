@@ -24,7 +24,7 @@ help:
 	@echo "make test-rust                                 run the connector tests"
 	@echo "make up | dev | down | ps | logs               docker compose stack"
 	@echo "make migration-run m=\"add foo\"              autogenerate a run-service migration"
-	@echo "make simulate-run [shuffle=1] [user=UUID]      publish a simulated run, show it in run_db"
+	@echo "make simulate-run [shuffle=1] [user=UUID] [delay=S]  publish a simulated run, show it in run_db"
 
 ## Test ------------------------------------------------------------------------
 
@@ -165,7 +165,7 @@ migration-run:
 simulate-run:
 	@run_id=$$(docker compose run --rm --no-deps -T \
 		-v $(CURDIR)/backend/run/scripts:/app/scripts:ro -v $(CURDIR)/backend/run/tests:/app/tests:ro \
-		run python -m scripts.simulate_run $(if $(shuffle),--shuffle) $(if $(user),--user-id $(user)) | tail -n 1) && \
+		run python -m scripts.simulate_run $(if $(shuffle),--shuffle) $(if $(user),--user-id $(user)) $(if $(delay),--delay $(delay)) | tail -n 1) && \
 	echo "run $$run_id" && sleep $(if $(shuffle),8,2) && \
 	docker compose exec -T postgres psql -U postgres -d run_db \
 		-c "SELECT status, mode, created_at, started_at, finished_at FROM runs WHERE id = '$$run_id'" \

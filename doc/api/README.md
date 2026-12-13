@@ -91,7 +91,6 @@ Le navigateur ne peut pas porter de Bearer pendant une navigation, d'où ces for
 
 | Quoi | Quand |
 |---|---|
-| `GET /api/v1/runs/{runId}/events` (SSE) | M3 (US18) |
 | Login Microsoft (`provider = microsoft`) | après MVP |
 | Valeurs proposées d'un champ (`hasOptions`, ex. mes dépôts) | v1 |
 | Connexion Telegram (deep link), services Linear et Gmail | M3 |
