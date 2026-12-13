@@ -133,6 +133,9 @@ func (c *EventController) consumeOnce(ctx context.Context) error {
 	if err := rabbit.DeclareTopology(ch); err != nil {
 		return err
 	}
+	if err := ch.Confirm(false); err != nil {
+		return fmt.Errorf("confirm mode: %w", err)
+	}
 
 	deliveries, err := ch.Consume(eventQueueName, "", false, false, false, false, nil)
 	if err != nil {
@@ -149,10 +152,18 @@ func (c *EventController) consumeOnce(ctx context.Context) error {
 			}
 			err := c.HandleDelivery(ctx, d.Body)
 			if err != nil {
+				c.logger.Error("event delivery failed", "error", err, "permanent", IsPermanent(err))
 				if IsPermanent(err) {
-					_ = d.Nack(false, false)
+					if fwdErr := rabbit.ForwardDead(ctx, ch, eventQueueName, d, d.Body, err.Error()); fwdErr != nil {
+						c.logger.Error("forward to dead failed", "error", fwdErr)
+						_ = d.Nack(false, true)
+					}
 				} else {
-					_ = d.Nack(false, true)
+					attempt := messaging.AttemptFromBody(d.Body)
+					if fwdErr := rabbit.ForwardRetry(ctx, ch, eventQueueName, d, d.Body, attempt, err.Error()); fwdErr != nil {
+						c.logger.Error("forward to retry failed", "error", fwdErr)
+						_ = d.Nack(false, true)
+					}
 				}
 				continue
 			}

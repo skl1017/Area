@@ -39,26 +39,22 @@ func (p *Publisher) PublishConfirmed(ctx context.Context, messages []domain.Outb
 	if err := ch.Confirm(false); err != nil {
 		return fmt.Errorf("confirm mode: %w", err)
 	}
-	confirmOK := ch.NotifyPublish(make(chan amqp.Confirmation, len(messages)))
 
 	if err := DeclareExchanges(ch); err != nil {
 		return err
 	}
 
 	for _, rec := range messages {
-		if err := ch.PublishWithContext(ctx, rec.Exchange, rec.RoutingKey, false, false, amqp.Publishing{
+		dc, err := ch.PublishWithDeferredConfirmWithContext(ctx, rec.Exchange, rec.RoutingKey, false, false, amqp.Publishing{
 			ContentType:  "application/json",
 			DeliveryMode: amqp.Persistent,
 			Body:         rec.Payload,
-		}); err != nil {
+		})
+		if err != nil {
 			return fmt.Errorf("publish outbox %d: %w", rec.ID, err)
 		}
-	}
-
-	for range messages {
-		conf := <-confirmOK
-		if !conf.Ack {
-			return fmt.Errorf("publish not confirmed")
+		if err := waitDeferredConfirm(ctx, dc); err != nil {
+			return fmt.Errorf("publish outbox %d: %w", rec.ID, err)
 		}
 	}
 	return nil

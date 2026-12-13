@@ -83,6 +83,15 @@ type TriggerPolledData struct {
 	Cursor         string               `json:"cursor"`
 }
 
+// AttemptFromBody reads the retry counter from a message body (defaults to 1).
+func AttemptFromBody(body []byte) int {
+	var env Envelope
+	if err := json.Unmarshal(body, &env); err != nil || env.Attempt < 1 {
+		return 1
+	}
+	return env.Attempt
+}
+
 // ParseEnvelope decodes the outer envelope from an AMQP body.
 func ParseEnvelope(body []byte) (*Envelope, error) {
 	var env Envelope

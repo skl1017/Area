@@ -30,6 +30,9 @@ func DeclareTopology(ch *amqp.Channel) error {
 	if err := DeclareExchanges(ch); err != nil {
 		return err
 	}
+	if err := DeclareSharedRetryAndDLX(ch); err != nil {
+		return err
+	}
 
 	if _, err := ch.QueueDeclare("q.trigger.poll", true, false, false, false, quorumArgs); err != nil {
 		return fmt.Errorf("declare q.trigger.poll: %w", err)
@@ -49,6 +52,9 @@ func DeclareTopology(ch *amqp.Channel) error {
 		if err := ch.QueueBind("q.hook.events", key, messaging.ExchangeEvents, false, nil); err != nil {
 			return fmt.Errorf("bind q.hook.events %s: %w", key, err)
 		}
+	}
+	if err := BindConsumerDLXReturn(ch, "q.hook.events"); err != nil {
+		return fmt.Errorf("bind q.hook.events dlx return: %w", err)
 	}
 	return nil
 }
