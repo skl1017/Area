@@ -48,6 +48,15 @@ class ApiProblem < StandardError
     )
   end
 
+  def self.catalog_unavailable
+    new(
+      status: 503,
+      code: "CATALOG_UNAVAILABLE",
+      title: "Catalog unavailable",
+      detail: "No catalog has been announced by a Worker yet."
+    )
+  end
+
   def self.workflow_invalid(errors)
     new(
       status: 422,

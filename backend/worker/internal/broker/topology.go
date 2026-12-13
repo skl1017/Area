@@ -16,6 +16,12 @@ const (
 	QueueWorkflowRun = "q.workflow.run"
 	KeyWorkflowRun   = "workflow.run"
 	QueueDead        = "q.dead"
+
+	// QueueWorkflowCatalog is consumed by workflow-service. The Worker declares
+	// it too, so that the catalog announced before workflow-service first
+	// starts is kept instead of dropped (doc/api/v0/catalog.asyncapi.yaml).
+	QueueWorkflowCatalog = "q.workflow.catalog"
+	KeyCatalogAnnounced  = "catalog.announced"
 )
 
 type exchange struct{ name, kind string }
@@ -64,6 +70,8 @@ var queues = []queue{
 		// with the original queue as routing key.
 		{ExchangeDLX, QueueWorkflowRun},
 	}},
+	// Same arguments as workflow-service (app/services/catalog_consumer.rb).
+	{QueueWorkflowCatalog, quorum(), []binding{{ExchangeEvents, KeyCatalogAnnounced}}},
 }
 
 // declarer is the part of *amqp.Channel that Declare uses.

@@ -18,7 +18,7 @@ import (
 )
 
 // Type is the event type, and its routing key on area.events.
-const Type = "catalog.announced"
+const Type = broker.KeyCatalogAnnounced
 
 // Announced is the data of catalog.announced.
 type Announced struct {

@@ -10,9 +10,17 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2025_12_05_130000) do
+ActiveRecord::Schema[8.1].define(version: 2025_12_10_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
+
+  create_table "catalog_snapshots", primary_key: "catalog_hash", id: :string, force: :cascade do |t|
+    t.jsonb "catalog", null: false
+    t.jsonb "translations", null: false
+    t.datetime "announced_at", null: false
+    t.datetime "received_at", null: false
+    t.index ["announced_at"], name: "index_catalog_snapshots_on_announced_at", order: :desc
+  end
 
   create_table "outbox", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.string "exchange", null: false

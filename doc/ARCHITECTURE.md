@@ -301,7 +301,7 @@ Le Worker est stateless et se réplique à volonté : il consomme des jobs, exé
 | `area.events` | topic | `trigger.polled` | worker → hook-service | subscriptionId, events\[\], cursor |
 | `area.events` | topic | `run.queued`, `run.started`, `run.step.started`, `run.step.completed`, `run.finished` (contrat : `doc/api/v0/run.asyncapi.yaml`) | producteur du `workflow.run` (`run.queued`), worker → run-service | runId, mode, nodeId, status, items publiés, erreur, horodatages |
 | `area.events` | topic | `workflow.activated`, `workflow.deactivated` | workflow-service → hook-service | workflowId, version, trigger |
-| `area.events` | topic | `catalog.announced` | worker → workflow-service | catalogue JSON, hash |
+| `area.events` | topic | `catalog.announced` → `q.workflow.catalog` (quorum ; contrat : `doc/api/v0/catalog.asyncapi.yaml`) | worker → workflow-service | catalogue JSON, hash, traductions |
 | `area.events` | topic | `connection.revoked`, `user.deleted` | connector, auth → tous | ids concernés |
 | `area.retry`, `area.dlx` | direct | `q.retry.5s`, `q.retry.30s`, `q.retry.5m` sur `area.retry` ; `q.dead` et le retour vers chaque queue consommatrice sur `area.dlx` (voir « Retries et q.dead ») | tout consommateur → broker → consommateur d'origine | messages en attente ou abandonnés |
 
@@ -390,7 +390,7 @@ PostgreSQL, une base et un utilisateur SQL par service sur la même instance. JS
 | connector | connections | id, user\_id, service, provider\_account\_id, scopes, access\_token\_enc, refresh\_token\_enc, expires\_at, status | unique (user\_id, service, provider\_account\_id) |
 | workflow | workflows | id, user\_id, name, active\_version, enabled, created\_at | index user\_id |
 | workflow | workflow\_versions | workflow\_id, version, definition (jsonb), catalog\_hash, created\_at | PK (workflow\_id, version), immuable |
-| workflow | catalog\_snapshots | hash, catalog (jsonb), received\_at |  |
+| workflow | catalog\_snapshots | catalog\_hash, catalog (jsonb), translations (jsonb), announced\_at, received\_at | PK catalog\_hash, index announced\_at desc (le plus récemment annoncé est servi) |
 | hook | trigger\_subscriptions | id, workflow\_id, version, user\_id, trigger\_type, config, connection\_id, mode, interval\_sec, next\_poll\_at, cursor, status, consecutive\_failures | index (status, next\_poll\_at) |
 | hook | seen\_events | subscription\_id, event\_key, seen\_at | PK (subscription\_id, event\_key) |
 | hook, workflow | outbox | id, exchange, routing\_key, payload, created\_at, sent\_at | index partiel sur sent\_at null |

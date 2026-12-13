@@ -1,0 +1,94 @@
+{
+  "messageId": "0193a6c4-0000-7000-8000-0000000000c1",
+  "type": "catalog.announced",
+  "schemaVersion": 1,
+  "occurredAt": "2026-12-10T10:00:00.000Z",
+  "attempt": 1,
+  "data": {
+    "catalog": {
+      "schemaVersion": "1.0",
+      "catalogHash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "services": [
+        {
+          "id": "core",
+          "nameKey": "services.core.name",
+          "auth": { "type": "none", "scopes": [] },
+          "nodes": [
+            {
+              "type": "core.condition",
+              "kind": "condition",
+              "version": 1,
+              "cardinality": "one",
+              "nameKey": "core.condition.name",
+              "descriptionKey": "core.condition.description",
+              "inputs": [
+                {
+                  "key": "operator",
+                  "type": "string",
+                  "required": true,
+                  "templatable": false,
+                  "secret": false,
+                  "labelKey": "core.condition.inputs.operator.label",
+                  "hasOptions": false,
+                  "options": [ { "value": "equals", "labelKey": "core.condition.operators.equals" } ]
+                }
+              ],
+              "outputs": []
+            }
+          ]
+        },
+        {
+          "id": "github",
+          "nameKey": "services.github.name",
+          "auth": { "type": "oauth2", "scopes": [ "repo" ] },
+          "nodes": [
+            {
+              "type": "github.create_issue",
+              "kind": "reaction",
+              "version": 1,
+              "cardinality": "one",
+              "nameKey": "github.create_issue.name",
+              "descriptionKey": "github.create_issue.description",
+              "requires": { "connection": "github", "scopes": [ "repo" ] },
+              "inputs": [
+                {
+                  "key": "repo",
+                  "type": "string",
+                  "required": true,
+                  "templatable": false,
+                  "secret": false,
+                  "labelKey": "github.create_issue.inputs.repo.label",
+                  "hasOptions": true
+                }
+              ],
+              "outputs": [ { "key": "url", "type": "url", "labelKey": "github.create_issue.outputs.url.label" } ]
+            },
+            {
+              "type": "github.issue_opened",
+              "kind": "trigger",
+              "version": 1,
+              "cardinality": "many",
+              "nameKey": "github.issue_opened.name",
+              "descriptionKey": "github.issue_opened.description",
+              "requires": { "connection": "github", "scopes": [ "repo" ] },
+              "inputs": [],
+              "outputs": [ { "key": "title", "type": "string", "labelKey": "github.issue_opened.outputs.title.label" } ]
+            }
+          ]
+        }
+      ]
+    },
+    "translations": {
+      "en": {
+        "services.github.name": "GitHub",
+        "github.create_issue.description": "Create an issue in a repository",
+        "github.issue_opened.description": "An issue is opened in a repository"
+      },
+      "fr": {
+        "services.github.name": "GitHub",
+        "github.create_issue.description": "Créer une issue dans un dépôt",
+        "github.issue_opened.description": "Une issue est ouverte dans un dépôt"
+      }
+    }
+  }
+}
