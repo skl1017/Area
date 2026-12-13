@@ -54,6 +54,7 @@ type entry struct {
 	inputs  []Input
 	outputs []Output
 	dynamic bool
+	run     runFunc
 }
 
 func NewRegistry() *Registry {
@@ -99,7 +100,9 @@ func Register[T, U any](r *Registry, factory func(NodeContext) Node[T, U]) {
 		r.fail(meta, fmt.Errorf("kind %q: Register takes a reaction or a condition", meta.Kind))
 		return
 	}
-	r.add(newEntry[T, U](meta, n))
+	e, err := newEntry[T, U](meta, n)
+	e.run = runnerOf(factory)
+	r.add(e, err)
 }
 
 // RegisterTrigger adds a trigger, which has Poll instead of Run.
