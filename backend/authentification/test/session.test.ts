@@ -138,3 +138,131 @@ describe("POST /login", () => {
     ).toBe(200);
   });
 });
+
+async function login(): Promise<{ accessToken: string; refreshToken: string }> {
+  const res = await post("/login", { email: EMAIL, password: PASSWORD });
+  return res.json();
+}
+
+async function refresh(refreshToken: string): Promise<Response> {
+  return post("/refresh", { refreshToken });
+}
+
+describe("POST /refresh", () => {
+  beforeEach(() => registerVerified(EMAIL, PASSWORD));
+
+  it("rotates the refresh token within the same family", async () => {
+    const first = await login();
+
+    const res = await refresh(first.refreshToken);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    const pair = await res.json();
+    expect(pair.refreshToken).not.toBe(first.refreshToken);
+    const { payload } = await jwtVerify(
+      pair.accessToken,
+      createPublicKey(signingKey),
+      { issuer: "http://localhost:8080", audience: "area-api" },
+    );
+    const [user] = await db.select().from(users);
+    expect(payload.sub).toBe(user?.id);
+
+    const rows = await db.select().from(refreshTokens);
+    expect(rows).toHaveLength(2);
+    expect(new Set(rows.map((r) => r.familyId)).size).toBe(1);
+    const old = rows.find(
+      (r) => r.tokenHash === hashOpaqueToken(first.refreshToken),
+    );
+    expect(old?.revokedAt).not.toBeNull();
+  });
+
+  it("revokes the whole family when a rotated token comes back", async () => {
+    const first = await login();
+    const second = await (await refresh(first.refreshToken)).json();
+
+    const reuse = await refresh(first.refreshToken);
+    expect(reuse.status).toBe(401);
+    expect((await reuse.json()).code).toBe("INVALID_REFRESH_TOKEN");
+
+    // The thief's copy and the user's token are both dead.
+    expect((await refresh(second.refreshToken)).status).toBe(401);
+    const rows = await db.select().from(refreshTokens);
+    expect(rows.every((r) => r.revokedAt !== null)).toBe(true);
+  });
+
+  it("keeps the other sessions of the user when a family is revoked", async () => {
+    const phone = await login();
+    const laptop = await login();
+    await refresh(phone.refreshToken);
+    await refresh(phone.refreshToken);
+
+    expect((await refresh(laptop.refreshToken)).status).toBe(200);
+  });
+
+  it("answers 401 for an unknown or expired token", async () => {
+    expect((await refresh("not-a-token")).status).toBe(401);
+
+    const { refreshToken } = await login();
+    await db
+      .update(refreshTokens)
+      .set({ expiresAt: new Date(Date.now() - 1000) });
+    const res = await refresh(refreshToken);
+    expect(res.status).toBe(401);
+    expect(res.headers.get("Content-Type")).toBe("application/problem+json");
+  });
+
+  it("puts the current role in the new access token", async () => {
+    const { refreshToken } = await login();
+    await db.update(users).set({ role: "admin" });
+
+    const { accessToken } = await (await refresh(refreshToken)).json();
+    const { payload } = await jwtVerify(
+      accessToken,
+      createPublicKey(signingKey),
+      { issuer: "http://localhost:8080", audience: "area-api" },
+    );
+    expect(payload.role).toBe("admin");
+  });
+
+  it("answers 422 for a missing token", async () => {
+    expect((await post("/refresh", {})).status).toBe(422);
+    expect((await post("/refresh", { refreshToken: "" })).status).toBe(422);
+  });
+});
+
+describe("POST /logout", () => {
+  beforeEach(() => registerVerified(EMAIL, PASSWORD));
+
+  it("revokes the token and its whole family", async () => {
+    const first = await login();
+    const second = await (await refresh(first.refreshToken)).json();
+
+    const res = await post("/logout", { refreshToken: second.refreshToken });
+    expect(res.status).toBe(204);
+    expect((await refresh(second.refreshToken)).status).toBe(401);
+    const rows = await db.select().from(refreshTokens);
+    expect(rows.every((r) => r.revokedAt !== null)).toBe(true);
+  });
+
+  it("leaves the other sessions open", async () => {
+    const phone = await login();
+    const laptop = await login();
+
+    await post("/logout", { refreshToken: phone.refreshToken });
+
+    expect((await refresh(laptop.refreshToken)).status).toBe(200);
+  });
+
+  it("answers 204 for an unknown or already revoked token", async () => {
+    expect((await post("/logout", { refreshToken: "unknown" })).status).toBe(
+      204,
+    );
+    const { refreshToken } = await login();
+    await post("/logout", { refreshToken });
+    expect((await post("/logout", { refreshToken })).status).toBe(204);
+  });
+
+  it("answers 422 for a missing token", async () => {
+    expect((await post("/logout", {})).status).toBe(422);
+  });
+});

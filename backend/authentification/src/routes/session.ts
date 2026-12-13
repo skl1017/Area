@@ -13,6 +13,10 @@ import {
   problem,
   problemResponse,
 } from "../lib/problem.js";
+import {
+  revokeRefreshToken,
+  rotateRefreshToken,
+} from "../lib/refresh-tokens.js";
 import { issueTokenPair } from "../lib/tokens.js";
 
 // ── Schemas ─────────────────────────────────────────────────────────────
@@ -23,6 +27,10 @@ const LoginSchema = z
     password: z.string().min(1).max(128).openapi({ writeOnly: true }),
   })
   .openapi("LoginInput");
+
+const RefreshSchema = z
+  .strictObject({ refreshToken: z.string().min(1).max(512) })
+  .openapi("RefreshInput");
 
 export const TokenPairSchema = z
   .strictObject({
@@ -84,6 +92,55 @@ const loginRoute = createRoute({
   },
 });
 
+const refreshRoute = createRoute({
+  method: "post",
+  path: "/refresh",
+  operationId: "refreshTokens",
+  summary: "Exchange a refresh token for a new token pair",
+  description:
+    "The refresh token sent is revoked and replaced. Sending an already rotated token revokes the whole family (theft detection): the user must log in again.",
+  tags: ["session"],
+  security: [],
+  request: {
+    body: {
+      required: true,
+      content: { "application/json": { schema: RefreshSchema } },
+    },
+  },
+  responses: {
+    200: {
+      description: "New token pair.",
+      headers: NoStoreHeaders,
+      content: { "application/json": { schema: TokenPairSchema } },
+    },
+    401: problemResponse(
+      "`INVALID_REFRESH_TOKEN`: unknown, expired, revoked or reused.",
+    ),
+    422: problemResponse("`VALIDATION_FAILED`"),
+  },
+});
+
+const logoutRoute = createRoute({
+  method: "post",
+  path: "/logout",
+  operationId: "logout",
+  summary: "Revoke a refresh token and its family",
+  description:
+    "Always answers 204, even if the token is unknown or already revoked.",
+  tags: ["session"],
+  security: [],
+  request: {
+    body: {
+      required: true,
+      content: { "application/json": { schema: RefreshSchema } },
+    },
+  },
+  responses: {
+    204: { description: "Logged out." },
+    422: problemResponse("`VALIDATION_FAILED`"),
+  },
+});
+
 // ── Router ──────────────────────────────────────────────────────────────
 
 export const session = createRouter()
@@ -122,4 +179,24 @@ export const session = createRouter()
     }
     c.header("Cache-Control", "no-store");
     return c.json(await issueTokenPair(credentials.user.id), 200);
+  })
+  // [POST] /refresh
+  .openapi(refreshRoute, async (c) => {
+    const { refreshToken } = c.req.valid("json");
+    const pair = await rotateRefreshToken(refreshToken);
+    if (!pair) {
+      return problem(c, 401, {
+        title: "Invalid refresh token",
+        code: "INVALID_REFRESH_TOKEN",
+      });
+    }
+    c.header("Cache-Control", "no-store");
+    return c.json(pair, 200);
+  })
+
+  // [POST] /logout
+  .openapi(logoutRoute, async (c) => {
+    const { refreshToken } = c.req.valid("json");
+    await revokeRefreshToken(refreshToken);
+    return c.body(null, 204);
   });
