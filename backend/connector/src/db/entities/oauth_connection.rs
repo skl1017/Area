@@ -12,6 +12,7 @@ pub struct Model {
     pub wrapped_data_key: Vec<u8>,
     pub data_key_nonce: Vec<u8>,
     pub scopes: Vec<String>,
+    pub account_label: String,
     pub expires_at: Option<DateTimeWithTimeZone>,
     pub status: String,
     pub created_at: DateTimeWithTimeZone,
