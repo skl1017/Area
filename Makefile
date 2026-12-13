@@ -7,7 +7,7 @@ AS_USER := -u $(UID):$(GID) -e HOME=/tmp
 
 GOLANGCI := golangci/golangci-lint:v2.15.0
 GO_IMAGE := golang:1.27-alpine
-GO_MODULES := shared-node hook worker
+GO_MODULES := shared-node serviceauth hook worker
 
 UV_IMAGE := ghcr.io/astral-sh/uv:python3.14-bookworm-slim
 WEB_DIR := frontend/web
