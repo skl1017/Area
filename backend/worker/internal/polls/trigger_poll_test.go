@@ -128,6 +128,6 @@ func TestHandlePollFailureAcked(t *testing.T) {
 
 type ackRecorder struct{ ack func(bool, bool) error }
 
-func (a ackRecorder) Ack(uint64, bool) error { return a.ack(false, false) }
+func (a ackRecorder) Ack(uint64, bool) error                        { return a.ack(false, false) }
 func (a ackRecorder) Nack(tag uint64, multiple, requeue bool) error { return nil }
 func (a ackRecorder) Reject(tag uint64, requeue bool) error         { return nil }
