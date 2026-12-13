@@ -23,6 +23,22 @@ func TestMigrate_blocksWhileGooseSessionLockHeld(t *testing.T) {
 		t.Fatalf("pool: %v", err)
 	}
 	t.Cleanup(pool.Close)
+	t.Cleanup(func() {
+		cleanupCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := Migrate(cleanupCtx, pool); err != nil {
+			t.Errorf("restore migrations: %v", err)
+		}
+	})
+
+	// Up locks only when a migration is pending. An up-to-date database returns
+	// before the session lock, so roll back first.
+	if err := Migrate(ctx, pool); err != nil {
+		t.Fatalf("baseline migrate: %v", err)
+	}
+	if err := downTo(ctx, pool, 0); err != nil {
+		t.Fatalf("down: %v", err)
+	}
 
 	sessionLocker, err := lock.NewPostgresSessionLocker()
 	if err != nil {

@@ -52,7 +52,7 @@ Declares on startup:
 ## Tests
 
 ```bash
-export DATABASE_URL=postgres://hook_svc:dev-hook@localhost:5432/hook_db?sslmode=disable
+export DATABASE_URL=postgres://hook_svc:dev-hook@localhost:5433/hook_db?sslmode=disable
 go test ./...
 ```
 
