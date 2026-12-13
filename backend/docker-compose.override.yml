@@ -29,3 +29,8 @@ services:
     depends_on:
       mailpit:
         condition: service_healthy
+
+  worker:
+    environment:
+      # Development secret; auth-service gets its SHA-256 (WORKER_CLIENT_SECRET_SHA256).
+      SERVICE_CLIENT_SECRET: ${WORKER_CLIENT_SECRET:-dev-worker-secret}
