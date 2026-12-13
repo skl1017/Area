@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // SchemaVersion is the envelope schema version written by hook-service.
@@ -28,6 +30,7 @@ const (
 	TypeTriggerPoll         = "trigger.poll"
 	TypeTriggerPolled       = "trigger.polled"
 	TypeWorkflowRun         = "workflow.run"
+	TypeRunQueued           = "run.queued"
 )
 
 // Exchange names declared by hook-service.
@@ -43,6 +46,7 @@ const (
 	RKTriggerPoll         = "trigger.poll"
 	RKTriggerPolled       = "trigger.polled"
 	RKWorkflowRun         = "workflow.run"
+	RKRunQueued           = "run.queued"
 )
 
 // WorkflowLifecycleData is published when a workflow is enabled or disabled.
@@ -73,8 +77,9 @@ type TriggerPollData struct {
 
 // TriggerPolledEvent is one normalized trigger item returned by the Worker.
 type TriggerPolledEvent struct {
-	Key  string          `json:"key"`
-	Data json.RawMessage `json:"data,omitempty"`
+	Key        string          `json:"key"`
+	OccurredAt string          `json:"occurredAt"`
+	Data       json.RawMessage `json:"data"`
 }
 
 // TriggerPolledData is published after a successful poll.
@@ -83,6 +88,132 @@ type TriggerPolledData struct {
 	Version        int                  `json:"version"`
 	Events         []TriggerPolledEvent `json:"events"`
 	Cursor         string               `json:"cursor"`
+}
+
+// Validate checks TriggerPolledData against the trigger.asyncapi contract.
+func (d TriggerPolledData) Validate() error {
+	if d.SubscriptionID < 1 {
+		return fmt.Errorf("subscriptionId must be at least 1")
+	}
+	if d.Version < 1 {
+		return fmt.Errorf("version must be at least 1")
+	}
+	for i, ev := range d.Events {
+		if ev.Key == "" {
+			return fmt.Errorf("events[%d]: missing key", i)
+		}
+		if ev.OccurredAt == "" {
+			return fmt.Errorf("events[%d]: missing occurredAt", i)
+		}
+		if _, err := ParseOccurredAt(ev.OccurredAt); err != nil {
+			return fmt.Errorf("events[%d]: %w", i, err)
+		}
+		if len(ev.Data) == 0 || ev.Data[0] != '{' {
+			return fmt.Errorf("events[%d]: data must be a JSON object", i)
+		}
+	}
+	return nil
+}
+
+// WorkflowRunData is the payload of a workflow.run job.
+type WorkflowRunData struct {
+	RunID        string                    `json:"runId"`
+	WorkflowID   string                    `json:"workflowId"`
+	Version      int                       `json:"version"`
+	UserID       string                    `json:"userId"`
+	Mode         string                    `json:"mode"`
+	TriggerEvent WorkflowRunTriggerEvent `json:"triggerEvent"`
+}
+
+// WorkflowRunTriggerEvent is the trigger slice inside workflow.run.
+type WorkflowRunTriggerEvent struct {
+	Key        string          `json:"key"`
+	OccurredAt string          `json:"occurredAt"`
+	Data       json.RawMessage `json:"data"`
+}
+
+// RunQueuedData is published when a run is enqueued (same transaction as workflow.run).
+type RunQueuedData struct {
+	RunID             string  `json:"runId"`
+	WorkflowID        string  `json:"workflowId"`
+	WorkflowVersion   int     `json:"workflowVersion"`
+	UserID            string  `json:"userId"`
+	Mode              string  `json:"mode"`
+	TriggerEventKey   *string `json:"triggerEventKey"`
+	QueuedAt          string  `json:"queuedAt"`
+}
+
+// NewTriggerPollEnvelope builds a trigger.poll outbox payload.
+func NewTriggerPollEnvelope(subID int64, version int, typ string, config json.RawMessage, conn *string, cursor *string) (json.RawMessage, error) {
+	msgID, err := uuidFromV7()
+	if err != nil {
+		return nil, err
+	}
+	data := TriggerPollData{
+		SubscriptionID: subID,
+		Version:        version,
+		Type:           typ,
+		Config:         config,
+		ConnectionID:   conn,
+		Cursor:         cursor,
+	}
+	return NewEnvelope(msgID, TypeTriggerPoll, 1, data)
+}
+
+// NewWorkflowRunEnvelope builds a workflow.run outbox payload for one live trigger event.
+func NewWorkflowRunEnvelope(runID string, sub *WorkflowRunFromSubscription, ev WorkflowRunTriggerEvent) (json.RawMessage, error) {
+	msgID, err := uuidFromV7()
+	if err != nil {
+		return nil, err
+	}
+	data := WorkflowRunData{
+		RunID:        runID,
+		WorkflowID:   sub.WorkflowID,
+		Version:      sub.Version,
+		UserID:       sub.UserID,
+		Mode:         "live",
+		TriggerEvent: ev,
+	}
+	return NewEnvelope(msgID, TypeWorkflowRun, 1, data)
+}
+
+// NewRunQueuedEnvelope builds run.queued for the same run as workflow.run.
+func NewRunQueuedEnvelope(runID string, sub *WorkflowRunFromSubscription, triggerKey string, queuedAt time.Time) (json.RawMessage, error) {
+	msgID, err := uuidFromV7()
+	if err != nil {
+		return nil, err
+	}
+	key := triggerKey
+	data := RunQueuedData{
+		RunID:           runID,
+		WorkflowID:      sub.WorkflowID,
+		WorkflowVersion: sub.Version,
+		UserID:          sub.UserID,
+		Mode:            "live",
+		TriggerEventKey: &key,
+		QueuedAt:        FormatOccurredAt(queuedAt),
+	}
+	return NewEnvelope(msgID, TypeRunQueued, 1, data)
+}
+
+// WorkflowRunFromSubscription carries identity fields for run enqueue.
+type WorkflowRunFromSubscription struct {
+	WorkflowID string
+	Version    int
+	UserID     string
+}
+
+// FormatOccurredAt formats a timestamp for envelope fields.
+func FormatOccurredAt(t time.Time) string {
+	return t.UTC().Format("2006-01-02T15:04:05.000Z")
+}
+
+func uuidFromV7() (string, error) {
+	id, err := uuid.NewV7()
+	if err != nil {
+		return "", err
+	}
+	return id.String(), nil
 }
 
 // ParseOccurredAt parses Envelope.OccurredAt (UTC with optional millisecond precision).

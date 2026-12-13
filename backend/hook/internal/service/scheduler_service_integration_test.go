@@ -156,7 +156,7 @@ func TestInFlightPollIsNotRequeuedUntilAnswerOrTimeout(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT id FROM trigger_subscriptions`).Scan(&subID); err != nil {
 		t.Fatal(err)
 	}
-	if err := subRepo.UpdateCursorOnly(ctx, subID, 1, "cursor-1"); err != nil {
+	if err := subRepo.CompletePoll(ctx, subID, 1, "cursor-1"); err != nil {
 		t.Fatal(err)
 	}
 	if err := pool.QueryRow(ctx, `SELECT poll_requested_at FROM trigger_subscriptions`).Scan(&requestedAt); err != nil {

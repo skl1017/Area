@@ -1,0 +1,164 @@
+asyncapi: 3.1.0
+info:
+  title: AREA trigger poll cycle
+  version: 0.1.0
+  description: |
+    Contract v0 (MVP, milestone M2) for `trigger.poll` and `trigger.polled` (T059, #194).
+    Producer of `trigger.poll`: hook-service (transactional outbox after the scheduler claim).
+    Consumer of `trigger.poll`: the Worker (`Poll` on `area-nodes` triggers).
+    Producer of `trigger.polled`: the Worker after a successful `Poll`.
+    Consumer of `trigger.polled`: hook-service (`seen_events` dedup, then `workflow.run` outbox).
+
+    ## Topology
+
+    ### trigger.poll (job)
+
+    - Exchange `area.jobs`, type `direct`, durable. Routing key `trigger.poll`.
+    - Quorum queue `q.trigger.poll`, bound to `trigger.poll` on `area.jobs` and to
+      `q.trigger.poll` on `area.dlx` (return from retry queues). Declared idempotently by
+      hook-service and the Worker with exactly these arguments:
+      `x-queue-type: quorum`, `x-delivery-limit: 20`, `x-dead-letter-exchange: area.dlx`,
+      `x-dead-letter-routing-key: q.dead`, `x-dead-letter-strategy: at-least-once`,
+      `x-overflow: reject-publish`.
+    - Per-message TTL (`expiration`) equals the subscription `interval_sec` in milliseconds:
+      a poll still queued when the next interval is due is stale.
+    - Manual ack, prefetch 10, at-least-once. If `Poll` fails, the Worker acks without
+      publishing `trigger.polled`; hook-service schedules another poll when
+      `poll_requested_at` times out.
+
+    ### trigger.polled (fact)
+
+    - Exchange `area.events`, type `topic`, durable. Routing key `trigger.polled`.
+    - Quorum queue `q.hook.events` (hook-service) bound to `trigger.polled` among others.
+    - Manual ack on hook-service; invalid payloads go to `q.dead`.
+
+servers:
+  rabbitmq:
+    host: rabbitmq:5672
+    protocol: amqp
+    protocolVersion: 0-9-1
+
+defaultContentType: application/json
+
+channels:
+  triggerPoll:
+    address: trigger.poll
+    title: trigger.poll
+    messages:
+      triggerPoll: { $ref: '#/components/messages/TriggerPoll' }
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: area.jobs
+          type: direct
+          durable: true
+        bindingVersion: 0.3.0
+  triggerPolled:
+    address: trigger.polled
+    title: trigger.polled
+    messages:
+      triggerPolled: { $ref: '#/components/messages/TriggerPolled' }
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: area.events
+          type: topic
+          durable: true
+        bindingVersion: 0.3.0
+
+operations:
+  receiveTriggerPoll:
+    action: receive
+    summary: Worker runs TriggerNode.Poll for one subscription claim.
+    channel: { $ref: '#/channels/triggerPoll' }
+    messages:
+      - $ref: '#/channels/triggerPoll/messages/triggerPoll'
+    bindings:
+      amqp:
+        ack: true
+        bindingVersion: 0.3.0
+  publishTriggerPolled:
+    action: send
+    summary: Worker reports poll results for hook-service dedup and run enqueue.
+    channel: { $ref: '#/channels/triggerPolled' }
+    messages:
+      - $ref: '#/channels/triggerPolled/messages/triggerPolled'
+
+components:
+  messages:
+    TriggerPoll:
+      name: trigger.poll
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/Envelope'
+          - type: object
+            required: [type, data]
+            properties:
+              type: { const: trigger.poll }
+              data: { $ref: '#/components/schemas/TriggerPollData' }
+    TriggerPolled:
+      name: trigger.polled
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/Envelope'
+          - type: object
+            required: [type, data]
+            properties:
+              type: { const: trigger.polled }
+              data: { $ref: '#/components/schemas/TriggerPolledData' }
+
+  schemas:
+    Envelope:
+      type: object
+      required: [messageId, type, schemaVersion, occurredAt, attempt, data]
+      properties:
+        messageId: { type: string, format: uuid }
+        type: { type: string }
+        schemaVersion: { const: 1 }
+        occurredAt: { type: string, format: date-time }
+        attempt: { type: integer, minimum: 1 }
+        data: { type: object }
+
+    TriggerPollData:
+      type: object
+      additionalProperties: false
+      required: [subscriptionId, version, type, config]
+      properties:
+        subscriptionId: { type: integer, minimum: 1 }
+        version: { type: integer, minimum: 1 }
+        type:
+          type: string
+          description: Catalog trigger id, e.g. `github.issue_opened`.
+        config: { type: object }
+        connectionId: { type: string, format: uuid }
+        cursor:
+          type: [string, 'null']
+          description: Opaque provider cursor; empty at baseline.
+
+    TriggerPolledData:
+      type: object
+      additionalProperties: false
+      required: [subscriptionId, version, cursor, events]
+      properties:
+        subscriptionId: { type: integer, minimum: 1 }
+        version: { type: integer, minimum: 1 }
+        cursor: { type: string }
+        events:
+          type: array
+          items: { $ref: '#/components/schemas/TriggerPolledEvent' }
+
+    TriggerPolledEvent:
+      type: object
+      additionalProperties: false
+      required: [key, occurredAt, data]
+      properties:
+        key:
+          type: string
+          minLength: 1
+          description: Deduplication id (provider-stable).
+        occurredAt: { type: string, format: date-time }
+        data:
+          type: object
+          description: Trigger outputs for the run.

@@ -51,11 +51,12 @@ func run(logger *slog.Logger) error {
 	defer amqpConn.Close()
 
 	subRepo := repository.NewSubscriptionRepository(pool)
+	seenRepo := repository.NewSeenEventRepository(pool)
 	outboxRepo := repository.NewOutboxRepository(pool)
 	tx := repository.NewTransactor(pool)
 	publisher := rabbit.NewPublisher(amqpConn)
 
-	eventCtrl := controller.NewEventController(amqpConn, subRepo, tx, cfg.DefaultPollInterval, logger)
+	eventCtrl := controller.NewEventController(amqpConn, subRepo, seenRepo, outboxRepo, tx, cfg.DefaultPollInterval, logger)
 	schedCtrl := controller.NewSchedulerController(subRepo, outboxRepo, tx, logger)
 	relayCtrl := controller.NewRelayController(outboxRepo, tx, publisher, logger)
 	healthCtrl := controller.NewHealthController(cfg.Port, map[string]controller.Check{

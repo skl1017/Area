@@ -50,13 +50,3 @@ func TestNewActivationMissingType(t *testing.T) {
 	}
 }
 
-func TestEventKeys(t *testing.T) {
-	keys := domain.EventKeys([]messaging.TriggerPolledEvent{
-		{Key: "a"},
-		{Key: ""},
-		{Key: "b"},
-	})
-	if len(keys) != 2 || keys[0] != "a" || keys[1] != "b" {
-		t.Fatalf("keys: %v", keys)
-	}
-}

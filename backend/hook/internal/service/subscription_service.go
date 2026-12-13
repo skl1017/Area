@@ -43,29 +43,3 @@ func (s *SubscriptionService) Deactivate(ctx context.Context, data messaging.Wor
 	return s.subs.DeactivateWorkflow(ctx, wid, data.Version, occurredAt)
 }
 
-// HandlePolled applies trigger.polled results to the subscription.
-func (s *SubscriptionService) HandlePolled(ctx context.Context, data messaging.TriggerPolledData) error {
-	sub, err := s.subs.GetByID(ctx, data.SubscriptionID)
-	if err != nil {
-		return err
-	}
-	if sub == nil {
-		return nil
-	}
-	if data.Version != sub.Version {
-		return nil
-	}
-
-	keys := domain.EventKeys(data.Events)
-
-	switch sub.Status {
-	case domain.StatusBaseline:
-		return s.tx.InTx(ctx, func(ctx context.Context) error {
-			return s.subs.CompleteBaseline(ctx, data.SubscriptionID, data.Version, data.Cursor, keys)
-		})
-	case domain.StatusActive:
-		return s.subs.UpdateCursorOnly(ctx, data.SubscriptionID, data.Version, data.Cursor)
-	default:
-		return nil
-	}
-}

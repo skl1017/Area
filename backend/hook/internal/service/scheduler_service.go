@@ -2,9 +2,6 @@ package service
 
 import (
 	"context"
-	"encoding/json"
-
-	"github.com/google/uuid"
 
 	"github.com/rayan-ouer/Area/backend/hook/internal/domain"
 	"github.com/rayan-ouer/Area/backend/hook/internal/messaging"
@@ -38,7 +35,7 @@ func (s *SchedulerService) Tick(ctx context.Context) (int, error) {
 				s := c.ConnectionID.String()
 				connStr = &s
 			}
-			payload, err := buildTriggerPollPayload(c.ID, c.Version, c.TriggerType, c.Config, connStr, c.Cursor)
+			payload, err := messaging.NewTriggerPollEnvelope(c.ID, c.Version, c.TriggerType, c.Config, connStr, c.Cursor)
 			if err != nil {
 				return err
 			}
@@ -66,18 +63,3 @@ func pollMessageTTL(intervalSec int) int64 {
 	return int64(intervalSec) * 1000
 }
 
-func buildTriggerPollPayload(subID int64, version int, typ string, config json.RawMessage, conn *string, cursor *string) (json.RawMessage, error) {
-	msgID, err := uuid.NewV7()
-	if err != nil {
-		return nil, err
-	}
-	data := messaging.TriggerPollData{
-		SubscriptionID: subID,
-		Version:        version,
-		Type:           typ,
-		Config:         config,
-		ConnectionID:   conn,
-		Cursor:         cursor,
-	}
-	return messaging.NewEnvelope(msgID.String(), messaging.TypeTriggerPoll, 1, data)
-}

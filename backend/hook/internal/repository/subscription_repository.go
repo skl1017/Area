@@ -185,49 +185,49 @@ func (r *SubscriptionRepository) ClaimDue(ctx context.Context, limit int) ([]dom
 	return claimed, nil
 }
 
-// CompleteBaseline records initial seen keys and cursor, then marks active.
-func (r *SubscriptionRepository) CompleteBaseline(ctx context.Context, subscriptionID int64, version int, cursor string, eventKeys []string) error {
-	q := querier(ctx, r.pool)
-
+// LockForPoll locks the subscription row when id and version match.
+func (r *SubscriptionRepository) LockForPoll(ctx context.Context, subscriptionID int64, version int) (*domain.Subscription, error) {
+	var sub domain.Subscription
+	var cursor *string
+	var conn *uuid.UUID
 	var status string
-	var currentVersion int
-	if err := q.QueryRow(ctx,
-		`SELECT status, version FROM trigger_subscriptions WHERE id = $1 FOR UPDATE`,
-		subscriptionID,
-	).Scan(&status, &currentVersion); err != nil {
+	err := querier(ctx, r.pool).QueryRow(ctx, `
+		SELECT id, workflow_id, version, user_id, trigger_type, config, connection_id,
+		       cursor, status, interval_sec, next_poll_at
+		FROM trigger_subscriptions
+		WHERE id = $1 AND version = $2
+		FOR UPDATE`,
+		subscriptionID, version,
+	).Scan(&sub.ID, &sub.WorkflowID, &sub.Version, &sub.UserID, &sub.TriggerType,
+		&sub.Config, &conn, &cursor, &status, &sub.IntervalSec, &sub.NextPollAt)
+	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
+			return nil, nil
 		}
-		return err
+		return nil, err
 	}
-	if status != string(domain.StatusBaseline) || currentVersion != version {
-		return nil
-	}
+	sub.ConnectionID = conn
+	sub.Cursor = cursor
+	sub.Status = domain.Status(status)
+	return &sub, nil
+}
 
-	for _, key := range eventKeys {
-		if key == "" {
-			continue
-		}
-		if _, err := q.Exec(ctx, `
-			INSERT INTO seen_events (subscription_id, event_key) VALUES ($1, $2)
-			ON CONFLICT DO NOTHING`, subscriptionID, key); err != nil {
-			return err
-		}
-	}
-
-	_, err := q.Exec(ctx, `
+// ActivateFromBaseline marks a baseline subscription active and stores the cursor.
+func (r *SubscriptionRepository) ActivateFromBaseline(ctx context.Context, subscriptionID int64, version int, cursor string) error {
+	_, err := querier(ctx, r.pool).Exec(ctx, `
 		UPDATE trigger_subscriptions
-		SET cursor = $2, status = 'active', poll_requested_at = NULL
-		WHERE id = $1 AND version = $3`,
-		subscriptionID, cursor, version)
+		SET cursor = $3, status = 'active', poll_requested_at = NULL
+		WHERE id = $1 AND version = $2 AND status = 'baseline'`,
+		subscriptionID, version, cursor)
 	return err
 }
 
-// UpdateCursorOnly updates the opaque cursor for an active subscription at the expected version.
-func (r *SubscriptionRepository) UpdateCursorOnly(ctx context.Context, subscriptionID int64, version int, cursor string) error {
+// CompletePoll stores the cursor and clears poll_requested_at after a poll is applied.
+func (r *SubscriptionRepository) CompletePoll(ctx context.Context, subscriptionID int64, version int, cursor string) error {
 	_, err := querier(ctx, r.pool).Exec(ctx, `
 		UPDATE trigger_subscriptions
 		SET cursor = $3, poll_requested_at = NULL
-		WHERE id = $1 AND status = 'active' AND version = $2`, subscriptionID, version, cursor)
+		WHERE id = $1 AND version = $2 AND status IN ('baseline', 'active')`,
+		subscriptionID, version, cursor)
 	return err
 }

@@ -22,6 +22,7 @@ func TestLifecycleAndBaseline(t *testing.T) {
 	}
 
 	repo := repository.NewSubscriptionRepository(pool)
+	seenRepo := repository.NewSeenEventRepository(pool)
 	tx := repository.NewTransactor(pool)
 
 	wfID := uuid.Must(uuid.NewV7())
@@ -63,7 +64,10 @@ func TestLifecycleAndBaseline(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := tx.InTx(ctx, func(ctx context.Context) error {
-		return repo.CompleteBaseline(ctx, subID, 1, "42", []string{"40:opened", "41:opened", "42:opened"})
+		if _, err := seenRepo.MarkSeen(ctx, subID, []string{"40:opened", "41:opened", "42:opened"}); err != nil {
+			return err
+		}
+		return repo.ActivateFromBaseline(ctx, subID, 1, "42")
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -145,6 +149,7 @@ func TestStaleActivationAndPolledIgnored(t *testing.T) {
 	}
 
 	repo := repository.NewSubscriptionRepository(pool)
+	seenRepo := repository.NewSeenEventRepository(pool)
 	tx := repository.NewTransactor(pool)
 
 	wfID := uuid.Must(uuid.NewV7())
@@ -196,7 +201,10 @@ func TestStaleActivationAndPolledIgnored(t *testing.T) {
 	}
 
 	if err := tx.InTx(ctx, func(ctx context.Context) error {
-		return repo.CompleteBaseline(ctx, subID, 1, "stale", []string{"x:opened"})
+		if _, err := seenRepo.MarkSeen(ctx, subID, []string{"x:opened"}); err != nil {
+			return err
+		}
+		return repo.ActivateFromBaseline(ctx, subID, 1, "stale")
 	}); err != nil {
 		t.Fatal(err)
 	}

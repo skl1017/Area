@@ -27,6 +27,7 @@ var ErrPermanent = errors.New("permanent consumer error")
 type EventController struct {
 	conn   *rabbit.Conn
 	svc    *service.SubscriptionService
+	poll   *service.PollResultService
 	logger *slog.Logger
 }
 
@@ -34,6 +35,8 @@ type EventController struct {
 func NewEventController(
 	conn *rabbit.Conn,
 	subs service.SubscriptionRepository,
+	seen service.SeenEventRepository,
+	outbox service.OutboxRepository,
 	tx service.Transactor,
 	defaultPollIntervalSec int,
 	logger *slog.Logger,
@@ -44,6 +47,7 @@ func NewEventController(
 	return &EventController{
 		conn:   conn,
 		svc:    service.NewSubscriptionService(subs, tx, defaultPollIntervalSec),
+		poll:   service.NewPollResultService(subs, seen, outbox, tx),
 		logger: logger,
 	}
 }
@@ -78,7 +82,10 @@ func (c *EventController) HandleDelivery(ctx context.Context, body []byte) error
 		if err := json.Unmarshal(env.Data, &data); err != nil {
 			return permanent(err)
 		}
-		return c.svc.HandlePolled(ctx, data)
+		if err := data.Validate(); err != nil {
+			return errors.Join(domain.ErrInvalidInput, err)
+		}
+		return c.poll.HandlePolled(ctx, data)
 	default:
 		c.logger.Debug("ignored event type", "type", env.Type)
 		return nil
