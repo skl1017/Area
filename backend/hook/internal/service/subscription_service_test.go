@@ -30,7 +30,7 @@ func (f *fakeSubs) LockForPoll(context.Context, int64, int) (*domain.Subscriptio
 	return nil, nil
 }
 func (f *fakeSubs) ActivateFromBaseline(context.Context, int64, int, string) error { return nil }
-func (f *fakeSubs) CompletePoll(context.Context, int64, int, string) error        { return nil }
+func (f *fakeSubs) CompletePoll(context.Context, int64, int, string) error         { return nil }
 
 type passthroughTx struct{}
 

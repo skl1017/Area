@@ -49,4 +49,3 @@ func TestNewActivationMissingType(t *testing.T) {
 		t.Fatalf("want invalid input, got %v", err)
 	}
 }
-

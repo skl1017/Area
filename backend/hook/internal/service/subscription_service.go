@@ -42,4 +42,3 @@ func (s *SubscriptionService) Deactivate(ctx context.Context, data messaging.Wor
 	}
 	return s.subs.DeactivateWorkflow(ctx, wid, data.Version, occurredAt)
 }
-

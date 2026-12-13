@@ -117,11 +117,11 @@ func (d TriggerPolledData) Validate() error {
 
 // WorkflowRunData is the payload of a workflow.run job.
 type WorkflowRunData struct {
-	RunID        string                    `json:"runId"`
-	WorkflowID   string                    `json:"workflowId"`
-	Version      int                       `json:"version"`
-	UserID       string                    `json:"userId"`
-	Mode         string                    `json:"mode"`
+	RunID        string                  `json:"runId"`
+	WorkflowID   string                  `json:"workflowId"`
+	Version      int                     `json:"version"`
+	UserID       string                  `json:"userId"`
+	Mode         string                  `json:"mode"`
 	TriggerEvent WorkflowRunTriggerEvent `json:"triggerEvent"`
 }
 
@@ -134,13 +134,13 @@ type WorkflowRunTriggerEvent struct {
 
 // RunQueuedData is published when a run is enqueued (same transaction as workflow.run).
 type RunQueuedData struct {
-	RunID             string  `json:"runId"`
-	WorkflowID        string  `json:"workflowId"`
-	WorkflowVersion   int     `json:"workflowVersion"`
-	UserID            string  `json:"userId"`
-	Mode              string  `json:"mode"`
-	TriggerEventKey   *string `json:"triggerEventKey"`
-	QueuedAt          string  `json:"queuedAt"`
+	RunID           string  `json:"runId"`
+	WorkflowID      string  `json:"workflowId"`
+	WorkflowVersion int     `json:"workflowVersion"`
+	UserID          string  `json:"userId"`
+	Mode            string  `json:"mode"`
+	TriggerEventKey *string `json:"triggerEventKey"`
+	QueuedAt        string  `json:"queuedAt"`
 }
 
 // NewTriggerPollEnvelope builds a trigger.poll outbox payload.

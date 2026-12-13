@@ -62,4 +62,3 @@ func pollMessageTTL(intervalSec int) int64 {
 	}
 	return int64(intervalSec) * 1000
 }
-

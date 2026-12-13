@@ -15,10 +15,10 @@ import (
 
 // PollResultService applies trigger.polled results with dedup and run enqueue.
 type PollResultService struct {
-	subs SubscriptionRepository
-	seen SeenEventRepository
+	subs   SubscriptionRepository
+	seen   SeenEventRepository
 	outbox OutboxRepository
-	tx   Transactor
+	tx     Transactor
 }
 
 // SeenEventRepository marks provider event keys as seen.
