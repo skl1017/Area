@@ -1,10 +1,15 @@
-# Structural graph rules at save time (T046). Catalog, config, templates: later tickets.
+# Structural graph rules at save time (T046). Catalog, config and templates:
+# WorkflowCatalogValidator; both run through WorkflowValidator.
 class WorkflowStructureValidator
   TRIGGER_ID = "trigger"
   CONDITION_TYPE = "core.condition"
 
   def self.validate!(body)
     new(body).validate!
+  end
+
+  def self.errors(body)
+    new(body).errors
   end
 
   def initialize(body)
@@ -15,6 +20,15 @@ class WorkflowStructureValidator
   end
 
   def validate!
+    raise ApiProblem.workflow_invalid(errors) if errors.any?
+
+    true
+  end
+
+  def errors
+    return @errors if @checked
+
+    @checked = true
     check_duplicate_node_ids
     check_unknown_edge_ends
     check_unreachable_nodes
@@ -24,10 +38,7 @@ class WorkflowStructureValidator
     check_invalid_branches
     check_too_many_conditions
     check_condition_in_branch
-
-    raise ApiProblem.workflow_invalid(@errors) if @errors.any?
-
-    true
+    @errors
   end
 
   private

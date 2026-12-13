@@ -20,7 +20,9 @@ class CatalogCompatibilityTest < ActiveSupport::TestCase
   test "node_index lists every node of every service" do
     assert_equal(
       {
+        "ai.extract" => { "kind" => "reaction", "version" => 1 },
         "core.condition" => { "kind" => "condition", "version" => 1 },
+        "discord.send_message" => { "kind" => "reaction", "version" => 1 },
         "github.create_issue" => { "kind" => "reaction", "version" => 1 },
         "github.issue_opened" => { "kind" => "trigger", "version" => 1 }
       },

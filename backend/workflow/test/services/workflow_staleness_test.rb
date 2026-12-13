@@ -6,16 +6,28 @@ class WorkflowStalenessTest < ActiveSupport::TestCase
   USER = "0193a6c4-0000-7000-8000-000000000001"
   T0 = Time.utc(2026, 12, 10, 10)
 
+  CONFIGS = {
+    "github.create_issue" => { "repo" => "acme/api", "title" => "{{ trigger.title }}" },
+    "core.condition" => { "left" => "{{ trigger.title }}", "operator" => "exists" }
+  }.freeze
+
   def definition(reaction: "github.create_issue")
     {
-      "trigger" => { "type" => "github.issue_opened", "config" => {} },
-      "nodes" => [ { "id" => "node_1", "type" => reaction, "config" => {} } ],
+      "trigger" => { "type" => "github.issue_opened", "config" => { "repo" => "acme/api" } },
+      "nodes" => [ { "id" => "node_1", "type" => reaction, "config" => CONFIGS.fetch(reaction) } ],
       "edges" => [ { "from" => "trigger", "to" => "node_1" } ]
     }
   end
 
   def create_workflow!(definition: self.definition)
     Workflow.create_with_version!(user_id: USER, name: "W", definition: definition)
+  end
+
+  # A version saved before T049, when no catalog was required.
+  def legacy_workflow!
+    workflow = Workflow.create!(user_id: USER, name: "W", active_version: 1, enabled: false, status: "ready")
+    workflow.workflow_versions.create!(version: 1, definition: definition, catalog_hash: nil)
+    workflow
   end
 
   test "a version change marks needs_update the workflows using the node, and only them" do
@@ -91,7 +103,7 @@ class WorkflowStalenessTest < ActiveSupport::TestCase
   end
 
   test "a version saved before any catalog is compared with the catalog served before" do
-    workflow = create_workflow!
+    workflow = legacy_workflow!
     assert_nil workflow.latest_version_record.catalog_hash
 
     store_catalog!(hash: HASH_A, at: T0)
@@ -132,21 +144,28 @@ class WorkflowStalenessTest < ActiveSupport::TestCase
     assert_equal HASH_B, workflow.latest_version_record.catalog_hash
   end
 
-  test "a version saved with a node the catalog served does not have stays needs_update" do
+  test "a version with a node the catalog served does not have is refused, and needs_update stays" do
     store_catalog!(hash: HASH_A, at: T0)
+    workflow = create_workflow!
     store_catalog!(
       hash: HASH_B, at: T0 + 1.minute,
       catalog: catalog_with(hash: HASH_B, remove: [ "github.create_issue" ])
     )
+    assert_equal "needs_update", workflow.reload.status
 
-    workflow = create_workflow!
-    assert_equal "needs_update", workflow.status
-
-    workflow.save_new_version!(name: "W", definition: definition)
+    error = assert_raises(ApiProblem) { workflow.save_new_version!(name: "W", definition: definition) }
+    assert_equal "UNKNOWN_NODE_TYPE", error.errors.sole[:code]
+    assert_equal 1, workflow.reload.active_version
     assert_equal "needs_update", workflow.status
 
     workflow.save_new_version!(name: "W", definition: definition(reaction: "core.condition"))
     assert_equal "ready", workflow.status
+  end
+
+  test "no version is saved before the first catalog" do
+    error = assert_raises(ApiProblem) { create_workflow! }
+    assert_equal "CATALOG_UNAVAILABLE", error.code
+    assert_equal 0, Workflow.count
   end
 
   test "a malformed stored definition does not block the catalog" do

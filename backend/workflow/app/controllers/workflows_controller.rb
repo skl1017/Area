@@ -31,7 +31,6 @@ class WorkflowsController < ApplicationController
   def create
     body = parsed_body
     WorkflowInputValidator.validate!(body)
-    WorkflowStructureValidator.validate!(body)
     definition = extract_definition(body)
     workflow = Workflow.create_with_version!(
       user_id: current_user_id,
@@ -46,7 +45,6 @@ class WorkflowsController < ApplicationController
     workflow = find_owned_workflow!
     body = parsed_body
     WorkflowInputValidator.validate!(body)
-    WorkflowStructureValidator.validate!(body)
     definition = extract_definition(body)
     workflow.save_new_version!(name: body["name"], definition: definition)
     render json: WorkflowSerializer.workflow(workflow)

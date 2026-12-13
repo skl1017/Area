@@ -12,26 +12,22 @@ class Workflow < ApplicationRecord
   scope :not_deleted, -> { where(deleted_at: nil) }
   scope :owned_by, ->(user_id) { not_deleted.where(user_id: user_id) }
 
+  # Validation runs under the SHARE lock of current_for_save: the version is
+  # validated against the very catalog whose hash it stores.
   def self.create_with_version!(user_id:, name:, definition:)
     transaction do
       catalog = CatalogSnapshot.current_for_save
+      WorkflowValidator.validate!(definition, catalog)
       workflow = create!(
         user_id: user_id,
         name: name,
         active_version: 1,
         enabled: false,
-        status: status_against(definition, catalog)
+        status: "ready"
       )
-      workflow.workflow_versions.create!(version: 1, definition: definition, catalog_hash: catalog&.catalog_hash)
+      workflow.workflow_versions.create!(version: 1, definition: definition, catalog_hash: catalog.catalog_hash)
       workflow
     end
-  end
-
-  def self.status_against(definition, catalog)
-    return "ready" if catalog.nil?
-
-    index = CatalogCompatibility.node_index(catalog.catalog)
-    CatalogCompatibility.breaking_changes(definition, index, index).empty? ? "ready" : "needs_update"
   end
 
   def latest_version_record
@@ -42,10 +38,12 @@ class Workflow < ApplicationRecord
     transaction do
       # Before lock!: same lock order as WorkflowStaleness.
       catalog = CatalogSnapshot.current_for_save
+      WorkflowValidator.validate!(definition, catalog)
       lock!
       next_version = active_version + 1
-      workflow_versions.create!(version: next_version, definition: definition, catalog_hash: catalog&.catalog_hash)
-      update!(name: name, active_version: next_version, status: self.class.status_against(definition, catalog))
+      workflow_versions.create!(version: next_version, definition: definition, catalog_hash: catalog.catalog_hash)
+      # Validated against the catalog it is saved with: compatible by definition.
+      update!(name: name, active_version: next_version, status: "ready")
     end
     reload
   end
