@@ -388,7 +388,7 @@ PostgreSQL, une base et un utilisateur SQL par service sur la même instance. JS
 | auth | refresh\_tokens | id, user\_id, token\_hash, family\_id, expires\_at, revoked\_at | index token\_hash |
 | auth | service\_clients | client\_id, secret\_hash, allowed\_scopes |  |
 | connector | connections | id, user\_id, service, provider\_account\_id, scopes, access\_token\_enc, refresh\_token\_enc, expires\_at, status | unique (user\_id, service, provider\_account\_id) |
-| workflow | workflows | id, user\_id, name, active\_version, enabled, created\_at | index user\_id |
+| workflow | workflows | id, user\_id, name, active\_version, enabled, status (ready, needs\_update), created\_at | index user\_id |
 | workflow | workflow\_versions | workflow\_id, version, definition (jsonb), catalog\_hash, created\_at | PK (workflow\_id, version), immuable |
 | workflow | catalog\_snapshots | catalog\_hash, catalog (jsonb), translations (jsonb), announced\_at, received\_at | PK catalog\_hash, index announced\_at desc (le plus récemment annoncé est servi) |
 | hook | trigger\_subscriptions | id, workflow\_id, version, user\_id, trigger\_type, config, connection\_id, mode, interval\_sec, next\_poll\_at, cursor, status, consecutive\_failures | index (status, next\_poll\_at) |

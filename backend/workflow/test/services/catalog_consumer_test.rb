@@ -3,6 +3,9 @@ require "test_helper"
 class CatalogConsumerTest < ActiveSupport::TestCase
   include CatalogTestHelper
 
+  # stop! leaves @stop set, and deliver would then requeue instead of retrying.
+  setup { CatalogConsumer.instance_variable_set(:@stop, false) }
+
   class FakeQueue
     attr_reader :name, :options, :bindings, :subscribe_options, :handler
 

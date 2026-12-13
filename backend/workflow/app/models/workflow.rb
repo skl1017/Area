@@ -14,16 +14,24 @@ class Workflow < ApplicationRecord
 
   def self.create_with_version!(user_id:, name:, definition:)
     transaction do
+      catalog = CatalogSnapshot.current_for_save
       workflow = create!(
         user_id: user_id,
         name: name,
         active_version: 1,
         enabled: false,
-        status: "ready"
+        status: status_against(definition, catalog)
       )
-      workflow.workflow_versions.create!(version: 1, definition: definition)
+      workflow.workflow_versions.create!(version: 1, definition: definition, catalog_hash: catalog&.catalog_hash)
       workflow
     end
+  end
+
+  def self.status_against(definition, catalog)
+    return "ready" if catalog.nil?
+
+    index = CatalogCompatibility.node_index(catalog.catalog)
+    CatalogCompatibility.breaking_changes(definition, index, index).empty? ? "ready" : "needs_update"
   end
 
   def latest_version_record
@@ -32,10 +40,12 @@ class Workflow < ApplicationRecord
 
   def save_new_version!(name:, definition:)
     transaction do
+      # Before lock!: same lock order as WorkflowStaleness.
+      catalog = CatalogSnapshot.current_for_save
       lock!
       next_version = active_version + 1
-      workflow_versions.create!(version: next_version, definition: definition)
-      update!(name: name, active_version: next_version)
+      workflow_versions.create!(version: next_version, definition: definition, catalog_hash: catalog&.catalog_hash)
+      update!(name: name, active_version: next_version, status: self.class.status_against(definition, catalog))
     end
     reload
   end

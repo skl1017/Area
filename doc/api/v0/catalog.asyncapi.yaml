@@ -42,6 +42,13 @@ info:
       that reconnects re-announces a stored hash: it has no effect.
     - Consequence: rolling back to a catalog already served does not switch back to it.
       After a rollback, the catalog served stays the newer one until a new hash is announced.
+    - A new hash that becomes the catalog served marks `needs_update` (T134, #207) every
+      workflow, not deleted and still `ready`, whose active version uses a node that is
+      gone from it, or whose `version` or `kind` differs from the catalog that version
+      was saved with (`workflow_versions.catalog_hash`; the catalog served before, for a
+      version saved before any catalog). This happens in the transaction that stores the
+      catalog: if it fails, nothing is stored and the message is retried. `enabled` is
+      not changed. A workflow leaves `needs_update` only when a new version is saved.
     - A message that is not a valid `catalog.announced` (including an `occurredAt` that is
       not a date-time) is rejected without requeue and logged. A catalog that cannot be
       stored (database down) stays unacked and is retried with a backoff (1 s to 30 s).

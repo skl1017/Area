@@ -23,6 +23,7 @@ flowchart TD
 3. `name` va dans la table `workflows`. `trigger`, `nodes` et `edges` vont dans `workflow_versions.definition`.
 4. `POST` crée la version **1**, désactivée (`enabled: false`).
 5. `PUT` crée la version **suivante** et met à jour `active_version`. L'ancienne ligne n'est jamais modifiée (trigger PostgreSQL + `readonly?`).
+6. Chaque version garde dans `catalog_hash` le hash du catalogue servi au moment de l'enregistrement (NULL avant le premier catalogue). `status` est calculé contre ce catalogue : `ready`, ou `needs_update` si la définition utilise un type absent du catalogue servi (le refus en 422 viendra avec T049). Un `PUT` est donc la seule façon de sortir de `needs_update` (voir « Changement incompatible du catalogue »).
 
 `DELETE` ne supprime pas la ligne : `deleted_at` est rempli, `enabled` passe à `false`. Les lectures suivantes ne la voient plus. Un run déjà lancé peut encore charger sa version.
 
@@ -109,3 +110,21 @@ Endpoints :
 - `GET /api/v1/catalog` : le catalogue tel qu'annoncé. `ETag: "<catalogHash>"`, `Cache-Control: no-cache`. Avec `If-None-Match` égal (`W/` accepté, liste et `*` aussi) : **304**, sans lire le catalogue en base.
 - `GET /api/v1/catalog/i18n/{locale}` : les libellés de `en` ou `fr`, même ETag, même 304.
 - `GET /about.json` : format du sujet AREA, construit par `AboutDocument`. Chaque service garde son `id` comme `name` ; ses nodes `trigger` sont les `actions`, ses `reaction` les `reactions` (les conditions sont exclues), nommés par leur `type` sans le préfixe du service et décrits par leur libellé anglais. Un service sans action ni réaction n'apparaît pas. Toujours **200**, même avant le premier catalogue (`services: []`) : le déploiement attend cette route.
+
+### Changement incompatible du catalogue
+
+Quand `record!` stocke un nouveau hash **et** que ce catalogue devient celui servi, `WorkflowStaleness` passe à `needs_update` les workflows non supprimés encore `ready` dont la version active n'est plus compatible (`CatalogCompatibility`). Pour chaque type utilisé (`trigger.type` et `nodes[].type`), il y a trois cas d'incompatibilité :
+
+| Raison | Cas |
+|---|---|
+| `NODE_REMOVED` | le type n'existe plus dans le catalogue servi |
+| `VERSION_CHANGED` | sa `version` diffère de celle du catalogue `catalog_hash` de la version (montée ou descente) |
+| `KIND_CHANGED` | son `kind` diffère |
+
+- La `version` d'un node monte quand ses entrées ou sorties changent (`Meta.Version` dans `shared-node`). Les règles fines (config contre `inputs`, templates contre `outputs`) relèvent de la validation à l'enregistrement (T049).
+- Une version enregistrée sans `catalog_hash` (avant tout catalogue), ou dont le snapshot a disparu, est comparée au catalogue servi juste avant le nouveau. S'il n'y en a pas, seul `NODE_REMOVED` est vérifiable.
+- Le marquage se fait dans la transaction qui stocke le catalogue. S'il échoue, rien n'est stocké et `CatalogConsumer` réessaie le message, sinon le hash déjà stocké empêcherait de recommencer. Une annonce tardive d'un ancien hash n'est pas servie et ne marque rien.
+- Concurrence : `record!` prend un verrou `SHARE ROW EXCLUSIVE` sur `catalog_snapshots`, et `POST` / `PUT` un verrou `SHARE` (`CatalogSnapshot.current_for_save`) avant tout verrou de ligne. Une version est donc soit enregistrée avec le nouveau hash, soit visible par le marquage.
+- `enabled` ne change pas : désactiver demande de publier `workflow.deactivated` (T045). Un workflow `needs_update` répond 409 à `POST /test`.
+- Limite assumée : un workflow reste `needs_update` tant qu'une nouvelle version n'est pas enregistrée, même si un catalogue suivant redevient compatible.
+- Chaque workflow marqué est loggé (`workflow <id> v<n> needs_update: <type> <raison>`), avec un total par catalogue.

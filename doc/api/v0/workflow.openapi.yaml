@@ -155,7 +155,9 @@ paths:
       description: |
         Creates an immutable version `version + 1`, which becomes the active one.
         If the workflow is enabled, `workflow.activated` is published again with
-        the new version. Runs already started keep their version.
+        the new version. Runs already started keep their version. The version is
+        saved against the catalog served now: `status` becomes `ready`, or
+        `needs_update` if it still uses a node absent from that catalog.
       requestBody:
         required: true
         content:
@@ -638,7 +640,11 @@ components:
         status:
           type: string
           enum: [ready, needs_update]
-          description: '`needs_update`: a node changed incompatibly in the catalog.'
+          description: |
+            `needs_update`: a node used by the active version is gone from the
+            catalog served, or its `version` or `kind` differs from the catalog
+            the version was saved with. Cleared by saving a new version (`PUT`) whose
+            nodes are all in the catalog served.
         trigger: { $ref: '#/components/schemas/TriggerInput' }
         nodes:
           type: array

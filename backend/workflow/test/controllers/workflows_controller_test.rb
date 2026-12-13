@@ -155,6 +155,43 @@ class WorkflowsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "WORKFLOW_NEEDS_UPDATE", JSON.parse(response.body)["code"]
   end
 
+  test "a node version change in a new catalog makes the workflow need an update until it is saved again" do
+    CatalogConsumer.handle(CatalogTestHelper.announced(hash: CatalogTestHelper::HASH_A).to_json)
+    payload = sample_payload
+    payload["nodes"][0]["type"] = "github.create_issue"
+    post "/api/v1/workflows",
+         params: payload.to_json,
+         headers: auth_headers(sub: USER_A).merge("Content-Type" => "application/json")
+    assert_response :created
+    workflow_id = JSON.parse(response.body)["id"]
+    assert_equal CatalogTestHelper::HASH_A, WorkflowVersion.find_by!(workflow_id: workflow_id, version: 1).catalog_hash
+
+    envelope = CatalogTestHelper.announced(hash: CatalogTestHelper::HASH_B, at: "2026-12-10T11:00:00.000Z")
+    envelope["data"]["catalog"] = CatalogTestHelper.catalog_with(
+      hash: CatalogTestHelper::HASH_B, versions: { "github.create_issue" => 2 }
+    )
+    assert CatalogConsumer.handle(envelope.to_json)
+
+    get "/api/v1/workflows/#{workflow_id}", headers: auth_headers(sub: USER_A)
+    assert_response :success
+    assert_response_schema_confirm
+    assert_equal "needs_update", JSON.parse(response.body)["status"]
+
+    post "/api/v1/workflows/#{workflow_id}/test", headers: auth_headers(sub: USER_A)
+    assert_response :conflict
+    assert_equal "WORKFLOW_NEEDS_UPDATE", JSON.parse(response.body)["code"]
+
+    put "/api/v1/workflows/#{workflow_id}",
+        params: payload.to_json,
+        headers: auth_headers(sub: USER_A).merge("Content-Type" => "application/json")
+    assert_response :success
+    assert_equal "ready", JSON.parse(response.body)["status"]
+    assert_equal CatalogTestHelper::HASH_B, WorkflowVersion.find_by!(workflow_id: workflow_id, version: 2).catalog_hash
+
+    post "/api/v1/workflows/#{workflow_id}/test", headers: auth_headers(sub: USER_A)
+    assert_response :accepted
+  end
+
   private
 
   def auth_headers(sub:)
