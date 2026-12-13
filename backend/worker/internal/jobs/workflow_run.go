@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"runtime/debug"
 	"sync"
 	"time"
@@ -16,6 +15,7 @@ import (
 	amqp "github.com/rabbitmq/amqp091-go"
 
 	"github.com/rayan-ouer/Area/backend/worker/internal/broker"
+	"github.com/rayan-ouer/Area/backend/worker/internal/consume"
 	"github.com/rayan-ouer/Area/backend/worker/internal/message"
 )
 
@@ -60,11 +60,7 @@ type Job struct {
 // Handler handles one job. The job is acked once it returns nil.
 type Handler func(ctx context.Context, job Job) error
 
-type publisher interface {
-	Publish(ctx context.Context, exchange, key string, mandatory bool, msg amqp.Publishing) error
-	// Done is closed once the publisher can no longer publish.
-	Done() <-chan struct{}
-}
+type publisher = consume.Publisher
 
 // Consumer consumes q.workflow.run, one connection at a time.
 type Consumer struct {
@@ -161,13 +157,13 @@ func (c *Consumer) handle(ctx context.Context, pub publisher, d amqp.Delivery) {
 	defer func() {
 		if r := recover(); r != nil {
 			c.logger.Error("job panicked", "panic", r, "message_id", d.MessageId, "stack", string(debug.Stack()))
-			c.deadLetter(ctx, pub, d, fmt.Errorf("panic: %v", r))
+			consume.DeadLetter(ctx, pub, d, fmt.Errorf("panic: %v", r), c.logger)
 		}
 	}()
 	job, err := Decode(d.Body)
 	if err != nil {
 		c.logger.Warn("invalid job", "error", err, "message_id", d.MessageId)
-		c.deadLetter(ctx, pub, d, err)
+		consume.DeadLetter(ctx, pub, d, err, c.logger)
 		return
 	}
 	job.Redelivered = d.Redelivered
@@ -179,41 +175,10 @@ func (c *Consumer) handle(ctx context.Context, pub publisher, d amqp.Delivery) {
 			return
 		}
 		log.Error("job failed", "error", err)
-		c.deadLetter(ctx, pub, d, err)
+		consume.DeadLetter(ctx, pub, d, err, c.logger)
 		return
 	}
-	if err := d.Ack(false); err != nil {
-		// The channel is gone: the broker redelivers the job.
-		log.Warn("ack failed", "error", err)
-	}
-}
-
-// deadLetter moves the message to q.dead, then acks it. If the move is not
-// confirmed, or no queue received it (mandatory publish), the message goes
-// back to its queue instead of being lost.
-func (c *Consumer) deadLetter(ctx context.Context, pub publisher, d amqp.Delivery, cause error) {
-	headers := maps.Clone(d.Headers)
-	if headers == nil {
-		headers = amqp.Table{}
-	}
-	headers[errorHeader] = cause.Error()
-	err := pub.Publish(ctx, broker.ExchangeDLX, broker.QueueDead, true, amqp.Publishing{
-		ContentType: d.ContentType,
-		MessageId:   d.MessageId,
-		Type:        d.Type,
-		Headers:     headers,
-		Body:        d.Body,
-	})
-	if err != nil {
-		c.logger.Error("send to q.dead failed, requeueing", "error", err, "message_id", d.MessageId)
-		if err := d.Nack(false, true); err != nil {
-			c.logger.Warn("nack failed", "error", err, "message_id", d.MessageId)
-		}
-		return
-	}
-	if err := d.Ack(false); err != nil {
-		c.logger.Warn("ack failed", "error", err, "message_id", d.MessageId)
-	}
+	consume.Ack(d, log)
 }
 
 // Decode reads a workflow.run job and checks it against the contract.

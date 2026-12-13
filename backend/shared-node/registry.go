@@ -55,6 +55,7 @@ type entry struct {
 	outputs []Output
 	dynamic bool
 	run     runFunc
+	poll    triggerPollFunc
 }
 
 func NewRegistry() *Registry {
@@ -117,7 +118,13 @@ func RegisterTrigger[T, U any](r *Registry, factory func(NodeContext) TriggerNod
 		r.fail(meta, fmt.Errorf("kind %q: RegisterTrigger takes a trigger", meta.Kind))
 		return
 	}
-	r.add(newEntry[T, U](meta, n))
+	e, err := newEntry[T, U](meta, n)
+	if err != nil {
+		r.fail(meta, err)
+		return
+	}
+	e.poll = newTriggerPollFunc(factory)
+	r.add(e, nil)
 }
 
 // construct calls the factory and reads Meta, turning a panic (a constructor

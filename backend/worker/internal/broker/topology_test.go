@@ -65,17 +65,22 @@ func TestDeclare(t *testing.T) {
 	if !reflect.DeepEqual(r.queues["q.workflow.run"], jobArgs) {
 		t.Errorf("q.workflow.run args = %v, want %v", r.queues["q.workflow.run"], jobArgs)
 	}
+	if !reflect.DeepEqual(r.queues["q.trigger.poll"], jobArgs) {
+		t.Errorf("q.trigger.poll args = %v, want %v", r.queues["q.trigger.poll"], jobArgs)
+	}
 	// The same arguments as workflow-service (app/services/catalog_consumer.rb).
 	if !reflect.DeepEqual(r.queues["q.workflow.catalog"], quorumOnly) {
 		t.Errorf("q.workflow.catalog args = %v, want %v", r.queues["q.workflow.catalog"], quorumOnly)
 	}
-	if len(r.queues) != 3 {
+	if len(r.queues) != 4 {
 		t.Errorf("queues = %v: the retry queues belong to T057", r.queues)
 	}
 	wantBindings := []string{
 		"area.dlx/q.dead -> q.dead",
+		"area.dlx/q.trigger.poll -> q.trigger.poll",
 		"area.dlx/q.workflow.run -> q.workflow.run",
 		"area.events/catalog.announced -> q.workflow.catalog",
+		"area.jobs/trigger.poll -> q.trigger.poll",
 		"area.jobs/workflow.run -> q.workflow.run",
 	}
 	slices.Sort(r.bindings)

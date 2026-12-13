@@ -15,6 +15,8 @@ const (
 
 	QueueWorkflowRun = "q.workflow.run"
 	KeyWorkflowRun   = "workflow.run"
+	QueueTriggerPoll = "q.trigger.poll"
+	KeyTriggerPoll   = "trigger.poll"
 	QueueDead        = "q.dead"
 
 	// QueueWorkflowCatalog is consumed by workflow-service. The Worker declares
@@ -69,6 +71,10 @@ var queues = []queue{
 		// Return from the retry queues (T057), which dead-letter on area.dlx
 		// with the original queue as routing key.
 		{ExchangeDLX, QueueWorkflowRun},
+	}},
+	{QueueTriggerPoll, jobQueue(), []binding{
+		{ExchangeJobs, KeyTriggerPoll},
+		{ExchangeDLX, QueueTriggerPoll},
 	}},
 	// Same arguments as workflow-service (app/services/catalog_consumer.rb).
 	{QueueWorkflowCatalog, quorum(), []binding{{ExchangeEvents, KeyCatalogAnnounced}}},
