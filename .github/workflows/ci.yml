@@ -27,7 +27,6 @@ jobs:
           - { name: hook, dir: hook, lint: go, build: true }
           - { name: worker, dir: worker, lint: go, build: true }
           - { name: shared-node, dir: shared-node, lint: go, build: false }
-          - { name: serviceauth, dir: serviceauth, lint: go, build: false }
     steps:
       - uses: actions/checkout@v4
 
