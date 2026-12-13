@@ -11,19 +11,23 @@ flowchart TD
   client[Client]
   auth[Authentication]
   schema[WorkflowInputValidator]
+  rules[WorkflowValidator]
   db[(workflows + workflow_versions)]
   client -->|"POST ou PUT JSON"| auth
   auth -->|"sub = user_id"| schema
-  schema -->|"definition jsonb"| db
+  schema --> rules
+  rules -->|"definition jsonb"| db
   db -->|"201 ou 200"| client
 ```
 
 1. Le jeton est vérifié localement avec le JWKS d'auth-service (`Jwks` + `JwtVerifier`).
-2. Le corps est validé contre `app/schemas/workflow_input.json` (forme du JSON seulement : nom, trigger, nodes, edges), puis `WorkflowStructureValidator` (graphe connexe, pas de cycle ni fusion, condition unique, branches).
+2. Le corps est validé contre `app/schemas/workflow_input.json` (forme du JSON seulement : nom, trigger, nodes, edges). Puis, dans la transaction d'enregistrement et sous le verrou `SHARE` de `CatalogSnapshot.current_for_save`, `WorkflowValidator` applique toutes les règles contre le catalogue servi et renvoie **toutes** les erreurs d'un coup :
+   - `WorkflowStructureValidator` : graphe connexe, pas de cycle ni fusion, condition unique, branches.
+   - `WorkflowCatalogValidator` : types connus du catalogue, trigger de kind `trigger` et aucun dans `nodes`, `config` contre les `inputs` (requis, clés inconnues, type, `options`), et références `{{ nodeId.key }}` (voir « Références entre nodes »).
 3. `name` va dans la table `workflows`. `trigger`, `nodes` et `edges` vont dans `workflow_versions.definition`.
 4. `POST` crée la version **1**, désactivée (`enabled: false`).
 5. `PUT` crée la version **suivante** et met à jour `active_version`. L'ancienne ligne n'est jamais modifiée (trigger PostgreSQL + `readonly?`).
-6. Chaque version garde dans `catalog_hash` le hash du catalogue servi au moment de l'enregistrement (NULL avant le premier catalogue). `status` est calculé contre ce catalogue : `ready`, ou `needs_update` si la définition utilise un type absent du catalogue servi (le refus en 422 viendra avec T049). Un `PUT` est donc la seule façon de sortir de `needs_update` (voir « Changement incompatible du catalogue »).
+6. Chaque version garde dans `catalog_hash` le hash du catalogue contre lequel elle a été validée. Elle est donc `ready` à l'enregistrement. Avant la première annonce d'un Worker, rien ne peut être validé : `POST` et `PUT` répondent 503. Seules des versions enregistrées avant T049 peuvent avoir un `catalog_hash` NULL. Un `PUT` est la seule façon de sortir de `needs_update` (voir « Changement incompatible du catalogue »).
 
 `DELETE` ne supprime pas la ligne : `deleted_at` est rempli, `enabled` passe à `false`. Les lectures suivantes ne la voient plus. Un run déjà lancé peut encore charger sa version.
 
@@ -39,14 +43,24 @@ Toutes les erreurs volontaires sont du JSON `application/problem+json` avec un `
 | Pas de Bearer, jeton invalide, expiré, mauvais `iss` / `aud`, `kid` inconnu, JWKS injoignable | 401 | `UNAUTHORIZED` |
 | Workflow absent, supprimé, ou à quelqu'un d'autre | 404 | `NOT_FOUND` |
 | JSON illisible, champs manquants, `limit` hors 1–100, curseur illisible, `triggerData` qui n'est pas un objet | 422 | `VALIDATION_FAILED` |
-| Graphe invalide (cycle, fusion, condition dans une branche, etc.) | 422 | `WORKFLOW_INVALID` |
+| Graphe, type, `config` ou référence `{{ }}` invalide | 422 | `WORKFLOW_INVALID` |
 | Test d'un workflow `status = needs_update` | 409 | `WORKFLOW_NEEDS_UPDATE` |
-| Catalogue ou libellés demandés avant la première annonce d'un Worker | 503 (+ `Retry-After: 5`) | `CATALOG_UNAVAILABLE` |
+| Catalogue ou libellés demandés, ou workflow enregistré, avant la première annonce d'un Worker | 503 (+ `Retry-After: 5`) | `CATALOG_UNAVAILABLE` |
 | Locale de `/api/v1/catalog/i18n/{locale}` autre que `en` ou `fr` | 422 | `VALIDATION_FAILED` (`path.locale`) |
 
 `VALIDATION_FAILED` porte un tableau `errors` (`location`, `code`, `message`), par exemple `body.name` ou `query.cursor`.
 
-`WORKFLOW_INVALID` utilise le même format, avec des `code` de règle (`CYCLE`, `MERGE`, `INVALID_BRANCH`, …) et un `nodeId` quand l'erreur concerne un node. Catalogue, `config` et templates `{{ }}` viendront dans d'autres tickets.
+`WORKFLOW_INVALID` utilise le même format, avec des `code` de règle (`CYCLE`, `UNKNOWN_NODE_TYPE`, `MISSING_INPUT`, `TEMPLATE_UNKNOWN_KEY`, …, liste complète dans la réponse `WorkflowInvalid` de `doc/api/v0/workflow.openapi.yaml`) et un `nodeId` quand l'erreur concerne un node. Les codes `CONNECTION_*` ne sont pas encore vérifiés.
+
+### Références entre nodes
+
+Une chaîne d'un input `templatable` peut contenir `{{ nodeId.key }}`. `TemplateReference` est le portage de `Validate` de `shared-node/template` : son test rejoue `shared-node/template/testdata/cases.json`, comme le Worker.
+
+- Syntaxe stricte `nodeId.key(.key)*`, jamais évaluée, sinon `TEMPLATE_SYNTAX`. Un `{{` dans un input non templatable : `NOT_TEMPLATABLE`.
+- `nodeId` doit être un ancêtre : un sommet qui atteint le node par les arêtes (`trigger` compris, jamais lui-même, ni une autre branche). Sinon `TEMPLATE_NOT_ANCESTOR`.
+- `key` doit être une sortie déclarée de cet ancêtre (`outputs[].key` du catalogue), sinon `TEMPLATE_UNKNOWN_KEY`. Sous une sortie de type `object` ou `file`, tout chemin est accepté (`{{ trigger.author.login }}`) : le catalogue ne décrit pas sa forme, une valeur absente sera `MISSING_VALUE` au run.
+- Pour un node `dynamicOutputs`, les clés sont les chaînes de l'input `outputKeys` **dans la `config` de cette instance** : `ai.extract` avec `fields: ["customer"]` publie `customer`, et rien d'autre. Ces clés doivent être des identifiants distincts.
+- Une chaîne d'un input templatable passe par le `fit` du Worker, même sans `{{ }}` : `"42"` vaut un nombre, `"true"` un booléen, `""` laisse un input optionnel vide. Une chaîne avec `{{ }}` n'est pas contrôlée contre le type. Seules les valeurs de premier niveau de `config` sont lues, comme au run.
 
 Échecs **hors** de cette table :
 
@@ -121,7 +135,7 @@ Quand `record!` stocke un nouveau hash **et** que ce catalogue devient celui ser
 | `VERSION_CHANGED` | sa `version` diffère de celle du catalogue `catalog_hash` de la version (montée ou descente) |
 | `KIND_CHANGED` | son `kind` diffère |
 
-- La `version` d'un node monte quand ses entrées ou sorties changent (`Meta.Version` dans `shared-node`). Les règles fines (config contre `inputs`, templates contre `outputs`) relèvent de la validation à l'enregistrement (T049).
+- La `version` d'un node monte quand ses entrées ou sorties changent (`Meta.Version` dans `shared-node`). Les règles fines (config contre `inputs`, templates contre `outputs`) sont appliquées à l'enregistrement de la version suivante.
 - Une version enregistrée sans `catalog_hash` (avant tout catalogue), ou dont le snapshot a disparu, est comparée au catalogue servi juste avant le nouveau. S'il n'y en a pas, seul `NODE_REMOVED` est vérifiable.
 - Le marquage se fait dans la transaction qui stocke le catalogue. S'il échoue, rien n'est stocké et `CatalogConsumer` réessaie le message, sinon le hash déjà stocké empêcherait de recommencer. Une annonce tardive d'un ancien hash n'est pas servie et ne marque rien.
 - Concurrence : `record!` prend un verrou `SHARE ROW EXCLUSIVE` sur `catalog_snapshots`, et `POST` / `PUT` un verrou `SHARE` (`CatalogSnapshot.current_for_save`) avant tout verrou de ligne. Une version est donc soit enregistrée avec le nouveau hash, soit visible par le marquage.

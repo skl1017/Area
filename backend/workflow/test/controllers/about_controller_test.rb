@@ -22,6 +22,16 @@ class AboutControllerTest < ActionDispatch::IntegrationTest
     # core only has a condition: it is left out.
     assert_equal [
       {
+        "name" => "ai",
+        "actions" => [],
+        "reactions" => [ { "name" => "extract", "description" => "Extract fields from a text" } ]
+      },
+      {
+        "name" => "discord",
+        "actions" => [],
+        "reactions" => [ { "name" => "send_message", "description" => "Send a message to a channel" } ]
+      },
+      {
         "name" => "github",
         "actions" => [ { "name" => "issue_opened", "description" => "An issue is opened in a repository" } ],
         "reactions" => [ { "name" => "create_issue", "description" => "Create an issue in a repository" } ]

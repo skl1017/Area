@@ -156,13 +156,24 @@ func newEntry[T, U any](meta Meta, node any) (entry, error) {
 	if e.outputs, err = OutputsOf[U](); err != nil {
 		return e, err
 	}
-	_, e.dynamic = node.(DynamicOutputs[T])
+	keyInputs := 0
+	for _, in := range e.inputs {
+		if in.OutputKeys {
+			keyInputs++
+		}
+	}
+	e.dynamic = keyInputs > 0
 	switch {
+	case keyInputs > 1:
+		return e, errors.New("only one input can be tagged outputs")
+	case e.dynamic && e.outputs != nil:
+		return e, fmt.Errorf("an input is tagged outputs: its items must not be a struct, got %s", typeName[U]())
 	case e.dynamic:
-		// The outputs depend on the configuration: the catalog only says so.
+		// The keys are the values of the outputs input of each instance: the
+		// catalog only says so.
 		e.outputs = []Output{}
 	case e.outputs == nil:
-		return e, fmt.Errorf("its items are %s, not a struct: implement DynamicOutputs", typeName[U]())
+		return e, fmt.Errorf("its items are %s, not a struct: tag an input outputs", typeName[U]())
 	}
 	isResult := func(o Output) bool { return o.Key == "result" && o.Type == TypeBoolean }
 	if meta.Kind == KindCondition && !slices.ContainsFunc(e.outputs, isResult) {

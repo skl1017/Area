@@ -14,26 +14,15 @@ import (
 
 type extractIn struct {
 	Text   string   `json:"text" area:"required,templatable,label=ai.extract.text"`
-	Fields []string `json:"fields" area:"required,label=ai.extract.fields"`
+	Fields []string `json:"fields" area:"required,outputs,label=ai.extract.fields"`
 }
 
 type extract struct{}
 
-var (
-	_ Node[extractIn, map[string]any] = extract{}
-	_ DynamicOutputs[extractIn]       = extract{}
-)
+var _ Node[extractIn, map[string]any] = extract{}
 
 func (extract) Meta() Meta {
 	return Meta{Type: "ai.extract", Service: "ai", Kind: KindReaction, Version: 1, Cardinality: CardinalityOne}
-}
-
-func (extract) OutputsFor(cfg extractIn) ([]Output, error) {
-	out := make([]Output, len(cfg.Fields))
-	for i, f := range cfg.Fields {
-		out[i] = Output{Key: f, Type: TypeString, LabelKey: "ai.extract.field"}
-	}
-	return out, nil
 }
 
 func (extract) Run(_ context.Context, items []extractIn) ([]map[string]any, error) {
@@ -63,13 +52,9 @@ func TestOutputsDeclaredPerInstance(t *testing.T) {
 	if static, err := OutputsOf[map[string]any](); static != nil || err != nil {
 		t.Fatalf("a map declares no static output: %v %v", static, err)
 	}
-	dyn, ok := n.(DynamicOutputs[extractIn])
-	if !ok {
-		t.Fatal("extract should implement DynamicOutputs")
-	}
-	outs, err := dyn.OutputsFor(extractIn{Fields: []string{"customer", "priority"}})
-	if err != nil || len(outs) != 2 || outs[0].Key != "customer" || outs[1].Key != "priority" {
-		t.Fatalf("outputs: %+v %v", outs, err)
+	inputs, err := InputsOf[extractIn]()
+	if err != nil || len(inputs) != 2 || inputs[0].OutputKeys || !inputs[1].OutputKeys || inputs[1].Type != TypeArray {
+		t.Fatalf("fields declares the output keys: %+v %v", inputs, err)
 	}
 	res, err := n.Run(context.Background(), []extractIn{{Text: "x", Fields: []string{"customer"}}})
 	if err != nil || len(res) != 1 || res[0]["customer"] != "CUSTOMER:x" {

@@ -36,6 +36,9 @@ type Input struct {
 	HasOptions bool `json:"hasOptions"`
 	// Options is a fixed list of allowed values, e.g. condition operators.
 	Options []Option `json:"options,omitempty"`
+	// OutputKeys: the values of this input, a list of strings, are the keys
+	// the instance publishes (a node with DynamicOutputs in the catalog).
+	OutputKeys bool `json:"outputKeys,omitempty"`
 }
 
 // Output is a published key: the only thing later nodes can reference.
@@ -147,6 +150,8 @@ func parseField(key string, sf reflect.StructField) (field, error) {
 			f.Secret = true
 		case "options":
 			f.HasOptions = true
+		case "outputs":
+			f.OutputKeys = true
 		case "label":
 			f.LabelKey = value
 		case "type":
@@ -170,6 +175,9 @@ func parseField(key string, sf reflect.StructField) (field, error) {
 	if f.LabelKey == "" {
 		return f, fmt.Errorf("missing label")
 	}
+	if err := f.checkOutputKeys(sf.Type); err != nil {
+		return f, err
+	}
 	for i := range f.Options {
 		f.Options[i].LabelKey = f.LabelKey + "." + f.Options[i].Value
 	}
@@ -178,10 +186,28 @@ func parseField(key string, sf reflect.StructField) (field, error) {
 
 func isFlag(name string) bool {
 	switch name {
-	case "required", "templatable", "secret", "options":
+	case "required", "templatable", "secret", "options", "outputs":
 		return true
 	}
 	return false
+}
+
+// checkOutputKeys: the keys must be known when the workflow is saved, so the
+// input is a list of strings and never a template.
+func (f *field) checkOutputKeys(t reflect.Type) error {
+	if !f.OutputKeys {
+		return nil
+	}
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if (t.Kind() != reflect.Slice && t.Kind() != reflect.Array) || t.Elem().Kind() != reflect.String {
+		return fmt.Errorf("outputs needs a list of strings, got %s", t)
+	}
+	if f.Templatable {
+		return fmt.Errorf("outputs cannot be templatable: the keys must be known at save")
+	}
+	return nil
 }
 
 // overrideType refines a text field: Go has no url, email or datetime string.

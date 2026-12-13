@@ -22,7 +22,7 @@ class CatalogControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.headers["Cache-Control"], "no-cache"
     body = JSON.parse(response.body)
     assert_equal HASH_A, body["catalogHash"]
-    assert_equal %w[core github], body["services"].map { |service| service["id"] }
+    assert_equal %w[ai core discord github], body["services"].map { |service| service["id"] }
   end
 
   test "304 when If-None-Match matches" do

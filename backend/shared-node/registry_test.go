@@ -110,7 +110,8 @@ func TestCatalogNodeJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(b), `"outputs":[],"dynamicOutputs":true`) {
+	if !strings.Contains(string(b), `"outputs":[],"dynamicOutputs":true`) ||
+		!strings.Contains(string(b), `"hasOptions":false,"outputKeys":true}`) {
 		t.Fatalf("dynamic node json: %s", b)
 	}
 }
@@ -239,7 +240,11 @@ func TestRegistryRejects(t *testing.T) {
 		{"config not a struct", func(r *Registry) { Register(r, node[string, sendOut](reaction)) },
 			"configuration must be a struct"},
 		{"items not a struct", func(r *Registry) { Register(r, node[sendIn, map[string]any](reaction)) },
-			"implement DynamicOutputs"},
+			"tag an input outputs"},
+		{"output keys with struct items", func(r *Registry) { Register(r, node[extractIn, sendOut](reaction)) },
+			"its items must not be a struct"},
+		{"two output keys inputs", func(r *Registry) { Register(r, node[twoKeysIn, map[string]any](reaction)) },
+			"only one input can be tagged outputs"},
 		{"service without nodes", func(r *Registry) { r.AddService(Service{ID: "slack", Auth: AuthOAuth2}) },
 			`service "slack": no node registered`},
 		{"service declared twice", func(r *Registry) { r.AddService(Service{ID: "core", Auth: AuthNone}) },
@@ -279,6 +284,11 @@ func TestRegistryRejects(t *testing.T) {
 			}
 		})
 	}
+}
+
+type twoKeysIn struct {
+	A []string `json:"a" area:"outputs,label=x.a"`
+	B []string `json:"b" area:"outputs,label=x.b"`
 }
 
 type badTrigger struct{ meta Meta }

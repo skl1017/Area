@@ -10,9 +10,11 @@
 //   - TriggerNode[T, U]: detects events by polling, and optionally by webhook
 //     (WebhookParser).
 //
-// Optional interfaces, detected by type assertion: DynamicOutputs (published
-// keys that depend on the instance configuration) and OptionsProvider (values
-// fetched from the provider for a builder selector).
+// Optional interface, detected by type assertion: OptionsProvider (values
+// fetched from the provider for a builder selector). Published keys that
+// depend on the instance configuration are declared by an input tagged
+// `outputs`, whose values are the keys: workflow-service reads them to
+// validate references at save, without running node code.
 //
 // Inputs and outputs are declared once, on the T and U structs, with a `json`
 // tag for the key and an `area` tag for the rest:

@@ -4,8 +4,18 @@ class WorkflowsControllerTest < ActionDispatch::IntegrationTest
   USER_A = "0193a6c4-0000-7000-8000-000000000001"
   USER_B = "0193a6c4-0000-7000-8000-000000000002"
 
+  setup do
+    CatalogTestHelper.store_catalog!
+  end
+
   def sample_payload
     JSON.parse(Rails.root.join("test/fixtures/workflow_payload.json").read)
+  end
+
+  def post_workflow(payload)
+    post "/api/v1/workflows",
+         params: payload.to_json,
+         headers: auth_headers(sub: USER_A).merge("Content-Type" => "application/json")
   end
 
   test "index requires authentication" do
@@ -159,6 +169,7 @@ class WorkflowsControllerTest < ActionDispatch::IntegrationTest
     CatalogConsumer.handle(CatalogTestHelper.announced(hash: CatalogTestHelper::HASH_A).to_json)
     payload = sample_payload
     payload["nodes"][0]["type"] = "github.create_issue"
+    payload["nodes"][0]["config"] = { "repo" => "acme/api", "title" => "{{ trigger.title }}" }
     post "/api/v1/workflows",
          params: payload.to_json,
          headers: auth_headers(sub: USER_A).merge("Content-Type" => "application/json")
@@ -190,6 +201,71 @@ class WorkflowsControllerTest < ActionDispatch::IntegrationTest
 
     post "/api/v1/workflows/#{workflow_id}/test", headers: auth_headers(sub: USER_A)
     assert_response :accepted
+  end
+
+  test "a reference to an undeclared key returns 422 TEMPLATE_UNKNOWN_KEY" do
+    payload = sample_payload
+    payload["nodes"][0]["config"]["content"] = "{{ trigger.secret }}"
+    post_workflow(payload)
+
+    assert_response :unprocessable_entity
+    assert_equal "application/problem+json", response.media_type
+    body = JSON.parse(response.body)
+    assert_equal "WORKFLOW_INVALID", body["code"]
+    assert_equal(
+      [ { "location" => "body.nodes[0].config.content", "code" => "TEMPLATE_UNKNOWN_KEY",
+          "message" => "trigger.secret is not an output of its node", "nodeId" => "node_1" } ],
+      body["errors"]
+    )
+    assert_equal 0, Workflow.count
+  end
+
+  test "a key declared by the config of a dynamic node instance can be referenced, no other" do
+    payload = sample_payload
+    payload["nodes"] = [
+      { "id" => "extract", "type" => "ai.extract",
+        "config" => { "text" => "{{ trigger.title }}", "fields" => [ "customer", "priority" ] } },
+      { "id" => "notify", "type" => "discord.send_message",
+        "connectionId" => "0193a6c4-7a01-7b55-8e2c-41d0c9f3b822",
+        "config" => { "content" => "{{ extract.customer }} ({{ extract.priority }})" } }
+    ]
+    payload["edges"] = [ { "from" => "trigger", "to" => "extract" }, { "from" => "extract", "to" => "notify" } ]
+    post_workflow(payload)
+    assert_response :created
+
+    payload["nodes"][1]["config"]["content"] = "{{ extract.amount }}"
+    post_workflow(payload)
+    assert_response :unprocessable_entity
+    assert_equal [ "TEMPLATE_UNKNOWN_KEY" ], JSON.parse(response.body)["errors"].map { |e| e["code"] }
+  end
+
+  test "every error is returned at once" do
+    payload = sample_payload
+    payload["trigger"]["config"] = {}
+    payload["nodes"][0]["config"] = { "content" => "{{ node_9.x }}", "extra" => 1 }
+    payload["edges"] << { "from" => "node_1", "to" => "node_1" }
+    post_workflow(payload)
+
+    assert_response :unprocessable_entity
+    codes = JSON.parse(response.body)["errors"].map { |e| e["code"] }
+    assert_equal %w[CYCLE MERGE MISSING_INPUT TEMPLATE_NOT_ANCESTOR UNKNOWN_INPUT], codes.sort
+  end
+
+  test "create and update return 503 before the first catalog" do
+    post_workflow(sample_payload)
+    workflow_id = JSON.parse(response.body)["id"]
+    CatalogSnapshot.delete_all
+
+    post_workflow(sample_payload)
+    assert_response :service_unavailable
+    assert_equal "CATALOG_UNAVAILABLE", JSON.parse(response.body)["code"]
+    assert_equal "5", response.headers["Retry-After"]
+
+    put "/api/v1/workflows/#{workflow_id}",
+        params: sample_payload.to_json,
+        headers: auth_headers(sub: USER_A).merge("Content-Type" => "application/json")
+    assert_response :service_unavailable
+    assert_equal 1, Workflow.find(workflow_id).active_version
   end
 
   private
