@@ -4,6 +4,9 @@ import "context"
 
 // T is one input item once templates are resolved, U one published item;
 // their struct tags declare the inputs and outputs (see InputsOf, OutputsOf).
+// A node whose published keys depend on its configuration, e.g. an AI
+// extraction with one key per field the user asks for, tags an input
+// `outputs` (a list of strings: the keys) and publishes a map, not a struct.
 //
 //   - With CardinalityOne, Run returns exactly one U per T, in the same order.
 //   - With CardinalityMany, the engine passes one item at a time and Run may
@@ -20,13 +23,6 @@ type Node[T, U any] interface {
 	Meta() Meta
 	Run(ctx context.Context, items []T) ([]U, error)
 	DryRun(ctx context.Context, items []T) ([]U, error)
-}
-
-// DynamicOutputs is implemented by a node whose published keys depend on the
-// instance configuration, e.g. an AI extraction that publishes one key per
-// field the user asks for. It replaces the outputs derived from U.
-type DynamicOutputs[T any] interface {
-	OutputsFor(config T) ([]Output, error)
 }
 
 // OptionsProvider is implemented by a node whose inputs tagged `options` take

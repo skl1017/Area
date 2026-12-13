@@ -2,9 +2,6 @@
 # that sends it back in If-None-Match gets a 304 while the catalog is unchanged.
 class CatalogController < ApplicationController
   LOCALES = %w[en fr].freeze
-  RETRY_AFTER_SEC = 5
-
-  rescue_from ApiProblem, with: :render_catalog_problem
 
   # GET /api/v1/catalog
   def show
@@ -49,10 +46,5 @@ class CatalogController < ApplicationController
 
     tags = header.split(",").map { |tag| tag.strip.delete_prefix("W/") }
     tags.include?("*") || tags.include?(%("#{hash}"))
-  end
-
-  def render_catalog_problem(problem)
-    response.headers["Retry-After"] = RETRY_AFTER_SEC.to_s if problem.status == 503
-    render_api_problem(problem)
   end
 end

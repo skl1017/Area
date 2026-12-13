@@ -10,7 +10,7 @@
       "id": "node_1",
       "type": "discord.send_message",
       "connectionId": "0193a6c4-7a01-7b55-8e2c-41d0c9f3b822",
-      "config": { "content": "Hello" }
+      "config": { "content": "New issue: {{ trigger.title }}" }
     }
   ],
   "edges": [{ "from": "trigger", "to": "node_1" }]

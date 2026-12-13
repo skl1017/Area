@@ -38,8 +38,8 @@ type CatalogAuth struct {
 type CatalogNode struct {
 	Meta
 	Inputs []Input `json:"inputs"`
-	// Outputs is empty when DynamicOutputs is set: they depend on the
-	// configuration of each instance.
+	// Outputs is empty when DynamicOutputs is set: the keys are the values of
+	// the input with OutputKeys in the configuration of each instance.
 	Outputs        []Output `json:"outputs"`
 	DynamicOutputs bool     `json:"dynamicOutputs,omitempty"`
 }

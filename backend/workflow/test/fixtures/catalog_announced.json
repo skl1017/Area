@@ -10,9 +10,53 @@
       "catalogHash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
       "services": [
         {
+          "id": "ai",
+          "nameKey": "services.ai.name",
+          "auth": {
+            "type": "none",
+            "scopes": []
+          },
+          "nodes": [
+            {
+              "type": "ai.extract",
+              "kind": "reaction",
+              "version": 1,
+              "cardinality": "one",
+              "nameKey": "ai.extract.name",
+              "descriptionKey": "ai.extract.description",
+              "inputs": [
+                {
+                  "key": "text",
+                  "type": "string",
+                  "required": true,
+                  "templatable": true,
+                  "secret": false,
+                  "labelKey": "ai.extract.text",
+                  "hasOptions": false
+                },
+                {
+                  "key": "fields",
+                  "type": "array",
+                  "required": true,
+                  "templatable": false,
+                  "secret": false,
+                  "labelKey": "ai.extract.fields",
+                  "hasOptions": false,
+                  "outputKeys": true
+                }
+              ],
+              "outputs": [],
+              "dynamicOutputs": true
+            }
+          ]
+        },
+        {
           "id": "core",
           "nameKey": "services.core.name",
-          "auth": { "type": "none", "scopes": [] },
+          "auth": {
+            "type": "none",
+            "scopes": []
+          },
           "nodes": [
             {
               "type": "core.condition",
@@ -23,24 +67,122 @@
               "descriptionKey": "core.condition.description",
               "inputs": [
                 {
+                  "key": "left",
+                  "type": "string",
+                  "required": false,
+                  "templatable": true,
+                  "secret": false,
+                  "labelKey": "core.condition.left",
+                  "hasOptions": false
+                },
+                {
                   "key": "operator",
                   "type": "string",
                   "required": true,
                   "templatable": false,
                   "secret": false,
-                  "labelKey": "core.condition.inputs.operator.label",
+                  "labelKey": "core.condition.operator",
                   "hasOptions": false,
-                  "options": [ { "value": "equals", "labelKey": "core.condition.operators.equals" } ]
+                  "options": [
+                    {
+                      "value": "eq",
+                      "labelKey": "core.condition.operator.eq"
+                    },
+                    {
+                      "value": "neq",
+                      "labelKey": "core.condition.operator.neq"
+                    },
+                    {
+                      "value": "contains",
+                      "labelKey": "core.condition.operator.contains"
+                    },
+                    {
+                      "value": "gt",
+                      "labelKey": "core.condition.operator.gt"
+                    },
+                    {
+                      "value": "lt",
+                      "labelKey": "core.condition.operator.lt"
+                    },
+                    {
+                      "value": "exists",
+                      "labelKey": "core.condition.operator.exists"
+                    }
+                  ]
+                },
+                {
+                  "key": "right",
+                  "type": "string",
+                  "required": false,
+                  "templatable": true,
+                  "secret": false,
+                  "labelKey": "core.condition.right",
+                  "hasOptions": false
                 }
               ],
-              "outputs": []
+              "outputs": [
+                {
+                  "key": "result",
+                  "type": "boolean",
+                  "labelKey": "core.condition.result"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "discord",
+          "nameKey": "services.discord.name",
+          "auth": {
+            "type": "oauth2",
+            "scopes": [
+              "bot"
+            ]
+          },
+          "nodes": [
+            {
+              "type": "discord.send_message",
+              "kind": "reaction",
+              "version": 1,
+              "cardinality": "one",
+              "nameKey": "discord.send_message.name",
+              "descriptionKey": "discord.send_message.description",
+              "requires": {
+                "connection": "discord",
+                "scopes": [
+                  "bot"
+                ]
+              },
+              "inputs": [
+                {
+                  "key": "content",
+                  "type": "string",
+                  "required": true,
+                  "templatable": true,
+                  "secret": false,
+                  "labelKey": "discord.send_message.content",
+                  "hasOptions": false
+                }
+              ],
+              "outputs": [
+                {
+                  "key": "messageId",
+                  "type": "string",
+                  "labelKey": "discord.send_message.message_id"
+                }
+              ]
             }
           ]
         },
         {
           "id": "github",
           "nameKey": "services.github.name",
-          "auth": { "type": "oauth2", "scopes": [ "repo" ] },
+          "auth": {
+            "type": "oauth2",
+            "scopes": [
+              "repo"
+            ]
+          },
           "nodes": [
             {
               "type": "github.create_issue",
@@ -49,7 +191,12 @@
               "cardinality": "one",
               "nameKey": "github.create_issue.name",
               "descriptionKey": "github.create_issue.description",
-              "requires": { "connection": "github", "scopes": [ "repo" ] },
+              "requires": {
+                "connection": "github",
+                "scopes": [
+                  "repo"
+                ]
+              },
               "inputs": [
                 {
                   "key": "repo",
@@ -57,11 +204,49 @@
                   "required": true,
                   "templatable": false,
                   "secret": false,
-                  "labelKey": "github.create_issue.inputs.repo.label",
+                  "labelKey": "github.create_issue.repo",
                   "hasOptions": true
+                },
+                {
+                  "key": "title",
+                  "type": "string",
+                  "required": true,
+                  "templatable": true,
+                  "secret": false,
+                  "labelKey": "github.create_issue.title",
+                  "hasOptions": false
+                },
+                {
+                  "key": "milestone",
+                  "type": "number",
+                  "required": false,
+                  "templatable": true,
+                  "secret": false,
+                  "labelKey": "github.create_issue.milestone",
+                  "hasOptions": false
+                },
+                {
+                  "key": "labels",
+                  "type": "array",
+                  "required": false,
+                  "templatable": false,
+                  "secret": false,
+                  "labelKey": "github.create_issue.labels",
+                  "hasOptions": false
                 }
               ],
-              "outputs": [ { "key": "url", "type": "url", "labelKey": "github.create_issue.outputs.url.label" } ]
+              "outputs": [
+                {
+                  "key": "url",
+                  "type": "url",
+                  "labelKey": "github.create_issue.outputs.url.label"
+                },
+                {
+                  "key": "number",
+                  "type": "number",
+                  "labelKey": "github.create_issue.outputs.number.label"
+                }
+              ]
             },
             {
               "type": "github.issue_opened",
@@ -70,9 +255,45 @@
               "cardinality": "many",
               "nameKey": "github.issue_opened.name",
               "descriptionKey": "github.issue_opened.description",
-              "requires": { "connection": "github", "scopes": [ "repo" ] },
-              "inputs": [],
-              "outputs": [ { "key": "title", "type": "string", "labelKey": "github.issue_opened.outputs.title.label" } ]
+              "requires": {
+                "connection": "github",
+                "scopes": [
+                  "repo"
+                ]
+              },
+              "inputs": [
+                {
+                  "key": "repo",
+                  "type": "string",
+                  "required": true,
+                  "templatable": false,
+                  "secret": false,
+                  "labelKey": "github.issue_opened.repo",
+                  "hasOptions": true
+                }
+              ],
+              "outputs": [
+                {
+                  "key": "title",
+                  "type": "string",
+                  "labelKey": "github.issue_opened.outputs.title.label"
+                },
+                {
+                  "key": "number",
+                  "type": "number",
+                  "labelKey": "github.issue_opened.outputs.number.label"
+                },
+                {
+                  "key": "labels",
+                  "type": "array",
+                  "labelKey": "github.issue_opened.outputs.labels.label"
+                },
+                {
+                  "key": "author",
+                  "type": "object",
+                  "labelKey": "github.issue_opened.outputs.author.label"
+                }
+              ]
             }
           ]
         }
@@ -82,12 +303,16 @@
       "en": {
         "services.github.name": "GitHub",
         "github.create_issue.description": "Create an issue in a repository",
-        "github.issue_opened.description": "An issue is opened in a repository"
+        "github.issue_opened.description": "An issue is opened in a repository",
+        "ai.extract.description": "Extract fields from a text",
+        "discord.send_message.description": "Send a message to a channel"
       },
       "fr": {
         "services.github.name": "GitHub",
         "github.create_issue.description": "Créer une issue dans un dépôt",
-        "github.issue_opened.description": "Une issue est ouverte dans un dépôt"
+        "github.issue_opened.description": "Une issue est ouverte dans un dépôt",
+        "ai.extract.description": "Extraire des champs d'un texte",
+        "discord.send_message.description": "Envoyer un message dans un salon"
       }
     }
   }
