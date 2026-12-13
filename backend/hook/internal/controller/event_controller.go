@@ -55,19 +55,24 @@ func (c *EventController) HandleDelivery(ctx context.Context, body []byte) error
 		return permanent(err)
 	}
 
+	occurredAt, err := messaging.ParseOccurredAt(env.OccurredAt)
+	if err != nil {
+		return permanent(err)
+	}
+
 	switch env.Type {
 	case messaging.TypeWorkflowActivated:
 		var data messaging.WorkflowLifecycleData
 		if err := json.Unmarshal(env.Data, &data); err != nil {
 			return permanent(err)
 		}
-		return c.svc.Activate(ctx, data)
+		return c.svc.Activate(ctx, data, occurredAt)
 	case messaging.TypeWorkflowDeactivated:
 		var data messaging.WorkflowLifecycleData
 		if err := json.Unmarshal(env.Data, &data); err != nil {
 			return permanent(err)
 		}
-		return c.svc.Deactivate(ctx, data.WorkflowID)
+		return c.svc.Deactivate(ctx, data, occurredAt)
 	case messaging.TypeTriggerPolled:
 		var data messaging.TriggerPolledData
 		if err := json.Unmarshal(env.Data, &data); err != nil {

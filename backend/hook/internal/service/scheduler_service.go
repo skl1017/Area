@@ -38,14 +38,15 @@ func (s *SchedulerService) Tick(ctx context.Context) (int, error) {
 				s := c.ConnectionID.String()
 				connStr = &s
 			}
-			payload, err := buildTriggerPollPayload(c.ID, c.TriggerType, c.Config, connStr, c.Cursor)
+			payload, err := buildTriggerPollPayload(c.ID, c.Version, c.TriggerType, c.Config, connStr, c.Cursor)
 			if err != nil {
 				return err
 			}
 			if err := s.outbox.Insert(ctx, domain.NewOutboxInsert{
-				Exchange:   messaging.ExchangeJobs,
-				RoutingKey: messaging.RKTriggerPoll,
-				Payload:    payload,
+				Exchange:     messaging.ExchangeJobs,
+				RoutingKey:   messaging.RKTriggerPoll,
+				Payload:      payload,
+				ExpirationMs: pollMessageTTL(c.IntervalSec),
 			}); err != nil {
 				return err
 			}
@@ -56,13 +57,23 @@ func (s *SchedulerService) Tick(ctx context.Context) (int, error) {
 	return count, err
 }
 
-func buildTriggerPollPayload(subID int64, typ string, config json.RawMessage, conn *string, cursor *string) (json.RawMessage, error) {
+// pollMessageTTL is the broker TTL for one trigger.poll, equal to the subscription interval.
+// A poll that is still queued when the next one is allowed has already expired.
+func pollMessageTTL(intervalSec int) int64 {
+	if intervalSec < 1 {
+		intervalSec = 1
+	}
+	return int64(intervalSec) * 1000
+}
+
+func buildTriggerPollPayload(subID int64, version int, typ string, config json.RawMessage, conn *string, cursor *string) (json.RawMessage, error) {
 	msgID, err := uuid.NewV7()
 	if err != nil {
 		return nil, err
 	}
 	data := messaging.TriggerPollData{
 		SubscriptionID: subID,
+		Version:        version,
 		Type:           typ,
 		Config:         config,
 		ConnectionID:   conn,

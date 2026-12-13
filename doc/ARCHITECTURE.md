@@ -295,10 +295,10 @@ Le Worker est stateless et se réplique à volonté : il consomme des jobs, exé
 | Exchange | Type | Routing key → queue | Producteur → consommateur | Contenu |
 | --- | --- | --- | --- | --- |
 | `area.jobs` | direct | `workflow.run` → `q.workflow.run` (quorum) | hook-service, workflow-service (test) → worker | runId, workflowId, version, userId, triggerEvent, mode |
-| `area.jobs` | direct | `trigger.poll` → `q.trigger.poll` | hook-service → worker | subscriptionId, type, config, connectionId, cursor |
+| `area.jobs` | direct | `trigger.poll` → `q.trigger.poll` | hook-service → worker | subscriptionId, version, type, config, connectionId, cursor |
 | `area.jobs` | direct | `trigger.webhook` → `q.trigger.webhook` | hook-service → worker | subscriptionId, requête brute |
 | `area.jobs` | direct | `node.options` → `q.node.options` | workflow-service → worker (RPC) | type, field, connectionId |
-| `area.events` | topic | `trigger.polled` | worker → hook-service | subscriptionId, events\[\], cursor |
+| `area.events` | topic | `trigger.polled` | worker → hook-service | subscriptionId, version, events\[\], cursor |
 | `area.events` | topic | `run.queued`, `run.started`, `run.step.started`, `run.step.completed`, `run.finished` (contrat : `doc/api/v0/run.asyncapi.yaml`) | producteur du `workflow.run` (`run.queued`), worker → run-service | runId, mode, nodeId, status, items publiés, erreur, horodatages |
 | `area.events` | topic | `workflow.activated`, `workflow.deactivated` | workflow-service → hook-service | workflowId, version, trigger |
 | `area.events` | topic | `catalog.announced` → `q.workflow.catalog` (quorum ; contrat : `doc/api/v0/catalog.asyncapi.yaml`) | worker → workflow-service | catalogue JSON, hash, traductions |

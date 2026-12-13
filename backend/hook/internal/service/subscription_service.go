@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"time"
 
 	"github.com/rayan-ouer/Area/backend/hook/internal/domain"
 	"github.com/rayan-ouer/Area/backend/hook/internal/messaging"
@@ -23,23 +24,23 @@ func NewSubscriptionService(subs SubscriptionRepository, tx Transactor, defaultP
 }
 
 // Activate upserts a subscription in baseline state.
-func (s *SubscriptionService) Activate(ctx context.Context, data messaging.WorkflowLifecycleData) error {
+func (s *SubscriptionService) Activate(ctx context.Context, data messaging.WorkflowLifecycleData, occurredAt time.Time) error {
 	act, err := domain.NewActivation(data, s.defaultPoll)
 	if err != nil {
 		return err
 	}
 	return s.tx.InTx(ctx, func(ctx context.Context) error {
-		return s.subs.UpsertActivated(ctx, act)
+		return s.subs.UpsertActivated(ctx, act, occurredAt)
 	})
 }
 
-// Deactivate removes the subscription for a workflow.
-func (s *SubscriptionService) Deactivate(ctx context.Context, workflowID string) error {
-	wid, err := domain.ParseWorkflowID(workflowID)
+// Deactivate removes the subscription for a workflow when the event is current.
+func (s *SubscriptionService) Deactivate(ctx context.Context, data messaging.WorkflowLifecycleData, occurredAt time.Time) error {
+	wid, err := domain.ParseWorkflowID(data.WorkflowID)
 	if err != nil {
 		return err
 	}
-	return s.subs.DeleteByWorkflow(ctx, wid)
+	return s.subs.DeactivateWorkflow(ctx, wid, data.Version, occurredAt)
 }
 
 // HandlePolled applies trigger.polled results to the subscription.
@@ -51,16 +52,19 @@ func (s *SubscriptionService) HandlePolled(ctx context.Context, data messaging.T
 	if sub == nil {
 		return nil
 	}
+	if data.Version != sub.Version {
+		return nil
+	}
 
 	keys := domain.EventKeys(data.Events)
 
 	switch sub.Status {
 	case domain.StatusBaseline:
 		return s.tx.InTx(ctx, func(ctx context.Context) error {
-			return s.subs.CompleteBaseline(ctx, data.SubscriptionID, data.Cursor, keys)
+			return s.subs.CompleteBaseline(ctx, data.SubscriptionID, data.Version, data.Cursor, keys)
 		})
 	case domain.StatusActive:
-		return s.subs.UpdateCursorOnly(ctx, data.SubscriptionID, data.Cursor)
+		return s.subs.UpdateCursorOnly(ctx, data.SubscriptionID, data.Version, data.Cursor)
 	default:
 		return nil
 	}

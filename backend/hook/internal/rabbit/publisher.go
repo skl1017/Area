@@ -3,6 +3,7 @@ package rabbit
 import (
 	"context"
 	"fmt"
+	"strconv"
 
 	amqp "github.com/rabbitmq/amqp091-go"
 
@@ -49,6 +50,7 @@ func (p *Publisher) PublishConfirmed(ctx context.Context, messages []domain.Outb
 			ContentType:  "application/json",
 			DeliveryMode: amqp.Persistent,
 			Body:         rec.Payload,
+			Expiration:   expirationHeader(rec.ExpirationMs),
 		})
 		if err != nil {
 			return fmt.Errorf("publish outbox %d: %w", rec.ID, err)
@@ -58,4 +60,13 @@ func (p *Publisher) PublishConfirmed(ctx context.Context, messages []domain.Outb
 		}
 	}
 	return nil
+}
+
+// expirationHeader is the AMQP expiration property (milliseconds, decimal string).
+// Zero or negative means no per-message TTL.
+func expirationHeader(ms int64) string {
+	if ms <= 0 {
+		return ""
+	}
+	return strconv.FormatInt(ms, 10)
 }

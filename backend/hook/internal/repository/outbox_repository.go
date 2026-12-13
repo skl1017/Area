@@ -23,9 +23,13 @@ func NewOutboxRepository(pool *pgxpool.Pool) *OutboxRepository {
 
 // Insert adds one outbox row in the current transaction when present.
 func (r *OutboxRepository) Insert(ctx context.Context, row domain.NewOutboxInsert) error {
+	var expiration any
+	if row.ExpirationMs > 0 {
+		expiration = row.ExpirationMs
+	}
 	_, err := querier(ctx, r.pool).Exec(ctx, `
-		INSERT INTO outbox (exchange, routing_key, payload) VALUES ($1, $2, $3)`,
-		row.Exchange, row.RoutingKey, row.Payload,
+		INSERT INTO outbox (exchange, routing_key, payload, expiration_ms) VALUES ($1, $2, $3, $4)`,
+		row.Exchange, row.RoutingKey, row.Payload, expiration,
 	)
 	if err != nil {
 		return fmt.Errorf("insert outbox: %w", err)
@@ -39,7 +43,7 @@ func (r *OutboxRepository) LockPending(ctx context.Context, limit int) ([]domain
 		limit = outboxBatchSize
 	}
 	qrows, err := querier(ctx, r.pool).Query(ctx, `
-		SELECT id, exchange, routing_key, payload::text
+		SELECT id, exchange, routing_key, payload::text, expiration_ms
 		FROM outbox
 		WHERE sent_at IS NULL
 		ORDER BY created_at
@@ -53,8 +57,12 @@ func (r *OutboxRepository) LockPending(ctx context.Context, limit int) ([]domain
 	var pending []domain.OutboxMessage
 	for qrows.Next() {
 		var rec domain.OutboxMessage
-		if err := qrows.Scan(&rec.ID, &rec.Exchange, &rec.RoutingKey, &rec.Payload); err != nil {
+		var expiration *int64
+		if err := qrows.Scan(&rec.ID, &rec.Exchange, &rec.RoutingKey, &rec.Payload, &expiration); err != nil {
 			return nil, err
+		}
+		if expiration != nil {
+			rec.ExpirationMs = *expiration
 		}
 		pending = append(pending, rec)
 	}

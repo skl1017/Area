@@ -64,6 +64,7 @@ type TriggerDefinition struct {
 // TriggerPollData is consumed by the Worker to call TriggerNode.Poll.
 type TriggerPollData struct {
 	SubscriptionID int64           `json:"subscriptionId"`
+	Version        int             `json:"version"`
 	Type           string          `json:"type"`
 	Config         json.RawMessage `json:"config"`
 	ConnectionID   *string         `json:"connectionId,omitempty"`
@@ -79,8 +80,23 @@ type TriggerPolledEvent struct {
 // TriggerPolledData is published after a successful poll.
 type TriggerPolledData struct {
 	SubscriptionID int64                `json:"subscriptionId"`
+	Version        int                  `json:"version"`
 	Events         []TriggerPolledEvent `json:"events"`
 	Cursor         string               `json:"cursor"`
+}
+
+// ParseOccurredAt parses Envelope.OccurredAt (UTC with optional millisecond precision).
+func ParseOccurredAt(raw string) (time.Time, error) {
+	for _, layout := range []string{
+		"2006-01-02T15:04:05.000Z",
+		time.RFC3339Nano,
+		time.RFC3339,
+	} {
+		if ts, err := time.Parse(layout, raw); err == nil {
+			return ts.UTC(), nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("parse occurredAt %q", raw)
 }
 
 // AttemptFromBody reads the retry counter from a message body (defaults to 1).

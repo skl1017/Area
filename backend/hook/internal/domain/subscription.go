@@ -49,6 +49,7 @@ type Activation struct {
 // ClaimedSubscription is a due subscription returned by the scheduler claim.
 type ClaimedSubscription struct {
 	ID           int64
+	Version      int
 	TriggerType  string
 	Config       json.RawMessage
 	ConnectionID *uuid.UUID

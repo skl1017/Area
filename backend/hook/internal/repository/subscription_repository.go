@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -24,12 +25,27 @@ func NewSubscriptionRepository(pool *pgxpool.Pool) *SubscriptionRepository {
 	return &SubscriptionRepository{pool: pool}
 }
 
-// UpsertActivated creates or resets a subscription in baseline state.
-func (r *SubscriptionRepository) UpsertActivated(ctx context.Context, act domain.Activation) error {
+// UpsertActivated creates or resets a subscription in baseline state when the
+// activation is not older than the last deactivation and the version is current.
+func (r *SubscriptionRepository) UpsertActivated(ctx context.Context, act domain.Activation, occurredAt time.Time) error {
 	q := querier(ctx, r.pool)
 
-	var subID int64
+	var lastDeactivatedVersion int
+	var lastDeactivatedAt time.Time
 	err := q.QueryRow(ctx, `
+		SELECT last_deactivated_version, last_deactivated_at
+		FROM workflow_trigger_guard WHERE workflow_id = $1`,
+		act.WorkflowID,
+	).Scan(&lastDeactivatedVersion, &lastDeactivatedAt)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("load trigger guard: %w", err)
+	}
+	if err == nil && shouldIgnoreActivation(act.Version, occurredAt, lastDeactivatedVersion, lastDeactivatedAt) {
+		return nil
+	}
+
+	var subID int64
+	err = q.QueryRow(ctx, `
 		INSERT INTO trigger_subscriptions (
 			workflow_id, version, user_id, trigger_type, config, connection_id,
 			mode, interval_sec, next_poll_at, cursor, status, consecutive_failures
@@ -44,11 +60,16 @@ func (r *SubscriptionRepository) UpsertActivated(ctx context.Context, act domain
 			next_poll_at = EXCLUDED.next_poll_at,
 			cursor = NULL,
 			status = 'baseline',
-			consecutive_failures = 0
+			consecutive_failures = 0,
+			poll_requested_at = NULL
+		WHERE trigger_subscriptions.version <= EXCLUDED.version
 		RETURNING id`,
 		act.WorkflowID, act.Version, act.UserID, act.TriggerType, act.Config, act.ConnectionID, act.IntervalSec,
 	).Scan(&subID)
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
 		return fmt.Errorf("upsert subscription: %w", err)
 	}
 
@@ -59,9 +80,36 @@ func (r *SubscriptionRepository) UpsertActivated(ctx context.Context, act domain
 	return nil
 }
 
-// DeleteByWorkflow removes a subscription and cascades seen_events.
-func (r *SubscriptionRepository) DeleteByWorkflow(ctx context.Context, workflowID uuid.UUID) error {
-	_, err := querier(ctx, r.pool).Exec(ctx, `DELETE FROM trigger_subscriptions WHERE workflow_id = $1`, workflowID)
+func shouldIgnoreActivation(version int, occurredAt time.Time, lastDeactivatedVersion int, lastDeactivatedAt time.Time) bool {
+	if version < lastDeactivatedVersion {
+		return true
+	}
+	if version > lastDeactivatedVersion {
+		return false
+	}
+	return !occurredAt.After(lastDeactivatedAt)
+}
+
+// DeactivateWorkflow records a deactivation and removes the subscription when the event is current.
+func (r *SubscriptionRepository) DeactivateWorkflow(ctx context.Context, workflowID uuid.UUID, version int, occurredAt time.Time) error {
+	q := querier(ctx, r.pool)
+
+	_, err := q.Exec(ctx, `
+		INSERT INTO workflow_trigger_guard (workflow_id, last_deactivated_version, last_deactivated_at)
+		VALUES ($1, $2, $3)
+		ON CONFLICT (workflow_id) DO UPDATE SET
+			last_deactivated_version = EXCLUDED.last_deactivated_version,
+			last_deactivated_at = EXCLUDED.last_deactivated_at
+		WHERE EXCLUDED.last_deactivated_version >= workflow_trigger_guard.last_deactivated_version`,
+		workflowID, version, occurredAt,
+	)
+	if err != nil {
+		return fmt.Errorf("record deactivation guard: %w", err)
+	}
+
+	_, err = q.Exec(ctx, `
+		DELETE FROM trigger_subscriptions
+		WHERE workflow_id = $1 AND version <= $2`, workflowID, version)
 	return err
 }
 
@@ -89,7 +137,10 @@ func (r *SubscriptionRepository) GetByID(ctx context.Context, id int64) (*domain
 	return &sub, nil
 }
 
-// ClaimDue locks due subscriptions, advances next_poll_at, and returns claimed rows.
+// ClaimDue locks due subscriptions that have no poll in flight, advances next_poll_at,
+// records poll_requested_at, and returns claimed rows.
+// A poll stays in flight until trigger.polled clears poll_requested_at, or until one
+// interval has elapsed so a lost message can be replaced.
 func (r *SubscriptionRepository) ClaimDue(ctx context.Context, limit int) ([]domain.ClaimedSubscription, error) {
 	if limit <= 0 {
 		limit = schedulerBatchLimit
@@ -97,16 +148,22 @@ func (r *SubscriptionRepository) ClaimDue(ctx context.Context, limit int) ([]dom
 	rows, err := querier(ctx, r.pool).Query(ctx, `
 		WITH due AS (
 			SELECT id FROM trigger_subscriptions
-			WHERE next_poll_at <= now() AND status IN ('baseline', 'active')
+			WHERE next_poll_at <= now()
+			  AND status IN ('baseline', 'active')
+			  AND (
+			    poll_requested_at IS NULL
+			    OR poll_requested_at <= now() - GREATEST(interval_sec, 1) * interval '1 second'
+			  )
 			ORDER BY next_poll_at
 			LIMIT $1
 			FOR UPDATE SKIP LOCKED
 		)
 		UPDATE trigger_subscriptions s
-		SET next_poll_at = now() + (s.interval_sec * (1 + random() * 0.1)) * interval '1 second'
+		SET next_poll_at = now() + (s.interval_sec * (1 + random() * 0.1)) * interval '1 second',
+		    poll_requested_at = now()
 		FROM due
 		WHERE s.id = due.id
-		RETURNING s.id, s.trigger_type, s.config, s.connection_id, s.cursor, s.interval_sec`,
+		RETURNING s.id, s.version, s.trigger_type, s.config, s.connection_id, s.cursor, s.interval_sec`,
 		limit,
 	)
 	if err != nil {
@@ -117,7 +174,7 @@ func (r *SubscriptionRepository) ClaimDue(ctx context.Context, limit int) ([]dom
 	var claimed []domain.ClaimedSubscription
 	for rows.Next() {
 		var c domain.ClaimedSubscription
-		if err := rows.Scan(&c.ID, &c.TriggerType, &c.Config, &c.ConnectionID, &c.Cursor, &c.IntervalSec); err != nil {
+		if err := rows.Scan(&c.ID, &c.Version, &c.TriggerType, &c.Config, &c.ConnectionID, &c.Cursor, &c.IntervalSec); err != nil {
 			return nil, err
 		}
 		claimed = append(claimed, c)
@@ -129,20 +186,21 @@ func (r *SubscriptionRepository) ClaimDue(ctx context.Context, limit int) ([]dom
 }
 
 // CompleteBaseline records initial seen keys and cursor, then marks active.
-func (r *SubscriptionRepository) CompleteBaseline(ctx context.Context, subscriptionID int64, cursor string, eventKeys []string) error {
+func (r *SubscriptionRepository) CompleteBaseline(ctx context.Context, subscriptionID int64, version int, cursor string, eventKeys []string) error {
 	q := querier(ctx, r.pool)
 
 	var status string
+	var currentVersion int
 	if err := q.QueryRow(ctx,
-		`SELECT status FROM trigger_subscriptions WHERE id = $1 FOR UPDATE`,
+		`SELECT status, version FROM trigger_subscriptions WHERE id = $1 FOR UPDATE`,
 		subscriptionID,
-	).Scan(&status); err != nil {
+	).Scan(&status, &currentVersion); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
 		return err
 	}
-	if status != string(domain.StatusBaseline) {
+	if status != string(domain.StatusBaseline) || currentVersion != version {
 		return nil
 	}
 
@@ -158,15 +216,18 @@ func (r *SubscriptionRepository) CompleteBaseline(ctx context.Context, subscript
 	}
 
 	_, err := q.Exec(ctx, `
-		UPDATE trigger_subscriptions SET cursor = $2, status = 'active' WHERE id = $1`,
-		subscriptionID, cursor)
+		UPDATE trigger_subscriptions
+		SET cursor = $2, status = 'active', poll_requested_at = NULL
+		WHERE id = $1 AND version = $3`,
+		subscriptionID, cursor, version)
 	return err
 }
 
-// UpdateCursorOnly updates the opaque cursor for an active subscription.
-func (r *SubscriptionRepository) UpdateCursorOnly(ctx context.Context, subscriptionID int64, cursor string) error {
+// UpdateCursorOnly updates the opaque cursor for an active subscription at the expected version.
+func (r *SubscriptionRepository) UpdateCursorOnly(ctx context.Context, subscriptionID int64, version int, cursor string) error {
 	_, err := querier(ctx, r.pool).Exec(ctx, `
-		UPDATE trigger_subscriptions SET cursor = $2
-		WHERE id = $1 AND status = 'active'`, subscriptionID, cursor)
+		UPDATE trigger_subscriptions
+		SET cursor = $3, poll_requested_at = NULL
+		WHERE id = $1 AND status = 'active' AND version = $2`, subscriptionID, version, cursor)
 	return err
 }

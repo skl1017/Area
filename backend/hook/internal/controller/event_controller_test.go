@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -41,7 +42,7 @@ func TestHandleTriggerPolledBaseline(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := tx.InTx(ctx, func(ctx context.Context) error {
-		return subRepo.UpsertActivated(ctx, act)
+		return subRepo.UpsertActivated(ctx, act, time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC))
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -53,6 +54,7 @@ func TestHandleTriggerPolledBaseline(t *testing.T) {
 
 	data, err := json.Marshal(messaging.TriggerPolledData{
 		SubscriptionID: subID,
+		Version:        1,
 		Events: []messaging.TriggerPolledEvent{
 			{Key: "1:opened"},
 			{Key: "2:opened"},

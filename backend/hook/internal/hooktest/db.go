@@ -34,6 +34,6 @@ func OpenPool(t *testing.T) *pgxpool.Pool {
 // TruncateHookTables clears hook tables between tests.
 func TruncateHookTables(ctx context.Context, pool *pgxpool.Pool) error {
 	_, err := pool.Exec(ctx, `
-		TRUNCATE outbox, seen_events, trigger_subscriptions RESTART IDENTITY CASCADE`)
+		TRUNCATE outbox, seen_events, trigger_subscriptions, workflow_trigger_guard RESTART IDENTITY CASCADE`)
 	return err
 }

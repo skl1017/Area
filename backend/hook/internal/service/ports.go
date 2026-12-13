@@ -3,6 +3,7 @@ package service
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -11,12 +12,12 @@ import (
 
 // SubscriptionRepository persists trigger subscriptions.
 type SubscriptionRepository interface {
-	UpsertActivated(ctx context.Context, act domain.Activation) error
-	DeleteByWorkflow(ctx context.Context, workflowID uuid.UUID) error
+	UpsertActivated(ctx context.Context, act domain.Activation, occurredAt time.Time) error
+	DeactivateWorkflow(ctx context.Context, workflowID uuid.UUID, version int, occurredAt time.Time) error
 	GetByID(ctx context.Context, id int64) (*domain.Subscription, error)
 	ClaimDue(ctx context.Context, limit int) ([]domain.ClaimedSubscription, error)
-	CompleteBaseline(ctx context.Context, subscriptionID int64, cursor string, eventKeys []string) error
-	UpdateCursorOnly(ctx context.Context, subscriptionID int64, cursor string) error
+	CompleteBaseline(ctx context.Context, subscriptionID int64, version int, cursor string, eventKeys []string) error
+	UpdateCursorOnly(ctx context.Context, subscriptionID int64, version int, cursor string) error
 }
 
 // OutboxRepository persists the transactional outbox.

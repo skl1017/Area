@@ -2,6 +2,18 @@ package rabbit
 
 import "testing"
 
+func TestExpirationHeader(t *testing.T) {
+	if got := expirationHeader(0); got != "" {
+		t.Fatalf("zero ttl: got %q", got)
+	}
+	if got := expirationHeader(-1); got != "" {
+		t.Fatalf("negative ttl: got %q", got)
+	}
+	if got := expirationHeader(60_000); got != "60000" {
+		t.Fatalf("ttl: got %q", got)
+	}
+}
+
 func TestRetryQueueForAttempt(t *testing.T) {
 	tests := []struct {
 		attempt int

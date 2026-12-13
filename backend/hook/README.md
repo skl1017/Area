@@ -30,6 +30,7 @@ On startup, [Goose](https://github.com/pressly/goose) applies SQL from `internal
 Tables:
 
 - `trigger_subscriptions` — one row per enabled workflow (status `baseline` then `active`)
+- `workflow_trigger_guard` — last deactivation version/time per workflow (blocks stale `workflow.activated`)
 - `seen_events` — dedup keys `(subscription_id, event_key)`
 - `outbox` — pending `trigger.poll` (and later `workflow.run`) messages
 
