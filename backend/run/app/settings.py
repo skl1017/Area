@@ -1,6 +1,8 @@
 import os
 from dataclasses import dataclass
 
+from sqlalchemy import make_url
+
 
 def _require(name: str) -> str:
     value = os.environ.get(name, "").strip()
@@ -41,3 +43,9 @@ class Settings:
             jwt_issuer=_require("JWT_ISSUER"),
             jwt_audience=_require("JWT_AUDIENCE"),
         )
+
+    @property
+    def listen_url(self) -> str:
+        """database_url for psycopg itself, without the SQLAlchemy driver."""
+        url = make_url(self.database_url).set(drivername="postgresql")
+        return url.render_as_string(hide_password=False)

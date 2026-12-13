@@ -2,6 +2,9 @@ services:
   run:
     build: .
     restart: unless-stopped
+    # One file descriptor per open SSE stream.
+    ulimits:
+      nofile: 65536
     environment:
       PORT: "8080"
       DATABASE_URL: postgres://run_svc:${RUN_DB_PASSWORD:-dev-run}@postgres:5432/run_db

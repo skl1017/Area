@@ -1,11 +1,14 @@
 """Generated OpenAPI, written the way doc/api/v0/run.openapi.yaml writes it, so that
 `oasdiff breaking` compares meaning rather than spelling:
 
-- error responses are application/problem+json (FastAPI documents application/json);
+- error responses are application/problem+json (FastAPI documents application/json,
+  or text/event-stream on an SSE route);
 - a nullable field is `type: [X, 'null']`, or `oneOf: [$ref, null]` for a reference,
   where Pydantic writes `anyOf: [X, {type: null}]`;
 - an optional query parameter is absent, never null. (Declaring it
   `X | SkipJsonSchema[None]` instead would split its 422 into one error per branch.)
+- an SSE stream is a `text/event-stream` string: FastAPI writes the `itemSchema` of
+  OpenAPI 3.2.
 """
 
 from typing import Any
@@ -15,6 +18,7 @@ from fastapi import FastAPI
 from app.middlewares.problems import PROBLEM_CONTENT_TYPE
 
 _NULL = {"type": "null"}
+_EVENT_STREAM = "text/event-stream"
 
 
 def _nullable(node: Any) -> Any:
@@ -55,8 +59,12 @@ def normalize(spec: dict[str, Any]) -> dict[str, Any]:
         for operation in item.values():
             for status, response in operation.get("responses", {}).items():
                 content = response.get("content", {})
-                if status[:1] in ("4", "5") and "application/json" in content:
-                    response["content"] = {PROBLEM_CONTENT_TYPE: content["application/json"]}
+                if status[:1] in ("4", "5"):
+                    media = content.get("application/json") or content.get(_EVENT_STREAM)
+                    if media is not None:
+                        response["content"] = {PROBLEM_CONTENT_TYPE: media}
+                elif _EVENT_STREAM in content:
+                    content[_EVENT_STREAM] = {"schema": {"type": "string"}}
     return spec
 
 

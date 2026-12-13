@@ -12,6 +12,7 @@ from sqlalchemy import update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import live
 from app.events import (
     Event,
     PoisonMessageError,
@@ -49,6 +50,7 @@ async def apply(session: AsyncSession, event: Event) -> None:
             await _apply_run_event(session, event)
         case RunStepStarted() | RunStepCompleted():
             await _apply_step_event(session, event)
+    await live.notify(session, event.data.runId)
 
 
 async def _apply_run_event(
