@@ -24,6 +24,8 @@ services:
   auth:
     environment:
       SMTP_URL: ${AUTH_SMTP_URL:-smtp://mailpit:1025}
+      # SHA-256 of the development secret "dev-worker-secret" of the Worker.
+      WORKER_CLIENT_SECRET_SHA256: ${AUTH_WORKER_CLIENT_SECRET_SHA256:-8a75e4c645637a87a36f3690e6bdfefe64efd8eaeebad628ba1ea6f21b543238}
     depends_on:
       mailpit:
         condition: service_healthy

@@ -37,6 +37,27 @@ export function signAccessToken(
     .sign(signingKey);
 }
 
+export const SERVICE_TOKEN_TTL_S = 5 * 60;
+
+// Token of an AREA service calling another one (client_credentials): no user,
+// `sub` is `svc:<client id>`, `aud` the target service, `scope` what it may do
+// there. Signed with the same key, so services verify it with the same JWKS.
+export function signServiceToken(
+  clientId: string,
+  audience: string,
+  scopes: readonly string[],
+): Promise<string> {
+  return new SignJWT({ scope: scopes.join(" ") })
+    .setProtectedHeader({ alg: "EdDSA", typ: "JWT", kid: signingKid })
+    .setIssuer(PUBLIC_ORIGIN)
+    .setSubject(`svc:${clientId}`)
+    .setAudience(audience)
+    .setJti(uuidv7())
+    .setIssuedAt()
+    .setExpirationTime(`${SERVICE_TOKEN_TTL_S}s`)
+    .sign(signingKey);
+}
+
 // Read on every issue, so a role change applies from the next token on.
 async function roleOf(userId: string): Promise<UserRole> {
   const [user] = await db

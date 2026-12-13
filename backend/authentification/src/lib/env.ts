@@ -127,3 +127,23 @@ export const OIDC_REDIRECT_URIS: readonly string[] = parseRedirectUris(
   optional("OIDC_REDIRECT_URIS") ??
     `${WEB_URL}/auth/callback,area://auth/callback`,
 );
+
+// ── Service clients (client_credentials) ────────────────────────────────
+
+// SHA-256 (hex) of the worker's client secret: auth-service never holds the
+// secret itself. Empty: the client is disabled and gets no service token.
+function parseSecretHash(name: string): string | null {
+  const value = optional(name);
+  if (!value) {
+    log(`${name} empty: this service client is disabled`, {}, "warn");
+    return null;
+  }
+  if (!/^[0-9a-f]{64}$/i.test(value)) {
+    fail(name, "must be a SHA-256 hash, 64 hexadecimal characters");
+  }
+  return value.toLowerCase();
+}
+
+export const WORKER_CLIENT_SECRET_SHA256: string | null = parseSecretHash(
+  "WORKER_CLIENT_SECRET_SHA256",
+);

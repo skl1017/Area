@@ -84,3 +84,25 @@ describe("OIDC redirect URI allowlist", () => {
     },
   );
 });
+
+describe("worker service client", () => {
+  it("is disabled when its secret hash is empty", async () => {
+    const env = await loadEnv({ WORKER_CLIENT_SECRET_SHA256: "" });
+    expect(env.WORKER_CLIENT_SECRET_SHA256).toBeNull();
+  });
+
+  it("reads a SHA-256 hash, lowercased", async () => {
+    const hash = "AB".repeat(32);
+    const env = await loadEnv({ WORKER_CLIENT_SECRET_SHA256: hash });
+    expect(env.WORKER_CLIENT_SECRET_SHA256).toBe(hash.toLowerCase());
+  });
+
+  it.each(["dev-worker-secret", "ab".repeat(31), "zz".repeat(32)])(
+    "stops the process on %j",
+    async (raw) => {
+      await expect(
+        loadEnv({ WORKER_CLIENT_SECRET_SHA256: raw }),
+      ).rejects.toThrow("process.exit(1)");
+    },
+  );
+});
