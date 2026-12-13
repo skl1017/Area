@@ -59,9 +59,24 @@ module CatalogTestHelper
     envelope
   end
 
-  def store_catalog!(hash: HASH_A, at: Time.utc(2026, 12, 10, 10))
+  def store_catalog!(hash: HASH_A, at: Time.utc(2026, 12, 10, 10), catalog: nil)
     data = announced(hash:)["data"]
-    CatalogSnapshot.record!(catalog: data["catalog"], translations: data["translations"], announced_at: at)
+    catalog ||= data["catalog"]
+    CatalogSnapshot.record!(catalog: catalog, translations: data["translations"], announced_at: at)
+  end
+
+  # The fixture catalog with node versions or kinds changed, by node type,
+  # and the nodes of remove taken out.
+  def catalog_with(hash: HASH_A, versions: {}, kinds: {}, remove: [])
+    catalog = announced(hash:)["data"]["catalog"]
+    catalog["services"].each do |service|
+      service["nodes"].reject! { |node| remove.include?(node["type"]) }
+      service["nodes"].each do |node|
+        node["version"] = versions.fetch(node["type"], node["version"])
+        node["kind"] = kinds.fetch(node["type"], node["kind"])
+      end
+    end
+    catalog
   end
 end
 
