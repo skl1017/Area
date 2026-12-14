@@ -29,7 +29,7 @@ docker compose up --build        # ou : make up (attend que tout soit healthy)
 ```
 
 - Gateway : <http://localhost> (port 80, `GATEWAY_PORT` pour le changer). Client web sur `/`, API sur `/api/v1/...`, `/hooks/...`, `/.well-known/jwks.json`, `/about.json`.
-- `make dev` publie aussi PostgreSQL (`127.0.0.1:5432`) et l'interface RabbitMQ (<http://127.0.0.1:15672>, `area` / `area`).
+- `make dev` publie aussi PostgreSQL (`127.0.0.1:5433`, `POSTGRES_PORT` pour le changer) et l'interface RabbitMQ (<http://127.0.0.1:15672>, `area` / `area`). Le 5432 de l'hôte reste libre pour un Postgres local. Depuis un conteneur, l'hôte reste `postgres:5432`.
 - Les mots de passe ont des valeurs de développement par défaut. Pour les changer, copier `.env.example` vers `.env`.
 
 Chaque service expose `/health/live` et `/health/ready` sur son port interne. Ces routes ne passent pas par la gateway, pas plus que `/internal/*`.

@@ -1,0 +1,38 @@
+package polls
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	sharednode "github.com/rayan-ouer/Area/backend/shared-node"
+	"github.com/rayan-ouer/Area/backend/worker/internal/connector"
+)
+
+// TokenSource fetches a delegated provider token for one user connection.
+type TokenSource interface {
+	AccessToken(ctx context.Context, connectionID, userID string) (connector.AccessToken, error)
+}
+
+type connectionCredentials struct {
+	src    TokenSource
+	connID string
+	userID string
+}
+
+func (c connectionCredentials) AccessToken(ctx context.Context) (string, error) {
+	tok, err := c.src.AccessToken(ctx, c.connID, c.userID)
+	if err != nil {
+		switch {
+		case errors.Is(err, connector.ErrReauthRequired):
+			return "", sharednode.NewError("AUTH_REQUIRED", "connection must be authorized again", false)
+		case errors.Is(err, connector.ErrNotFound):
+			return "", sharednode.NewError("NOT_FOUND", "connection not found", false)
+		}
+		return "", err
+	}
+	if tok.AccessToken == "" {
+		return "", fmt.Errorf("connector: empty access token")
+	}
+	return tok.AccessToken, nil
+}

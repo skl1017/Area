@@ -2,7 +2,7 @@ use chrono::{TimeDelta, Utc};
 use sea_orm::{
     ActiveValue::Set,
     ColumnTrait, ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbErr, EntityTrait,
-    QueryFilter, QuerySelect,
+    QueryFilter, QueryOrder, QuerySelect,
     prelude::DateTimeWithTimeZone,
     sea_query::{Expr, OnConflict},
 };
@@ -74,6 +74,7 @@ impl<'a, C: ConnectionTrait> ConnectionRepo<'a, C> {
         tokens: &EncryptedData,
         scopes: &[String],
         expires_in: Option<i64>,
+        account_label: &str,
     ) -> Result<Uuid, DbErr> {
         let saved = Entity::insert(oauth_connection::ActiveModel {
             id: Set(Uuid::new_v4()),
@@ -84,6 +85,7 @@ impl<'a, C: ConnectionTrait> ConnectionRepo<'a, C> {
             wrapped_data_key: Set(tokens.wrapped_key.clone()),
             data_key_nonce: Set(tokens.key_nonce.clone()),
             scopes: Set(scopes.to_vec()),
+            account_label: Set(account_label.to_owned()),
             expires_at: Set(expiry(expires_in)),
             ..Default::default()
         })
@@ -96,6 +98,7 @@ impl<'a, C: ConnectionTrait> ConnectionRepo<'a, C> {
                     Column::DataKeyNonce,
                     Column::Scopes,
                     Column::ExpiresAt,
+                    Column::AccountLabel,
                 ])
                 .value(Column::Status, "active")
                 .value(Column::UpdatedAt, Expr::current_timestamp())
@@ -104,6 +107,18 @@ impl<'a, C: ConnectionTrait> ConnectionRepo<'a, C> {
         .exec_with_returning(self.db)
         .await?;
         Ok(saved.id)
+    }
+
+    /// Lists a user's connections, most recently updated first.
+    pub async fn list_for_user(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Vec<oauth_connection::Model>, DbErr> {
+        Entity::find()
+            .filter(Column::UserId.eq(user_id))
+            .order_by_desc(Column::UpdatedAt)
+            .all(self.db)
+            .await
     }
 
     pub async fn find_service_id(

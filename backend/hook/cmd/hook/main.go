@@ -4,17 +4,18 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
-	"time"
 
+	"github.com/rayan-ouer/Area/backend/hook/internal/config"
+	"github.com/rayan-ouer/Area/backend/hook/internal/controller"
 	"github.com/rayan-ouer/Area/backend/hook/internal/db"
-	"github.com/rayan-ouer/Area/backend/hook/internal/health"
 	"github.com/rayan-ouer/Area/backend/hook/internal/rabbit"
+	"github.com/rayan-ouer/Area/backend/hook/internal/repository"
 )
 
 func main() {
@@ -28,63 +29,73 @@ func main() {
 }
 
 func run(logger *slog.Logger) error {
-	dbURL, err := requireEnv("DATABASE_URL")
+	cfg, err := config.Load()
 	if err != nil {
 		return err
-	}
-	amqpURL, err := requireEnv("AMQP_URL")
-	if err != nil {
-		return err
-	}
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = "8080"
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 
-	pool, err := db.New(ctx, dbURL)
+	pool, err := db.New(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
 
-	amqpConn := rabbit.New(amqpURL)
-	defer amqpConn.Close()
-
-	srv := &http.Server{
-		Addr: "0.0.0.0:" + port,
-		Handler: health.Handler(map[string]health.Check{
-			"postgres": pool.Ping,
-			"rabbitmq": amqpConn.Ping,
-		}),
-		ReadHeaderTimeout: 5 * time.Second,
+	if err := db.Migrate(ctx, pool); err != nil {
+		return err
 	}
 
+	amqpConn := rabbit.New(cfg.AMQPURL)
+	defer amqpConn.Close()
+
+	subRepo := repository.NewSubscriptionRepository(pool)
+	seenRepo := repository.NewSeenEventRepository(pool)
+	outboxRepo := repository.NewOutboxRepository(pool)
+	tx := repository.NewTransactor(pool)
+	publisher := rabbit.NewPublisher(amqpConn)
+
+	eventCtrl := controller.NewEventController(amqpConn, subRepo, seenRepo, outboxRepo, tx, cfg.DefaultPollInterval, logger)
+	schedCtrl := controller.NewSchedulerController(subRepo, outboxRepo, tx, logger)
+	relayCtrl := controller.NewRelayController(outboxRepo, tx, publisher, logger)
+	healthCtrl := controller.NewHealthController(cfg.Port, map[string]controller.Check{
+		"postgres": pool.Ping,
+		"rabbitmq": amqpConn.Ping,
+	})
+
+	var bg sync.WaitGroup
+	bg.Add(3)
+	go func() {
+		defer bg.Done()
+		eventCtrl.Run(ctx)
+	}()
+	go func() {
+		defer bg.Done()
+		schedCtrl.Run(ctx)
+	}()
+	go func() {
+		defer bg.Done()
+		relayCtrl.Run(ctx)
+	}()
+
 	errCh := make(chan error, 1)
-	go func() { errCh <- srv.ListenAndServe() }()
-	logger.Info("hook started", "addr", srv.Addr)
+	go func() { errCh <- healthCtrl.Run(ctx) }()
+	logger.Info("hook started", "addr", healthCtrl.Addr())
 
 	select {
 	case err := <-errCh:
+		stop()
+		bg.Wait()
 		return err
 	case <-ctx.Done():
 	}
 
 	logger.Info("shutting down")
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	if err := <-errCh; err != nil && !errors.Is(err, http.ErrServerClosed) {
+		bg.Wait()
 		return err
 	}
+	bg.Wait()
 	return nil
-}
-
-func requireEnv(key string) (string, error) {
-	v := os.Getenv(key)
-	if v == "" {
-		return "", fmt.Errorf("missing required environment variable %s", key)
-	}
-	return v, nil
 }

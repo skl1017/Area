@@ -6,7 +6,10 @@ info:
     Contract v0 (MVP, milestone M2) of the `workflow.run` job, written with T055 (#178)
     from what workflow-service already publishes (`WorkflowTestRunner`).
     Producers: workflow-service (`mode: test`, `POST /workflows/{id}/test`) and
-    hook-service (`mode: live`, T059), both through their transactional outbox.
+    hook-service (`mode: live`, T059 #194), both through their transactional outbox.
+    In live mode hook-service sets `runId` (UUID v7), copies `triggerEvent` from the
+    deduplicated `trigger.polled` item (`key`, `occurredAt`, `data`), and writes
+    `run.queued` in the same outbox transaction as `workflow.run`.
     Consumer: the Worker. A job is work to do, not a fact: it goes to one Worker only.
 
     ## Topology

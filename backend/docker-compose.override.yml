@@ -5,7 +5,8 @@
 services:
   postgres:
     ports:
-      - "127.0.0.1:5432:5432"
+      # Host port stays off 5432 so a local Postgres can keep that port.
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
   rabbitmq:
     ports:
       - "127.0.0.1:5672:5672"

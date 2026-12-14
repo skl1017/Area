@@ -2,7 +2,10 @@ use std::{sync::Arc, time::Duration};
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use rand::{RngCore, rngs::OsRng};
-use reqwest::{Client, header::ACCEPT};
+use reqwest::{
+    Client,
+    header::{ACCEPT, AUTHORIZATION, USER_AGENT},
+};
 use sea_orm::{DatabaseConnection, DatabaseTransaction, TransactionTrait};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -301,6 +304,10 @@ impl OAuth2Service {
             &serde_json::to_vec(&token_set).map_err(|_| OAuth2Error::InvalidProviderResponse)?,
             &token_aad(user_id, service_id),
         )?;
+        let account_label = self
+            .resolve_account_label(service_id, &token_set.access_token)
+            .await
+            .unwrap_or_default();
         // Reconnecting a service keeps the connection id, so workflows that
         // reference it keep working.
         let connection_id = self
@@ -311,9 +318,38 @@ impl OAuth2Service {
                 &encrypted,
                 &token_set.scopes,
                 token_set.expires_in,
+                &account_label,
             )
             .await?;
         Ok(connection_id)
+    }
+
+    async fn resolve_account_label(&self, service_id: &str, access_token: &str) -> Option<String> {
+        if service_id != "github" {
+            return None;
+        }
+        #[derive(Deserialize)]
+        struct GitHubUser {
+            login: String,
+        }
+        let response = self
+            .http
+            .get("https://api.github.com/user")
+            .header(AUTHORIZATION, format!("Bearer {access_token}"))
+            .header(ACCEPT, "application/vnd.github+json")
+            .header(USER_AGENT, "AREA-connector")
+            .send()
+            .await
+            .ok()?;
+        if !response.status().is_success() {
+            return None;
+        }
+        response
+            .json::<GitHubUser>()
+            .await
+            .ok()
+            .map(|user| user.login)
+            .filter(|login| !login.is_empty())
     }
 
     pub async fn refresh_access_token(

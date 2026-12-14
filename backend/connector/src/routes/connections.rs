@@ -14,6 +14,7 @@ use url::Url;
 
 use crate::{
     auth::JwtError,
+    db::ConnectionRepo,
     oauth2::{OAuth2Error, OAuth2ProviderConfig},
     state::AppState,
 };
@@ -23,8 +24,70 @@ const NONCE_COOKIE_MAX_AGE_SECS: u32 = 600;
 
 pub fn router() -> Router<AppState> {
     Router::new()
+        .route("/api/v1/connections", get(list))
         .route("/api/v1/connections/{service}/authorize", post(authorize))
         .route("/api/v1/connections/{service}/callback", get(callback))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ConnectionList {
+    items: Vec<Connection>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Connection {
+    id: uuid::Uuid,
+    service: String,
+    account_label: String,
+    scopes: Vec<String>,
+    status: String,
+    created_at: String,
+    updated_at: String,
+}
+
+async fn list(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let authorization = headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok());
+    let user_id = match state.auth.user_id(authorization).await {
+        Ok(user_id) => user_id,
+        Err(JwtError::Invalid) => return problem(StatusCode::UNAUTHORIZED, "UNAUTHORIZED"),
+        Err(JwtError::Forbidden) => return problem(StatusCode::FORBIDDEN, "FORBIDDEN"),
+        Err(JwtError::Unavailable) => {
+            return problem(StatusCode::SERVICE_UNAVAILABLE, "AUTH_UNAVAILABLE");
+        }
+    };
+    let rows = match ConnectionRepo::new(&state.db).list_for_user(user_id).await {
+        Ok(rows) => rows,
+        Err(_) => return problem(StatusCode::INTERNAL_SERVER_ERROR, "SERVER_ERROR"),
+    };
+    let items = rows
+        .into_iter()
+        .map(|row| Connection {
+            id: row.id,
+            service: row.service_id.clone(),
+            account_label: display_account_label(&row.service_id, &row.account_label),
+            scopes: row.scopes,
+            status: row.status,
+            created_at: rfc3339(&row.created_at),
+            updated_at: rfc3339(&row.updated_at),
+        })
+        .collect();
+    Json(ConnectionList { items }).into_response()
+}
+
+fn display_account_label(service_id: &str, account_label: &str) -> String {
+    if account_label.is_empty() {
+        service_id.to_owned()
+    } else {
+        account_label.to_owned()
+    }
+}
+
+fn rfc3339(ts: &chrono::DateTime<chrono::FixedOffset>) -> String {
+    ts.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
 }
 
 #[derive(Deserialize)]
@@ -248,6 +311,12 @@ mod tests {
     use axum::http::{HeaderMap, HeaderValue, header::COOKIE};
 
     use super::read_cookie;
+
+    #[test]
+    fn account_label_falls_back_to_service_id() {
+        assert_eq!(super::display_account_label("github", ""), "github");
+        assert_eq!(super::display_account_label("github", "octocat"), "octocat");
+    }
 
     #[test]
     fn reads_the_named_cookie_among_others() {

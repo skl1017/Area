@@ -12,6 +12,7 @@ import (
 
 	sharednode "github.com/rayan-ouer/Area/backend/shared-node"
 	"github.com/rayan-ouer/Area/backend/shared-node/core"
+	"github.com/rayan-ouer/Area/backend/shared-node/github"
 )
 
 // Registry returns every node, or the errors of their declarations.
@@ -19,7 +20,10 @@ func Registry() (*sharednode.Registry, error) {
 	r := sharednode.NewRegistry()
 
 	r.AddService(core.Service)
+	r.AddService(github.Service)
 	sharednode.Register(r, core.NewCondition)
+	sharednode.RegisterTrigger(r, github.NewIssueOpened)
+	sharednode.Register(r, github.NewCommentIssue)
 
 	translations, err := Translations()
 	if err != nil {
