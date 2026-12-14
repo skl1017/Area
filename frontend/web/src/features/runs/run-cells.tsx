@@ -2,6 +2,7 @@ import { isApiError } from '@area/shared/api/problem'
 import type { RunSummary } from '@area/shared/api/types'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { workflowQuery } from '@/api/workflows'
 import { DateTime } from '@/components/ui-kit/date-time'
@@ -37,14 +38,17 @@ export function RunLink({ run, language }: { run: RunSummary; language: Language
 }
 
 // Milliseconds under a second, then seconds with one decimal ("9.1 s").
-export function Duration({ ms }: { ms: number | null }) {
-  const { t } = useTranslation()
-  if (ms === null) return '—'
+export function formatDuration(t: TFunction, ms: number): string {
   if (ms < 1000) return t('runs.duration', { ms })
   const seconds = new Intl.NumberFormat(currentLanguage(), { maximumFractionDigits: 1 }).format(
     ms / 1000,
   )
   return t('runs.durationSeconds', { seconds })
+}
+
+export function Duration({ ms }: { ms: number | null }) {
+  const { t } = useTranslation()
+  return ms === null ? '—' : formatDuration(t, ms)
 }
 
 export function ModeLabel({ mode }: { mode: RunSummary['mode'] }) {

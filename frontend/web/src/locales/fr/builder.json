@@ -136,12 +136,20 @@
   },
   "test": {
     "title": "Exécution de test",
-    "runStatus": "Exécution :",
-    "waiting": "Le test est en file d'attente…",
-    "duration": "{{ms}} ms",
-    "polling": "Le suivi en direct est indisponible : l'état est relu chaque seconde.",
-    "runError": "L'exécution s'est arrêtée : {{code}}, {{message}}",
-    "stepError": "{{code}} : {{message}}"
+    "intro": "Les actions sont simulées : rien n'est envoyé ni modifié dans vos services connectés. Chaque étape renvoie des résultats d'exemple pour que les suivantes puissent s'exécuter.",
+    "summary": {
+      "queued": "En attente du démarrage du test.",
+      "running": "Les étapes se mettent à jour à mesure qu'elles se terminent.",
+      "finished": "en {{duration}}"
+    },
+    "polling": "Le suivi en direct est indisponible : la progression est actualisée chaque seconde.",
+    "stepFailed": "Le test s'est arrêté à « {{step}} ». Corrigez cette étape, enregistrez, puis relancez le test.",
+    "runFailed": "Le test s'est arrêté : {{message}}",
+    "skipped": {
+      "stopped": "Non exécutée : le test s'est arrêté avant cette étape.",
+      "noData": "Non exécutée : aucune donnée n'a atteint cette étape, par exemple parce que la condition a pris l'autre branche."
+    },
+    "details": "Voir les entrées et sorties de chaque étape"
   },
   "leave": {
     "title": "Quitter sans enregistrer ?",
