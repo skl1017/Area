@@ -73,6 +73,7 @@ export function InputField({ nodeId, nodeIndex, input }: InputFieldProps) {
     const key: HintKey = `builder.fields.hint.${input.type}`
     hints.push(t(key))
   }
+  if (input.pattern) hints.push(t('builder.fields.hint.pattern'))
   if (input.templatable) hints.push(t('builder.fields.hint.templatable'))
   if (input.secret) hints.push(t('builder.fields.hint.secret'))
   const hint = hints.join(' ')

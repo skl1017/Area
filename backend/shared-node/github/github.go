@@ -70,6 +70,10 @@ func newClient(ctx context.Context, nc sharednode.NodeContext) (*gogithub.Client
 	)
 }
 
+// RepoPattern is the catalog pattern for a GitHub repository input: owner/name,
+// with no extra slash. Keep it aligned with parseRepo.
+const RepoPattern = `^[^/]+/[^/]+$`
+
 func parseRepo(repo string) (owner, name string, err error) {
 	before, after, ok := strings.Cut(strings.TrimSpace(repo), "/")
 	if !ok || before == "" || after == "" || strings.Contains(after, "/") {

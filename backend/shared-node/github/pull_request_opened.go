@@ -14,7 +14,7 @@ import (
 
 // PullRequestOpenedConfig is the trigger instance configuration.
 type PullRequestOpenedConfig struct {
-	Repo string `json:"repo" area:"required,label=github.pull_request_opened.repo"`
+	Repo string `json:"repo" area:"required,pattern=^[^/]+/[^/]+$,label=github.pull_request_opened.repo"`
 }
 
 // PullRequestOpenedEvent is published when a new pull request appears in the repository.

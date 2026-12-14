@@ -109,6 +109,7 @@
       "url": "A web address.",
       "email": "An e-mail address.",
       "keys": "Names separated by commas, for example priority, team. Later steps can use each one.",
+      "pattern": "Use the owner/name format, for example acme/api.",
       "templatable": "Can contain values from earlier steps.",
       "secret": "Hidden in the run history."
     }

@@ -21,6 +21,7 @@ type allTypes struct {
 	Token    string            `json:"token" area:"secret,label=t.token"`
 	Repo     string            `json:"repo" area:"options,label=t.repo"`
 	Op       string            `json:"op" area:"enum=eq|neq,label=t.op"`
+	Slug     string            `json:"slug" area:"pattern=^[a-z]+/[a-z]+$,label=t.slug"`
 	Ignored  string            `json:"-"`
 	internal string
 }
@@ -46,6 +47,7 @@ func TestInputsOf(t *testing.T) {
 		{Key: "op", Type: TypeString, LabelKey: "t.op", Options: []Option{
 			{Value: "eq", LabelKey: "t.op.eq"}, {Value: "neq", LabelKey: "t.op.neq"},
 		}},
+		{Key: "slug", Type: TypeString, LabelKey: "t.slug", Pattern: `^[a-z]+/[a-z]+$`},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("inputs:\n got %+v\nwant %+v", got, want)
@@ -117,6 +119,12 @@ type (
 	emptyEnum struct {
 		A string `json:"a" area:"enum=a||b,label=x"`
 	}
+	emptyPattern struct {
+		A string `json:"a" area:"pattern=,label=x"`
+	}
+	badPattern struct {
+		A string `json:"a" area:"pattern=(,label=x"`
+	}
 	embedded struct {
 		File `json:"file" area:"label=x"`
 	}
@@ -151,6 +159,8 @@ func TestStrictTags(t *testing.T) {
 		{"unknown type", errOf(InputsOf[unknownType]), `unknown type "phone"`},
 		{"flag with a value", errOf(InputsOf[flagWithValue]), "takes no value"},
 		{"empty enum value", errOf(InputsOf[emptyEnum]), "empty enum value"},
+		{"empty pattern", errOf(InputsOf[emptyPattern]), "empty pattern"},
+		{"invalid pattern", errOf(InputsOf[badPattern]), "invalid pattern"},
 		{"embedded field", errOf(InputsOf[embedded]), "embedded fields"},
 		{"input option on an output", errOf(OutputsOf[inputOnlyOnOutput]), "only valid on an input"},
 		{"duplicate json key", duplicateKey, `duplicate json key "title"`},

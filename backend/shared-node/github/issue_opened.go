@@ -14,7 +14,7 @@ import (
 
 // IssueOpenedConfig is the trigger instance configuration.
 type IssueOpenedConfig struct {
-	Repo string `json:"repo" area:"required,label=github.issue_opened.repo"`
+	Repo string `json:"repo" area:"required,pattern=^[^/]+/[^/]+$,label=github.issue_opened.repo"`
 }
 
 // IssueOpenedEvent is published when a new issue appears in the repository.

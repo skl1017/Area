@@ -12,7 +12,7 @@ import (
 
 // CreateIssueInput is one issue to create in a repository.
 type CreateIssueInput struct {
-	Repo   string `json:"repo" area:"required,templatable,label=github.create_issue.repo"`
+	Repo   string `json:"repo" area:"required,templatable,pattern=^[^/]+/[^/]+$,label=github.create_issue.repo"`
 	Title  string `json:"title" area:"required,templatable,label=github.create_issue.title"`
 	Body   string `json:"body" area:"templatable,label=github.create_issue.body"`
 	Labels string `json:"labels" area:"templatable,label=github.create_issue.labels"`
@@ -83,10 +83,13 @@ func (c CreateIssue) DryRun(_ context.Context, items []CreateIssueInput) ([]Crea
 		if err != nil {
 			return nil, err
 		}
+		// A positive placeholder so later steps can use {{ node.number }} in
+		// test mode (comment_issue rejects issueNumber < 1).
+		const dryRunNumber = 1
 		out[i] = CreateIssueOutput{
 			ID:     0,
-			Number: 0,
-			URL:    fmt.Sprintf("https://github.com/%s/%s/issues#dry-run", owner, repo),
+			Number: dryRunNumber,
+			URL:    fmt.Sprintf("https://github.com/%s/%s/issues/%d#dry-run", owner, repo, dryRunNumber),
 		}
 	}
 	return out, nil

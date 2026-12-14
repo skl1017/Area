@@ -11,7 +11,7 @@ import (
 
 // CommentIssueInput is one comment to post on an issue.
 type CommentIssueInput struct {
-	Repo        string `json:"repo" area:"required,templatable,label=github.comment_issue.repo"`
+	Repo        string `json:"repo" area:"required,templatable,pattern=^[^/]+/[^/]+$,label=github.comment_issue.repo"`
 	IssueNumber int    `json:"issueNumber" area:"required,templatable,label=github.comment_issue.issueNumber"`
 	Body        string `json:"body" area:"required,templatable,label=github.comment_issue.body"`
 }

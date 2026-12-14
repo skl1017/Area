@@ -3,6 +3,7 @@ package sharednode
 import (
 	"fmt"
 	"reflect"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -39,6 +40,9 @@ type Input struct {
 	// OutputKeys: the values of this input, a list of strings, are the keys
 	// the instance publishes (a node with DynamicOutputs in the catalog).
 	OutputKeys bool `json:"outputKeys,omitempty"`
+	// Pattern is a RE2 regular expression a literal string value must match
+	// (save-time and clients). Templates are not checked against it.
+	Pattern string `json:"pattern,omitempty"`
 }
 
 // Output is a published key: the only thing later nodes can reference.
@@ -165,6 +169,14 @@ func parseField(key string, sf reflect.StructField) (field, error) {
 				}
 				f.Options = append(f.Options, Option{Value: v})
 			}
+		case "pattern":
+			if value == "" {
+				return f, fmt.Errorf("empty pattern")
+			}
+			if _, err := regexp.Compile(value); err != nil {
+				return f, fmt.Errorf("invalid pattern: %w", err)
+			}
+			f.Pattern = value
 		default:
 			return f, fmt.Errorf("unknown area option %q", opt)
 		}

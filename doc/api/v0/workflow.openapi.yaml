@@ -529,6 +529,13 @@ components:
             is the list of keys the instance publishes (node with
             `dynamicOutputs`). At most one input per node; never templatable.
             Absent means false.
+        pattern:
+          type: string
+          minLength: 1
+          description: |
+            RE2 regular expression a literal string value must match at save
+            time and in clients. Template references are not checked against it.
+            Absent means no extra format check beyond `type`.
 
     CatalogOutput:
       type: object
