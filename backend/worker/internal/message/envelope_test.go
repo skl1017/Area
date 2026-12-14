@@ -97,3 +97,23 @@ func TestDecodeRejects(t *testing.T) {
 		t.Error("broken JSON accepted")
 	}
 }
+
+func TestNextAttempt(t *testing.T) {
+	body := []byte(`{"messageId":"m","attempt":2,"data":{"big":1311864720347271208},"extra":"kept"}`)
+	out, attempt, err := NextAttempt(body)
+	if err != nil || attempt != 3 {
+		t.Fatalf("attempt = %d, err = %v", attempt, err)
+	}
+	var got map[string]json.RawMessage
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatal(err)
+	}
+	if string(got["attempt"]) != "3" || string(got["data"]) != `{"big":1311864720347271208}` || string(got["extra"]) != `"kept"` {
+		t.Errorf("out = %s", out)
+	}
+	for _, bad := range []string{`{`, `{"attempt":0}`, `{"attempt":"1"}`, `{}`} {
+		if _, _, err := NextAttempt([]byte(bad)); err == nil {
+			t.Errorf("NextAttempt(%s) accepted", bad)
+		}
+	}
+}

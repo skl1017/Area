@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"strings"
 	"sync"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	amqp "github.com/rabbitmq/amqp091-go"
 
 	"github.com/rayan-ouer/Area/backend/worker/internal/broker"
+	"github.com/rayan-ouer/Area/backend/worker/internal/message"
 )
 
 const (
@@ -138,6 +140,52 @@ func DeadLetter(ctx context.Context, pub Publisher, d amqp.Delivery, cause error
 	if err := d.Ack(false); err != nil {
 		logger.Warn("ack failed", "error", err, "message_id", d.MessageId)
 	}
+}
+
+// Retry sends d back to source after a delay (ARCHITECTURE.md, "Retries et
+// q.dead"): its envelope, attempt + 1, goes to area.retry through the delay
+// queue of its attempt, with source in CC, then d is acked. If that publication
+// is not confirmed, d is requeued instead. Retry reports false, and leaves d
+// unsettled, once the envelope has used its three retries: the caller gives
+// up on it.
+func Retry(ctx context.Context, pub Publisher, d amqp.Delivery, source string, cause error, logger *slog.Logger) bool {
+	body, attempt, err := message.NextAttempt(d.Body)
+	if err != nil {
+		DeadLetter(ctx, pub, d, fmt.Errorf("cannot retry: %w", err), logger)
+		return true
+	}
+	queue, ok := broker.RetryQueue(attempt - 1)
+	if !ok {
+		return false
+	}
+	headers := amqp.Table{}
+	for k, v := range d.Headers {
+		// x-death and the like are the broker's own record of a past trip.
+		if !strings.HasPrefix(k, "x-death") && !strings.HasPrefix(k, "x-first-death") && !strings.HasPrefix(k, "x-last-death") {
+			headers[k] = v
+		}
+	}
+	headers[ErrorHeader] = cause.Error()
+	// area.retry routes on the delay queue only; once the TTL expires, area.dlx
+	// routes on every key, CC included, and only source is bound to it.
+	headers["CC"] = []any{source}
+	err = pub.Publish(ctx, broker.ExchangeRetry, queue, true, amqp.Publishing{
+		ContentType: d.ContentType,
+		MessageId:   d.MessageId,
+		Type:        d.Type,
+		Headers:     headers,
+		Body:        body,
+	})
+	if err != nil {
+		logger.Error("send to retry failed, requeueing", "error", err, "queue", queue, "message_id", d.MessageId)
+		if err := d.Nack(false, true); err != nil {
+			logger.Warn("nack failed", "error", err, "message_id", d.MessageId)
+		}
+		return true
+	}
+	logger.Warn("retry scheduled", "queue", queue, "next_attempt", attempt, "error", cause, "message_id", d.MessageId)
+	Ack(d, logger)
+	return true
 }
 
 // Ack ignores cancellation: the broker redelivers when ctx is cancelled.

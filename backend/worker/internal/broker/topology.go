@@ -11,6 +11,7 @@ import (
 const (
 	ExchangeJobs   = "area.jobs"
 	ExchangeEvents = "area.events"
+	ExchangeRetry  = "area.retry"
 	ExchangeDLX    = "area.dlx"
 
 	QueueWorkflowRun = "q.workflow.run"
@@ -18,6 +19,10 @@ const (
 	QueueTriggerPoll = "q.trigger.poll"
 	KeyTriggerPoll   = "trigger.poll"
 	QueueDead        = "q.dead"
+
+	QueueRetry5s  = "q.retry.5s"
+	QueueRetry30s = "q.retry.30s"
+	QueueRetry5m  = "q.retry.5m"
 
 	// QueueWorkflowCatalog is consumed by workflow-service. The Worker declares
 	// it too, so that the catalog announced before workflow-service first
@@ -58,18 +63,46 @@ func jobQueue() amqp.Table {
 	}
 }
 
+// retryQueue holds a message for ttlMs, then dead-letters it on area.dlx with
+// its routing keys, CC included: it goes back to the queue named in CC. There
+// is no x-dead-letter-routing-key on purpose. Same arguments as run-service
+// (app/topology.py).
+func retryQueue(ttlMs int) amqp.Table {
+	return amqp.Table{
+		"x-queue-type":           "quorum",
+		"x-message-ttl":          ttlMs,
+		"x-dead-letter-exchange": ExchangeDLX,
+		"x-dead-letter-strategy": "at-least-once",
+		"x-overflow":             "reject-publish",
+	}
+}
+
+// retryQueues is the delay queue of each received envelope attempt.
+var retryQueues = map[int]string{1: QueueRetry5s, 2: QueueRetry30s, 3: QueueRetry5m}
+
+// RetryQueue gives the delay queue of a message received with attempt, or
+// false once its three retries are used: it then goes to q.dead.
+func RetryQueue(attempt int) (string, bool) {
+	q, ok := retryQueues[attempt]
+	return q, ok
+}
+
 var exchanges = []exchange{
 	{ExchangeJobs, amqp.ExchangeDirect},
 	{ExchangeEvents, amqp.ExchangeTopic},
+	{ExchangeRetry, amqp.ExchangeDirect},
 	{ExchangeDLX, amqp.ExchangeDirect},
 }
 
 var queues = []queue{
 	{QueueDead, quorum(), []binding{{ExchangeDLX, QueueDead}}},
+	{QueueRetry5s, retryQueue(5_000), []binding{{ExchangeRetry, QueueRetry5s}}},
+	{QueueRetry30s, retryQueue(30_000), []binding{{ExchangeRetry, QueueRetry30s}}},
+	{QueueRetry5m, retryQueue(300_000), []binding{{ExchangeRetry, QueueRetry5m}}},
 	{QueueWorkflowRun, jobQueue(), []binding{
 		{ExchangeJobs, KeyWorkflowRun},
-		// Return from the retry queues (T057), which dead-letter on area.dlx
-		// with the original queue as routing key.
+		// Return from the retry queues, which dead-letter on area.dlx with
+		// the original queue in CC.
 		{ExchangeDLX, QueueWorkflowRun},
 	}},
 	{QueueTriggerPoll, jobQueue(), []binding{
