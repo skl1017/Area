@@ -49,7 +49,10 @@ func TestCreateIssueDryRunNoHTTP(t *testing.T) {
 	if httpFake.requestCount() != 0 {
 		t.Fatal("DryRun must not call GitHub")
 	}
-	if !strings.Contains(out[0].URL, "/issues#dry-run") {
+	if out[0].Number < 1 {
+		t.Fatalf("dry-run number = %d, want a positive placeholder for {{ node.number }}", out[0].Number)
+	}
+	if !strings.Contains(out[0].URL, "/issues/1#dry-run") {
 		t.Fatalf("url = %q", out[0].URL)
 	}
 }
