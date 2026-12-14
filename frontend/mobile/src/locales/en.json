@@ -18,5 +18,18 @@
     "save": "Save",
     "open": "Server",
     "openLabel": "Change the server address"
+  },
+  "auth": {
+    "login": {
+      "title": "Log in",
+      "submit": "Log in",
+      "submitting": "Logging in…",
+      "server": "Server address",
+      "serverCurrent": "Server: {{url}}"
+    },
+    "logout": {
+      "button": "Log out",
+      "label": "Log out of AREA"
+    }
   }
 }
