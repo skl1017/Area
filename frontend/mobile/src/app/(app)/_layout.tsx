@@ -1,17 +1,10 @@
-// Guard of every screen that needs a session: logged out, the user goes to /login.
-import { Redirect, Stack } from 'expo-router'
-import { useTranslation } from 'react-i18next'
-import { useApi } from '@/api/provider'
-import { useSessionStatus } from '@/auth/use-session-status'
-import { CardListSkeleton } from '@/components/ui-kit/skeletons'
+// Stack above the tab navigator: workflow runs and run details keep a back button.
+import { Stack } from 'expo-router'
 
 export default function AppLayout() {
-  const { t } = useTranslation()
-  const { session } = useApi()
-  const status = useSessionStatus(session)
-
-  if (status === 'loading') return <CardListSkeleton label={t('app.loading')} />
-  if (status === 'loggedOut') return <Redirect href="/login" />
-
-  return <Stack />
+  return (
+    <Stack>
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+    </Stack>
+  )
 }

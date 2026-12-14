@@ -1,4 +1,12 @@
 {
+  "nav": {
+    "workflows": "Workflows",
+    "services": "Services",
+    "settings": "Réglages"
+  },
+  "settings": {
+    "title": "Réglages"
+  },
   "services": {
     "title": "Services disponibles",
     "empty": "Aucun service disponible pour le moment.",

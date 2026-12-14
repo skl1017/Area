@@ -14,7 +14,6 @@ import {
 } from '@area/shared/api/workflows'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
-import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FlatList, Pressable, RefreshControl, Switch, View } from 'react-native'
 import { useApi } from '@/api/provider'
@@ -36,10 +35,6 @@ export function WorkflowList() {
   const workflows = useQuery({ ...workflowListQueryOptions(api), select: workflowItems })
   const catalog = useQuery({ ...catalogQueryOptions(api), select: indexCatalog })
   const labels = useQuery(catalogTranslationsQueryOptions(api, language))
-
-  useEffect(() => {
-    if (catalog.error) console.error('Failed to load the trigger names', catalog.error)
-  }, [catalog.error])
 
   const toggle = useMutation({
     mutationFn: ({ workflow, enabled }: { workflow: WorkflowSummary; enabled: boolean }) =>

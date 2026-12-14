@@ -5,7 +5,7 @@ import { useApi } from '@/api/provider'
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
 
-// Ends the session. The guard of (app) then sends the user back to the login.
+// Ends the session. Stack.Protected on the root navigator then shows the login screen.
 export function LogoutButton() {
   const { t } = useTranslation()
   const { api } = useApi()

@@ -1,6 +1,6 @@
 # Client mobile
 
-Client Expo (React Native + TypeScript) de l'ADR 0010. La base est prête ; les écrans restent à écrire. Le builder est web uniquement.
+Client Expo (React Native + TypeScript) de l'ADR 0010. La base de navigation (onglets, routes protégées, splash) et les écrans workflows / runs / login local sont en place. Le builder reste web uniquement.
 
 Expo SDK 58, React Native 0.88, Expo Router, NativeWind 4 (Tailwind 3), react-native-reusables, TanStack Query, i18next.
 
@@ -62,15 +62,17 @@ Toute la logique commune avec le web est dans `frontend/shared` : ne pas la ré�
 ## Ce qui reste
 
 - **Workflows** : création et modification restent sur le client web (le builder est web uniquement) ; le mobile liste, active, désactive et montre les runs (`src/app/(app)/`).
-- **Inscription** (`register`, `verifyEmail`) : le login e-mail et mot de passe est fait (`src/app/login.tsx`, garde de `src/app/(app)/_layout.tsx`).
+- **Inscription** (`register`, `verifyEmail`) : le login e-mail et mot de passe est fait (`src/app/login.tsx`, routes protégées dans `src/app/_layout.tsx`).
 - **OIDC** : `createPkce` (avec `expo-crypto`), `oidcStartUrl`, ouverture par `expo-web-browser` / `expo-auth-session`, retour sur `area://auth/callback`, puis `exchangeOidcCode`.
 - **Connexions** aux services : `authorizeConnection`, retour sur `area://connections/callback`.
-- **Adresse du serveur** saisie par l'utilisateur et persistée (ADR 0010) : aujourd'hui elle est fixée au build.
+- **Adresse du serveur** : onglet Réglages et route `/server` avant connexion (`src/features/settings/server-settings.tsx`).
 - **Langue** : elle suit l'appareil au démarrage ; pas de sélecteur.
 - **APK dans Docker** (`http://localhost:8081/client.apk`) : `expo prebuild` puis Gradle, voir `doc/spikes/expo-mobile/` (prévoir environ 8 Go). Icônes et splash screen aussi.
 - **Accessibilité** : passe TalkBack sur les écrans (WCAG AA).
 
 Les retours `area://` ne fonctionnent pas dans Expo Go : il faut un development build (`npx expo run:android`). HTTP en clair est autorisé pour Android (`expo-build-properties`) afin de joindre une stack locale ; à retirer pour un serveur en HTTPS.
+
+Navigation : `Stack.Protected`, splash natif via `session.ready` (`src/auth/session-splash.ts`), adresse serveur lue avec TanStack Query (`mobileKeys.serverUrl`), focus app via `focusManager` dans `src/lib/query-client.ts`, onglets sous `src/app/(app)/(tabs)/`.
 
 ## À savoir
 
