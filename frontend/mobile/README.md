@@ -70,7 +70,7 @@ Toute la logique commune avec le web est dans `frontend/shared` : ne pas la ré�
 - **APK dans Docker** (`http://localhost:8081/client.apk`) : `expo prebuild` puis Gradle, voir `doc/spikes/expo-mobile/` (prévoir environ 8 Go). Icônes et splash screen aussi.
 - **Accessibilité** : passe TalkBack sur les écrans (WCAG AA).
 
-Les retours `area://` ne fonctionnent pas dans Expo Go : il faut un development build (`npx expo run:android`). HTTP en clair est autorisé pour Android (`expo-build-properties`) afin de joindre une stack locale ; à retirer pour un serveur en HTTPS.
+Les retours `area://` ne fonctionnent pas dans Expo Go : il faut un development build (`npx expo install expo-dev-client` puis `npx expo run:android` depuis `frontend/mobile`). HTTP en clair est autorisé pour Android (`expo-build-properties`) afin de joindre une stack locale ; à retirer pour un serveur en HTTPS.
 
 Navigation : `Stack.Protected`, splash natif via `session.ready` (`src/auth/session-splash.ts`), adresse serveur lue avec TanStack Query (`mobileKeys.serverUrl`), focus app via `focusManager` dans `src/lib/query-client.ts`, onglets sous `src/app/(app)/(tabs)/`.
 

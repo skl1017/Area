@@ -13,6 +13,7 @@
       "bundleIdentifier": "com.area.mobile"
     },
     "plugins": [
+      "expo-dev-client",
       "expo-router",
       "expo-secure-store",
       "expo-localization",
