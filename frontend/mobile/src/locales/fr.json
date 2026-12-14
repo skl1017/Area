@@ -1,0 +1,8 @@
+{
+  "services": {
+    "title": "Services disponibles",
+    "empty": "Aucun service disponible pour le moment.",
+    "loading": "Chargement des services",
+    "retry": "Réessayer"
+  }
+}

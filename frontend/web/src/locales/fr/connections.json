@@ -1,0 +1,30 @@
+{
+  "title": "Connexions",
+  "intro": "Connectez vos comptes pour que vos workflows puissent agir en votre nom.",
+  "empty": "Aucun service à connecter pour le moment.",
+  "connect": "Connecter {{service}}",
+  "connecting": "Redirection…",
+  "notConnected": "Aucun compte connecté.",
+  "active": "Connecté",
+  "paused": "Accès perdu",
+  "pausedHint": "AREA n'a plus accès à ce compte : les workflows qui l'utilisent sont en pause. Reconnectez-le.",
+  "reconnect": "Reconnecter",
+  "reconnectLabel": "Reconnecter le compte {{service}} {{account}}",
+  "disconnect": "Déconnecter",
+  "disconnectLabel": "Déconnecter le compte {{service}} {{account}}",
+  "confirmDisconnect": {
+    "title": "Déconnecter ce compte ?",
+    "description": "Le compte {{service}} {{account}} sera retiré d'AREA. Les workflows qui l'utilisent ne se déclencheront plus."
+  },
+  "disconnected": "Compte déconnecté.",
+  "callback": {
+    "title": "Connexion à un service",
+    "connected": "Votre compte est connecté.",
+    "back": "Retour aux connexions",
+    "errors": {
+      "access_denied": "Vous avez refusé l'accès. Rien n'a été connecté.",
+      "missing_scopes": "Les autorisations demandées n'ont pas toutes été accordées. Réessayez en les acceptant.",
+      "server_error": "La connexion a échoué. Réessayez plus tard."
+    }
+  }
+}

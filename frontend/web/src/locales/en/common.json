@@ -1,0 +1,48 @@
+{
+  "app": {
+    "name": "AREA",
+    "skipToContent": "Skip to content",
+    "loading": "Loading…"
+  },
+  "nav": {
+    "label": "Main navigation",
+    "home": "Home",
+    "login": "Log in",
+    "register": "Sign up",
+    "logout": "Log out",
+    "connections": "Connections",
+    "workflows": "Workflows"
+  },
+  "language": {
+    "label": "Language",
+    "fr": "Français",
+    "en": "English"
+  },
+  "home": {
+    "title": "Automate your services",
+    "intro": "Connect a trigger to reactions on the services you use.",
+    "servicesTitle": "Available services",
+    "empty": "No service available yet."
+  },
+  "notFound": {
+    "title": "Page not found",
+    "back": "Back to home"
+  },
+  "actions": {
+    "cancel": "Cancel",
+    "close": "Close",
+    "confirm": "Confirm",
+    "delete": "Delete",
+    "edit": "Edit",
+    "retry": "Try again",
+    "save": "Save"
+  },
+  "pagination": {
+    "label": "Pagination",
+    "previous": "Previous page",
+    "next": "Next page"
+  },
+  "dataTable": {
+    "empty": "Nothing here yet."
+  }
+}

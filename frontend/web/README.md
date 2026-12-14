@@ -1,6 +1,8 @@
 # Client web AREA
 
-React + Vite + TypeScript (ADR 0007). TanStack Query pour les données serveur, React Router, i18next en français et en anglais, client API généré depuis le contrat OpenAPI de `doc/api/v0`.
+React + Vite + TypeScript (ADR 0007). TanStack Router (routes fichiers dans `src/routes/`), TanStack Query pour les données serveur, TanStack Form, TanStack Table, composants shadcn/ui (Radix + Tailwind v4), i18next en français et en anglais, client API généré depuis le contrat OpenAPI de `doc/api/v0`. Les conventions (couches, `features/`, tableaux, skeletons) sont dans `frontend/CLAUDE.md` et `frontend/.claude/rules/`.
+
+Le client fait partie du workspace npm `frontend/` (un seul `package-lock.json`, à la racine de `frontend/`) avec `@area/shared` (`frontend/shared`) : client API, requêtes, session, schémas de formulaire, modèle des workflows et textes communs, partagés avec le client mobile. Ce paquet ne contient aucune UI ; le web n'y ajoute que ce qui dépend du navigateur (`localStorage`, `window`).
 
 ## Lancer
 
@@ -8,35 +10,39 @@ React + Vite + TypeScript (ADR 0007). TanStack Query pour les données serveur, 
 # Dans la stack complète, servi par la gateway sur http://localhost
 make up   # depuis la racine du repo
 
-# En développement (Node 24), sur http://localhost:8081
+# En développement (Node 24), sur http://localhost:8081, depuis frontend/
 npm ci
-npm run dev
+npm run dev -w web
 ```
 
 En développement, Vite redirige `/api`, `/about.json` et `/.well-known` vers la gateway (`API_PROXY_TARGET`, par défaut `http://localhost`). Dans la stack, la gateway Traefik route les API vers les services et tout le reste vers ce conteneur nginx. Le navigateur ne parle donc qu'à une seule origine.
 
 ## Scripts
 
-| Commande               | Rôle                                                                                                |
-| ---------------------- | --------------------------------------------------------------------------------------------------- |
-| `npm run generate`     | Génère `src/api/generated/` depuis `doc/api/v0` (lancé avant `dev`, `build`, `test` et `typecheck`) |
-| `npm run typecheck`    | Vérifie les types                                                                                   |
-| `npm run lint`         | oxlint, avec les règles d'accessibilité `jsx-a11y`                                                  |
-| `npm run format:check` | Prettier                                                                                            |
-| `npm test`             | Vitest + Testing Library                                                                            |
-| `npm run build`        | Build de production dans `dist/`                                                                    |
+Depuis `frontend/web` (ou depuis `frontend/` avec `-w web`) :
+
+| Commande               | Rôle                                                                                                                                                               |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `npm run generate`     | Génère `frontend/shared/src/api/generated/` depuis `doc/api/v0` et `src/routeTree.gen.ts` depuis `src/routes/` (lancé avant `dev`, `build`, `test` et `typecheck`) |
+| `npm run typecheck`    | Vérifie les types                                                                                                                                                  |
+| `npm run lint`         | Biome (règles recommandées + tout le groupe `a11y` ; `src/components/ui/` en est exempté)                                                                          |
+| `npm run format:check` | Biome : formatage et tri des imports (`npm run format` corrige)                                                                                                    |
+| `npm test`             | Vitest + Testing Library                                                                                                                                           |
+| `npm run build`        | Build de production dans `dist/`                                                                                                                                   |
+
+Depuis `frontend/`, `npm run typecheck` et `npm test` passent sur `shared` et `web`.
 
 ## Règles
 
-- **Aucun type d'API écrit à la main** : ils viennent de `npm run generate`. Si le contrat change, le client ne compile plus.
+- **Aucun type d'API écrit à la main** : ils viennent de `npm run generate` (`@area/shared/api/generated/*`, alias dans `@area/shared/api/types`). Si le contrat change, le client ne compile plus.
 - **Aucune liste de services en dur** : tout vient du catalogue (`GET /api/v1/catalog`).
-- **Chaque texte passe par i18next**, avec la même clé dans `src/locales/fr.json` et `en.json` (un test le vérifie). Les clés sont typées : une clé absente ne compile pas.
+- **Chaque texte passe par i18next**, avec un fichier par fonctionnalité et par langue dans `src/locales/{fr,en}/` : `common.json` (clés de premier niveau : `app`, `nav`, `actions`…) puis `auth.json`, `connections.json`, `workflows.json`, `builder.json`, montés sous leur nom (`auth.*`…). Mêmes clés en français et en anglais (un test le vérifie). Les textes communs aux deux clients (`errors.*`, `auth.fields.*`, `workflowErrors.*`) sont dans `frontend/shared/src/i18n/`, fusionnés avec ceux du web dans `src/locales/index.ts`. Les clés sont typées : une clé absente ne compile pas.
 - `<html lang>` suit la langue choisie, qui est gardée dans `localStorage` (`area.lang`).
 
 ## Session
 
 - Pages publiques : `/login`, `/register`, `/verify-email?token=…` (cible du lien de l'e-mail de confirmation).
 - Après le login, l'**access token reste en mémoire** et le **refresh token va dans `localStorage`** (`area.refreshToken`), pour survivre à un rechargement ou à un nouvel onglet. Le contrat renvoie les jetons en JSON, sans cookie `HttpOnly` : un script injecté dans la page pourrait lire le refresh token. La protection repose donc sur l'absence d'injection HTML (React échappe tout, pas de `dangerouslySetInnerHTML`).
-- `src/auth/session.ts` rafraîchit l'access token 30 s avant son expiration, une seule fois même si plusieurs requêtes partent en même temps (le serveur considère la réutilisation d'un refresh token comme un vol). Un refresh refusé (401) ferme la session ; une panne réseau ou un 5xx la garde.
-- Les clients `connector`, `workflow` et `run` ajoutent `Authorization: Bearer …` ; un 401 sur une requête authentifiée ferme la session. Le client `auth` n'a pas ce middleware : ses routes publiques répondent 401 pour un mauvais mot de passe.
-- Une page qui demande un compte se place sous la route `AuthGuard` (`src/components/AuthGuard.tsx`) : sans session, elle renvoie vers `/login?next=<page>`.
+- La session vient de `@area/shared/session` ; `src/lib/session.ts` la branche sur `localStorage` et sur l'événement `storage` (synchronisation entre onglets). Elle rafraîchit l'access token 30 s avant son expiration, une seule fois même si plusieurs requêtes partent en même temps (le serveur considère la réutilisation d'un refresh token comme un vol). Un refresh refusé (401) ferme la session ; une panne réseau ou un 5xx la garde.
+- Les clients `account` (`/api/v1/auth/me`), `connector`, `workflow` et `run` ajoutent `Authorization: Bearer …` ; un 401 sur une requête authentifiée ferme la session. Le client `auth` n'a pas ce middleware : ses routes publiques répondent 401 pour un mauvais mot de passe.
+- Une page qui demande un compte se place sous `src/routes/_authenticated/` : le `beforeLoad` de `_authenticated.tsx` renvoie vers `/login?next=<page>` sans session. Toute fin de session (déconnexion, autre onglet, 401) relance les gardes (`src/routes/__root.tsx`).

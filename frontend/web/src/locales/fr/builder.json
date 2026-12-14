@@ -1,0 +1,170 @@
+{
+  "newTitle": "Nouveau workflow",
+  "editTitle": "Modifier le workflow",
+  "intro": "Choisissez un déclencheur, une condition si besoin, puis les réactions à lancer.",
+  "version": "Version {{version}}",
+  "views": {
+    "label": "Affichage des étapes",
+    "graph": "Graphe",
+    "list": "Liste"
+  },
+  "needsUpdate": {
+    "title": "Ce workflow doit être mis à jour",
+    "description": "Une étape qu'il utilise a changé dans le catalogue. Vérifiez les étapes en erreur, puis enregistrez : il pourra de nouveau être activé ou testé."
+  },
+  "toolbar": {
+    "save": "Enregistrer",
+    "test": "Tester",
+    "enabled": "Activé",
+    "saveFirst": "Enregistrez le workflow pour le tester.",
+    "unsaved": "Enregistrez vos modifications pour les tester.",
+    "needsUpdate": "Enregistrez de nouveau le workflow pour le tester."
+  },
+  "toast": {
+    "saved": "« {{name}} » enregistré (version {{version}})."
+  },
+  "name": {
+    "label": "Nom du workflow",
+    "hint": "{{max}} caractères au plus."
+  },
+  "list": {
+    "title": "Étapes",
+    "noTrigger": "Pas encore de déclencheur",
+    "noTriggerHint": "Un workflow commence par un déclencheur : l'événement qui le lance.",
+    "looseTitle": "Étapes non reliées",
+    "looseHint": "Ces étapes ne s'exécutent jamais : rattachez chacune après une autre étape.",
+    "edit": "Modifier",
+    "moveUp": "Monter « {{name}} »",
+    "moveDown": "Descendre « {{name}} »",
+    "addAfter": "Ajouter une étape après « {{name}} »",
+    "remove": "Supprimer « {{name}} »",
+    "emptyBranch": "Aucune étape pour l'instant.",
+    "addToBranch": "Ajouter une étape : {{branch}}",
+    "cannotAttach": "Aucune étape ne peut mener à celle-ci sans enfreindre une règle.",
+    "attachAfter": "Rattacher après",
+    "attachSlot": "{{name}} ({{id}})",
+    "attachSlotBranch": "{{name}} ({{id}}), {{branch}}",
+    "attach": "Rattacher",
+    "stepName": "{{name}} ({{id}})",
+    "editStep": "Modifier {{name}}"
+  },
+  "actions": {
+    "chooseTrigger": "Choisir un déclencheur",
+    "changeTrigger": "Changer de déclencheur",
+    "addStep": "Ajouter une étape",
+    "addAfter": "Ajouter une étape après",
+    "addIfTrue": "Ajouter une étape si vrai",
+    "addIfFalse": "Ajouter une étape si faux",
+    "remove": "Supprimer l'étape"
+  },
+  "branch": {
+    "true": "Si vrai",
+    "false": "Si faux"
+  },
+  "kind": {
+    "trigger": "Déclencheur",
+    "condition": "Condition",
+    "reaction": "Réaction"
+  },
+  "issues": {
+    "title_one": "{{count}} problème empêche l'enregistrement",
+    "title_other": "{{count}} problèmes empêchent l'enregistrement",
+    "count_one": "{{count}} problème",
+    "count_other": "{{count}} problèmes",
+    "step_one": "{{name}} : {{count}} problème",
+    "step_other": "{{name}} : {{count}} problèmes"
+  },
+  "status": {
+    "queued": "En file",
+    "pending": "En attente",
+    "running": "En cours",
+    "succeeded": "Réussi",
+    "failed": "Échoué",
+    "cancelled": "Annulé",
+    "skipped": "Ignoré"
+  },
+  "announce": {
+    "added": "« {{name}} » ajouté. Ses réglages suivent.",
+    "removed": "« {{name}} » supprimé.",
+    "movedUp": "« {{name}} » monté.",
+    "movedDown": "« {{name}} » descendu.",
+    "attached": "« {{name}} » rattaché.",
+    "linked": "« {{from}} » mène maintenant à « {{to}} »."
+  },
+  "picker": {
+    "triggerTitle": "Choisir un déclencheur",
+    "stepTitle": "Choisir une étape",
+    "empty": "Le catalogue ne propose aucune étape ici.",
+    "conditionBlocked": "Un workflow a une condition au plus, jamais dans une branche."
+  },
+  "references": {
+    "insert": "Insérer une valeur",
+    "insertInto": "Insérer une valeur d'une étape précédente dans « {{field}} »",
+    "search": "Chercher parmi les valeurs des étapes précédentes",
+    "noMatch": "Aucune valeur ne correspond."
+  },
+  "fields": {
+    "required": "(obligatoire)",
+    "choose": "Choisir…",
+    "hint": {
+      "number": "Un nombre.",
+      "boolean": "true ou false.",
+      "datetime": "Une date et une heure, par exemple 2026-12-14T10:00:00Z.",
+      "url": "Une adresse web.",
+      "email": "Une adresse e-mail.",
+      "keys": "Des noms séparés par des virgules, par exemple priority, team. Les étapes suivantes peuvent utiliser chacun.",
+      "templatable": "Peut contenir des valeurs des étapes précédentes.",
+      "secret": "Masqué dans l'historique des exécutions."
+    }
+  },
+  "connection": {
+    "label": "Compte",
+    "hint": "Le compte {{service}} avec lequel cette étape agit.",
+    "none": "Aucun compte {{service}} n'est encore connecté.",
+    "manage": "Gérer vos connexions",
+    "paused": "{{account}} (à reconnecter)",
+    "missingScopes": "{{account}} (permissions manquantes)",
+    "pausedHint": "Ce compte doit être connecté de nouveau : le workflow ne peut pas s'exécuter avec."
+  },
+  "editor": {
+    "close": "Fermer les réglages",
+    "problems": "Problèmes de cette étape",
+    "unknownType": "« {{type}} » n'est plus dans le catalogue. Supprimez cette étape ou remplacez-la.",
+    "unusedTitle": "Valeurs que cette étape n'utilise plus",
+    "dropValue": "Supprimer « {{key}} »"
+  },
+  "panel": {
+    "label": "Réglages de l'étape",
+    "empty": "Sélectionnez une étape pour modifier ses réglages."
+  },
+  "test": {
+    "title": "Exécution de test",
+    "runStatus": "Exécution :",
+    "waiting": "Le test est en file d'attente…",
+    "duration": "{{ms}} ms",
+    "polling": "Le suivi en direct est indisponible : l'état est relu chaque seconde.",
+    "runError": "L'exécution s'est arrêtée : {{code}}, {{message}}",
+    "stepError": "{{code}} : {{message}}"
+  },
+  "leave": {
+    "title": "Quitter sans enregistrer ?",
+    "description": "Vos modifications de ce workflow seront perdues.",
+    "confirm": "Quitter"
+  },
+  "canvas": {
+    "hint": "Faites glisser du bas d'une étape vers le haut d'une autre pour les relier. Sélectionnez un lien ou une étape et appuyez sur Retour arrière pour le supprimer.",
+    "tidy": "Réorganiser",
+    "a11y": {
+      "node": "Appuyez sur Entrée ou Espace pour sélectionner cette étape et modifier ses réglages.",
+      "nodeKeyboard": "Appuyez sur Entrée ou Espace pour sélectionner cette étape, puis sur les flèches pour la déplacer.",
+      "moved": "Étape déplacée vers {{direction}}. Nouvelle position : x {{x}}, y {{y}}.",
+      "edge": "Appuyez sur Entrée ou Espace pour sélectionner ce lien, puis sur Retour arrière pour le supprimer.",
+      "controls": "Contrôles du zoom",
+      "zoomIn": "Zoomer",
+      "zoomOut": "Dézoomer",
+      "fitView": "Ajuster le workflow à la vue",
+      "interactive": "Verrouiller ou déverrouiller le graphe",
+      "handle": "Point de liaison"
+    }
+  }
+}

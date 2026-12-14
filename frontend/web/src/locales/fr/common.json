@@ -1,0 +1,48 @@
+{
+  "app": {
+    "name": "AREA",
+    "skipToContent": "Aller au contenu",
+    "loading": "Chargement…"
+  },
+  "nav": {
+    "label": "Navigation principale",
+    "home": "Accueil",
+    "login": "Se connecter",
+    "register": "Créer un compte",
+    "logout": "Se déconnecter",
+    "connections": "Connexions",
+    "workflows": "Workflows"
+  },
+  "language": {
+    "label": "Langue",
+    "fr": "Français",
+    "en": "English"
+  },
+  "home": {
+    "title": "Automatisez vos services",
+    "intro": "Reliez un déclencheur à des réactions sur vos services préférés.",
+    "servicesTitle": "Services disponibles",
+    "empty": "Aucun service disponible pour le moment."
+  },
+  "notFound": {
+    "title": "Page introuvable",
+    "back": "Retour à l'accueil"
+  },
+  "actions": {
+    "cancel": "Annuler",
+    "close": "Fermer",
+    "confirm": "Confirmer",
+    "delete": "Supprimer",
+    "edit": "Modifier",
+    "retry": "Réessayer",
+    "save": "Enregistrer"
+  },
+  "pagination": {
+    "label": "Pagination",
+    "previous": "Page précédente",
+    "next": "Page suivante"
+  },
+  "dataTable": {
+    "empty": "Aucun élément pour le moment."
+  }
+}

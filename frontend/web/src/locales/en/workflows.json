@@ -1,0 +1,46 @@
+{
+  "title": "Workflows",
+  "intro": "Your automations: a trigger, an optional condition and reactions.",
+  "create": "New workflow",
+  "createFirst": "Create your first workflow",
+  "empty": {
+    "title": "No workflow yet",
+    "description": "A workflow runs its reactions each time its trigger fires."
+  },
+  "columns": {
+    "name": "Name",
+    "trigger": "Trigger",
+    "state": "State",
+    "version": "Version",
+    "updated": "Updated",
+    "actions": "Actions"
+  },
+  "state": {
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "needsUpdate": "Needs update"
+  },
+  "enableSwitch": "Enable {{name}}",
+  "actions": {
+    "test": "Test",
+    "testName": "Test {{name}}",
+    "editName": "Edit {{name}}",
+    "deleteName": "Delete {{name}}",
+    "openEditor": "Open editor"
+  },
+  "card": {
+    "version": "Version {{version}}",
+    "updated": "Updated"
+  },
+  "delete": {
+    "title": "Delete this workflow?",
+    "description": "“{{name}}” will be deleted. Its past runs are kept."
+  },
+  "toast": {
+    "enabled": "“{{name}}” is enabled.",
+    "disabled": "“{{name}}” is disabled.",
+    "deleted": "Workflow deleted.",
+    "testQueued": "Test run queued.",
+    "runId": "Run ID: {{runId}}"
+  }
+}

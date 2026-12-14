@@ -1,5 +1,5 @@
+import type { components } from '@area/shared/api/generated/auth'
 import { vi } from 'vitest'
-import type { components } from '../api/generated/auth'
 
 // Fake gateway for tests: answers with bodies typed by the generated
 // contract, and records every request. Unknown routes answer 404.

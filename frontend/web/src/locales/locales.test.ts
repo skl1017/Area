@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest'
-import en from './en.json'
-import fr from './fr.json'
+import { webLocales } from '@/locales'
 
 function keys(value: unknown, prefix = ''): string[] {
   if (typeof value !== 'object' || value === null) return [prefix]
@@ -9,6 +8,15 @@ function keys(value: unknown, prefix = ''): string[] {
   )
 }
 
-it('has the same keys in French and English', () => {
-  expect(keys(fr).sort()).toEqual(keys(en).sort())
+const french = new Map<string, unknown>(Object.entries(webLocales.fr))
+
+it.each(Object.entries(webLocales.en))(
+  'has the same keys in French and English in %s.json',
+  (file, english) => {
+    expect(keys(french.get(file)).sort()).toEqual(keys(english).sort())
+  },
+)
+
+it('has a file for every feature in both languages', () => {
+  expect([...french.keys()].sort()).toEqual(Object.keys(webLocales.en).sort())
 })

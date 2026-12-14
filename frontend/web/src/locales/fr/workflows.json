@@ -1,0 +1,46 @@
+{
+  "title": "Workflows",
+  "intro": "Vos automatisations : un déclencheur, une condition éventuelle et des réactions.",
+  "create": "Nouveau workflow",
+  "createFirst": "Créer votre premier workflow",
+  "empty": {
+    "title": "Aucun workflow pour l'instant",
+    "description": "Un workflow exécute ses réactions à chaque fois que son déclencheur se produit."
+  },
+  "columns": {
+    "name": "Nom",
+    "trigger": "Déclencheur",
+    "state": "État",
+    "version": "Version",
+    "updated": "Mis à jour",
+    "actions": "Actions"
+  },
+  "state": {
+    "enabled": "Activé",
+    "disabled": "Désactivé",
+    "needsUpdate": "À mettre à jour"
+  },
+  "enableSwitch": "Activer {{name}}",
+  "actions": {
+    "test": "Tester",
+    "testName": "Tester {{name}}",
+    "editName": "Modifier {{name}}",
+    "deleteName": "Supprimer {{name}}",
+    "openEditor": "Ouvrir l'éditeur"
+  },
+  "card": {
+    "version": "Version {{version}}",
+    "updated": "Mis à jour le"
+  },
+  "delete": {
+    "title": "Supprimer ce workflow ?",
+    "description": "« {{name}} » sera supprimé. L'historique de ses exécutions est conservé."
+  },
+  "toast": {
+    "enabled": "« {{name}} » est activé.",
+    "disabled": "« {{name}} » est désactivé.",
+    "deleted": "Workflow supprimé.",
+    "testQueued": "Exécution de test mise en file.",
+    "runId": "Identifiant de l'exécution : {{runId}}"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "area-frontend",
+  "private": true,
+  "workspaces": [
+    "shared",
+    "web",
+    "mobile"
+  ],
+  "scripts": {
+    "generate": "npm run generate -w shared",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm test --workspaces",
+    "build": "npm run build -w web",
+    "lint": "npm run lint -w web -w shared",
+    "format:check": "npm run format:check -w web -w shared"
+  }
+}
