@@ -3,9 +3,9 @@
 import createFetchClient, { type Middleware } from 'openapi-fetch'
 import createQueryClient from 'openapi-react-query'
 import { clearSession, getAccessToken } from '../auth/session'
-import type { paths as ConnectorPaths } from './generated/connector'
-import type { paths as RunPaths } from './generated/run'
-import type { paths as WorkflowPaths } from './generated/workflow'
+import type { paths as ConnectorPaths } from '@area/shared/api/generated/connector'
+import type { paths as RunPaths } from '@area/shared/api/generated/run'
+import type { paths as WorkflowPaths } from '@area/shared/api/generated/workflow'
 import { clientOptions, rawAuthClient } from './raw'
 
 // Adds the access token when logged in. A 401 on an authenticated request

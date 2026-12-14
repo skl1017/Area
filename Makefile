@@ -11,6 +11,8 @@ GO_MODULES := shared-node serviceauth hook worker
 
 UV_IMAGE := ghcr.io/astral-sh/uv:python3.14-bookworm-slim
 WEB_DIR := frontend/web
+# npm workspaces (web, shared): installed once, from here.
+FRONTEND_DIR := frontend
 
 .PHONY: help test-go test-python test-rust lint lint-go lint-ts lint-rust lint-python lint-ruby lint-web \
 	fmt fmt-go fmt-ts fmt-rust fmt-python fmt-ruby fmt-web \
@@ -86,8 +88,8 @@ lint-ruby:
 # The web client is owned by frontend/web (PR #230): skipped until it exists.
 lint-web:
 	@if [ -f $(WEB_DIR)/package.json ]; then \
-		docker run --rm $(AS_USER) -v $(CURDIR)/$(WEB_DIR):/app -w /app node:24-alpine \
-			sh -c 'npm ci --no-audit --no-fund && npm run lint && npm run format:check'; \
+		docker run --rm $(AS_USER) -v $(CURDIR)/$(FRONTEND_DIR):/app -w /app node:24-alpine \
+			sh -c 'npm ci --no-audit --no-fund && npm run lint -w area-web && npm run format:check --workspaces'; \
 	else echo "==> $(WEB_DIR) absent, lint-web skipped"; fi
 
 ## Format (rewrite in place) ---------------------------------------------------
@@ -121,8 +123,8 @@ fmt-ruby:
 
 fmt-web:
 	@if [ -f $(WEB_DIR)/package.json ]; then \
-		docker run --rm $(AS_USER) -v $(CURDIR)/$(WEB_DIR):/app -w /app node:24-alpine \
-			sh -c 'npm ci --no-audit --no-fund && npm run format'; \
+		docker run --rm $(AS_USER) -v $(CURDIR)/$(FRONTEND_DIR):/app -w /app node:24-alpine \
+			sh -c 'npm ci --no-audit --no-fund && npm run format --workspaces'; \
 	else echo "==> $(WEB_DIR) absent, fmt-web skipped"; fi
 
 ## Stack -----------------------------------------------------------------------

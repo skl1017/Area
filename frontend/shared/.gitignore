@@ -1,0 +1,4 @@
+node_modules
+
+# Generated from doc/api by `npm run generate`
+src/api/generated/

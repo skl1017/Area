@@ -2,7 +2,7 @@ import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAuthorizeConnection } from '../../api/connections'
 import { workflowApi } from '../../api/client'
-import { errorKey } from '../../api/problem'
+import { errorKey } from '@area/shared/api/problem'
 import { Button } from '../../components/Button'
 
 // Lists the services that need an OAuth2 connection. The list comes from the

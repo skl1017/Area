@@ -1,0 +1,8 @@
+{
+  "name": "area-frontend",
+  "private": true,
+  "workspaces": [
+    "shared",
+    "web"
+  ]
+}

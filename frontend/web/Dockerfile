@@ -1,10 +1,15 @@
-# Build context: repository root (the app is generated from doc/api).
+# Build context: repository root (the app is generated from doc/api and uses
+# the frontend/shared workspace).
 FROM node:24-alpine AS build
-WORKDIR /repo/frontend/web
-COPY frontend/web/package.json frontend/web/package-lock.json ./
+WORKDIR /repo/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+COPY frontend/shared/package.json shared/
+COPY frontend/web/package.json web/
 RUN npm ci
 COPY doc/api /repo/doc/api
-COPY frontend/web ./
+COPY frontend/shared shared/
+COPY frontend/web web/
+WORKDIR /repo/frontend/web
 # Empty: the API is reached on the same origin, through the gateway.
 ARG VITE_API_URL=
 RUN npm run build

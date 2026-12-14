@@ -4,12 +4,13 @@ import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { useLogin } from '../../api/auth'
-import { errorKey } from '../../api/problem'
+import { errorKey } from '@area/shared/api/problem'
 import { useIsLoggedIn } from '../../auth/useSession'
 import { Button } from '../../components/Button'
 import { TextField } from '../../components/TextField'
 import { ResendButton } from './ResendButton'
-import { fieldMessage, loginSchema, safeNext, type LoginValues } from './schemas'
+import { fieldMessage, loginSchema, type LoginValues } from '@area/shared/validation/auth'
+import { safeNext } from './schemas'
 
 export function LoginPage() {
   const { t } = useTranslation()

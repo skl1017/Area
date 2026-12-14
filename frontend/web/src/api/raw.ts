@@ -1,5 +1,5 @@
 import createFetchClient from 'openapi-fetch'
-import type { paths as AuthPaths } from './generated/auth'
+import type { paths as AuthPaths } from '@area/shared/api/generated/auth'
 
 // Every service sits behind the gateway. Empty means same origin: Vite proxies
 // in development, nginx proxies in the container.

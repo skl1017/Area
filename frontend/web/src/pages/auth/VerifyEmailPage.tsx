@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { useVerifyEmail } from '../../api/auth'
-import { errorKey } from '../../api/problem'
+import { errorKey } from '@area/shared/api/problem'
 
 // Target of the link in the confirmation e-mail: /verify-email?token=…
 export function VerifyEmailPage() {

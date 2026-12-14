@@ -1,0 +1,28 @@
+{
+  "errors": {
+    "EMAIL_NOT_VERIFIED": "Your e-mail address is not confirmed yet. Open the link we sent you.",
+    "EMAIL_TAKEN": "An account already uses this e-mail address.",
+    "INVALID_CREDENTIALS": "Wrong e-mail address or password.",
+    "INVALID_TOKEN": "This confirmation link is invalid, expired or already used.",
+    "TOO_MANY_ATTEMPTS": "Too many attempts. Try again in a moment.",
+    "TOO_MANY_ATTEMPTS_WAIT_one": "Too many attempts. Try again in {{count}} second.",
+    "TOO_MANY_ATTEMPTS_WAIT_other": "Too many attempts. Try again in {{count}} seconds.",
+    "VALIDATION_FAILED": "Some fields are invalid. Fix them and try again.",
+    "NETWORK": "The server cannot be reached. Try again later.",
+    "UNKNOWN": "Something unexpected happened. Try again later.",
+    "REDIRECT_URI_NOT_ALLOWED": "The server does not allow this return address.",
+    "SERVICE_NOT_FOUND": "This service is not configured on the server yet."
+  },
+  "auth": {
+    "fields": {
+      "email": "E-mail address",
+      "emailInvalid": "Enter a valid e-mail address, for example name@example.com.",
+      "password": "Password",
+      "passwordRequired": "Enter your password.",
+      "passwordHint": "Between {{min}} and {{max}} characters.",
+      "passwordInvalid": "The password must be between {{min}} and {{max}} characters long.",
+      "confirm": "Confirm the password",
+      "confirmMismatch": "The two passwords do not match."
+    }
+  }
+}

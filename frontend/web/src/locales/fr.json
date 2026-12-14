@@ -46,16 +46,6 @@
     "back": "Retour à l'accueil"
   },
   "auth": {
-    "fields": {
-      "email": "Adresse e-mail",
-      "emailInvalid": "Saisissez une adresse e-mail valide, par exemple nom@exemple.fr.",
-      "password": "Mot de passe",
-      "passwordRequired": "Saisissez votre mot de passe.",
-      "passwordHint": "Entre {{min}} et {{max}} caractères.",
-      "passwordInvalid": "Le mot de passe doit contenir entre {{min}} et {{max}} caractères.",
-      "confirm": "Confirmer le mot de passe",
-      "confirmMismatch": "Les deux mots de passe ne sont pas identiques."
-    },
     "login": {
       "title": "Connexion",
       "submit": "Se connecter",
@@ -82,19 +72,5 @@
       "done": "Votre adresse e-mail est confirmée. Vous pouvez vous connecter.",
       "retryHint": "Connectez-vous pour recevoir un nouveau lien si votre adresse n'est pas encore confirmée."
     }
-  },
-  "errors": {
-    "EMAIL_NOT_VERIFIED": "Votre adresse e-mail n'est pas encore confirmée. Ouvrez le lien reçu par e-mail.",
-    "EMAIL_TAKEN": "Un compte utilise déjà cette adresse e-mail.",
-    "INVALID_CREDENTIALS": "Adresse e-mail ou mot de passe incorrect.",
-    "INVALID_TOKEN": "Ce lien de confirmation est invalide, expiré ou déjà utilisé.",
-    "TOO_MANY_ATTEMPTS": "Trop de tentatives. Réessayez dans quelques instants.",
-    "TOO_MANY_ATTEMPTS_WAIT_one": "Trop de tentatives. Réessayez dans {{count}} seconde.",
-    "TOO_MANY_ATTEMPTS_WAIT_other": "Trop de tentatives. Réessayez dans {{count}} secondes.",
-    "VALIDATION_FAILED": "Certains champs sont invalides. Corrigez-les puis réessayez.",
-    "NETWORK": "Le serveur est injoignable. Réessayez plus tard.",
-    "UNKNOWN": "Une erreur inattendue s'est produite. Réessayez plus tard.",
-    "REDIRECT_URI_NOT_ALLOWED": "Cette adresse de retour n'est pas autorisée par le serveur.",
-    "SERVICE_NOT_FOUND": "Ce service n'est pas encore configuré sur le serveur."
   }
 }

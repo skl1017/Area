@@ -3,8 +3,8 @@
 // public route means wrong credentials, not an expired session.
 import { useMutation } from '@tanstack/react-query'
 import { saveTokens } from '../auth/session'
-import type { components } from './generated/auth'
-import { type ApiError, send } from './problem'
+import type { components } from '@area/shared/api/generated/auth'
+import { type ApiError, send } from '@area/shared/api/problem'
 import { rawAuthClient } from './raw'
 
 type Schemas = components['schemas']

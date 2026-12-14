@@ -2,7 +2,7 @@
 // client directly.
 import { useMutation } from '@tanstack/react-query'
 import { connectorClient } from './client'
-import { type ApiError, send } from './problem'
+import { type ApiError, send } from '@area/shared/api/problem'
 
 // Where the provider flow ends: the connector redirects here with
 // `?status=connected&connectionId=…` or `?status=error&error=…`.

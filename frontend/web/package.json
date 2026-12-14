@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint --deny-warnings",
     "preview": "vite preview",
-    "generate": "node scripts/generate-api.mjs",
+    "generate": "npm run generate --prefix ../shared",
     "predev": "npm run generate",
     "prebuild": "npm run generate",
     "pretypecheck": "npm run generate",
@@ -19,6 +19,7 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
+    "@area/shared": "*",
     "@hookform/resolvers": "^7.0.12",
     "@tanstack/react-query": "^5.108.4",
     "i18next": "^27.2.10",
@@ -42,7 +43,6 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "jsdom": "^29.1.1",
-    "openapi-typescript": "^7.13.0",
     "oxlint": "^1.94.0",
     "prettier": "^3.10.2",
     "tailwindcss": "^4.3.5",

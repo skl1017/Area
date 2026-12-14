@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate } from 'react-router'
 import { useRegister } from '../../api/auth'
-import { errorKey, invalidFields } from '../../api/problem'
+import { errorKey, invalidFields } from '@area/shared/api/problem'
 import { useIsLoggedIn } from '../../auth/useSession'
 import { Button } from '../../components/Button'
 import { TextField } from '../../components/TextField'
@@ -16,7 +16,7 @@ import {
   fieldMessage,
   registerSchema,
   type RegisterValues,
-} from './schemas'
+} from '@area/shared/validation/auth'
 
 // The form is replaced by the confirmation: its title takes the focus when it
 // appears, so screen readers announce it and keyboard users start from there.

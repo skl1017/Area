@@ -15,6 +15,7 @@ Suite d'automatisation inspirée d'IFTTT / Zapier : un serveur d'application en 
 | `backend/shared-node` | `area-nodes` : seule implémentation des nodes | Go |
 | `backend/postgres` | script d'init : une base et un utilisateur par service | |
 | `frontend/web` | client web | React, Vite, TypeScript |
+| `frontend/shared` | code commun aux clients (`@area/shared`) | TypeScript, sans interface |
 | `frontend/mobile` | client Android | Kotlin Multiplatform (M3) |
 | `gateway` | configuration Traefik | |
 
