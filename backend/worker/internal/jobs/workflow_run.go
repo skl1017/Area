@@ -16,7 +16,9 @@ import (
 
 	"github.com/rayan-ouer/Area/backend/worker/internal/broker"
 	"github.com/rayan-ouer/Area/backend/worker/internal/consume"
+	"github.com/rayan-ouer/Area/backend/worker/internal/engine"
 	"github.com/rayan-ouer/Area/backend/worker/internal/message"
+	"github.com/rayan-ouer/Area/backend/worker/internal/runevents"
 )
 
 // TypeWorkflowRun is the envelope type of the job.
@@ -55,8 +57,21 @@ type Job struct {
 	Redelivered bool
 }
 
-// Handler handles one job. The job is acked once it returns nil.
-type Handler func(ctx context.Context, job Job) error
+// Handler handles one job, publishing its events with pub. The job is acked
+// once it returns nil; an error sends it through the retry queues.
+type Handler func(ctx context.Context, pub publisher, job Job) error
+
+// Events returns the publisher of the run.* events of this delivery.
+func (j Job) Events(pub runevents.Publisher) *runevents.Emitter {
+	r := j.Run
+	return runevents.New(pub, runevents.Run{
+		RunID:           r.RunID,
+		WorkflowID:      r.WorkflowID,
+		WorkflowVersion: r.Version,
+		UserID:          r.UserID,
+		Mode:            r.Mode,
+	}, r.TriggerEvent.Key, j.Envelope.Attempt, j.Envelope.Traceparent)
+}
 
 type publisher = consume.Publisher
 
@@ -115,7 +130,7 @@ func (c *Consumer) Run(ctx context.Context, conn *amqp.Connection, pub publisher
 			}
 			return nil
 		case <-pub.Done():
-			// Without a publisher, no job can go to q.dead.
+			// Without a publisher, no event, retry or q.dead.
 			abandon()
 			return errors.New("publish channel closed")
 		case d, ok := <-deliveries:
@@ -147,15 +162,21 @@ func wait(inFlight *sync.WaitGroup, timeout time.Duration) bool {
 	}
 }
 
-// handle settles one delivery: ack once handled, q.dead when it is invalid or
-// its handling failed or panicked (no retry queue before T057), never a
-// requeue loop. A job cancelled with ctx is not settled: the broker
-// redelivers it.
+// handle settles one delivery, never with a requeue loop: ack once handled;
+// on a failure, retry after 5 s, 30 s then 5 min, then give up; give up at
+// once on a panic; q.dead without a run.finished when the job is invalid. A
+// job cancelled with ctx is not settled: the broker redelivers it.
 func (c *Consumer) handle(ctx context.Context, pub publisher, d amqp.Delivery) {
+	var decoded *Job
 	defer func() {
 		if r := recover(); r != nil {
 			c.logger.Error("job panicked", "panic", r, "message_id", d.MessageId, "stack", string(debug.Stack()))
-			consume.DeadLetter(ctx, pub, d, fmt.Errorf("panic: %v", r), c.logger)
+			cause := fmt.Errorf("panic: %v", r)
+			if decoded == nil {
+				consume.DeadLetter(ctx, pub, d, cause, c.logger)
+				return
+			}
+			c.giveUp(ctx, pub, d, *decoded, cause, runevents.CodeWorkerPanic)
 		}
 	}()
 	job, err := Decode(d.Body)
@@ -165,18 +186,40 @@ func (c *Consumer) handle(ctx context.Context, pub publisher, d amqp.Delivery) {
 		return
 	}
 	job.Redelivered = d.Redelivered
-	log := c.logger.With("run_id", job.Run.RunID, "message_id", job.Envelope.MessageID)
+	decoded = &job
+	log := c.logger.With("run_id", job.Run.RunID, "message_id", job.Envelope.MessageID, "attempt", job.Envelope.Attempt)
 
-	if err := c.handler(ctx, job); err != nil {
+	if err := c.handler(ctx, pub, job); err != nil {
 		if ctx.Err() != nil {
 			log.Warn("job cancelled, left to redelivery", "error", err)
 			return
 		}
-		log.Error("job failed", "error", err)
-		consume.DeadLetter(ctx, pub, d, err, c.logger)
+		if consume.Retry(ctx, pub, d, broker.QueueWorkflowRun, err, c.logger.With("run_id", job.Run.RunID)) {
+			return
+		}
+		log.Error("job failed after its last retry", "error", err)
+		c.giveUp(ctx, pub, d, job, err, runevents.CodeRetriesExhausted)
 		return
 	}
 	consume.Ack(d, log)
+}
+
+// giveUp ends the run failed, then moves the job to q.dead. The error of the
+// run is the one of the node in cause, if any, or code. If run.finished is not
+// confirmed, the job is requeued instead: the run would stay running.
+func (c *Consumer) giveUp(ctx context.Context, pub publisher, d amqp.Delivery, job Job, cause error, code string) {
+	runErr := &engine.RunError{Code: code, Message: cause.Error()}
+	if re := (*engine.RunError)(nil); errors.As(cause, &re) {
+		runErr = re
+	}
+	if err := job.Events(pub).Finished(ctx, engine.StatusFailed, runErr); err != nil {
+		c.logger.Error("run.finished not sent, requeueing", "error", err, "run_id", job.Run.RunID, "message_id", d.MessageId)
+		if err := d.Nack(false, true); err != nil {
+			c.logger.Warn("nack failed", "error", err, "message_id", d.MessageId)
+		}
+		return
+	}
+	consume.DeadLetter(ctx, pub, d, cause, c.logger)
 }
 
 // Decode reads a workflow.run job and checks it against the contract.
