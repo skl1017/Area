@@ -195,6 +195,49 @@ func TestActed(t *testing.T) {
 	}
 }
 
+type perItem struct{}
+
+func (perItem) Meta() sharednode.Meta {
+	return sharednode.Meta{Type: "t.each", Service: "t", Kind: sharednode.KindReaction, Version: 1,
+		Cardinality: sharednode.CardinalityMany}
+}
+
+func (perItem) Run(_ context.Context, items []textIn) ([]textOut, error) {
+	if items[0].Text == "boom" {
+		return nil, sharednode.NewError("RATE_LIMITED", "429", true)
+	}
+	return []textOut{{items[0].Text}}, nil
+}
+
+func (n perItem) DryRun(ctx context.Context, items []textIn) ([]textOut, error) {
+	return n.Run(ctx, items)
+}
+
+// A per-item reaction that acted on its first item before a retryable failure
+// on the second one acted: a retry would send the first item again.
+func TestActedOnAnEarlierItem(t *testing.T) {
+	e, _ := newEngine(t)
+	sharednode.Register(e.Registry, func(sharednode.NodeContext) sharednode.Node[textIn, textOut] { return perItem{} })
+	if err := e.Registry.Err(); err != nil {
+		t.Fatal(err)
+	}
+	def := chain(node("words", "t.split", "{{ trigger.text }}"), node("send", "t.each", "{{ words.text }}"))
+
+	_, res, err := observe(t, e, def, map[string]any{"text": "ok boom"})
+	if err == nil || res.Steps[2].Status != StatusFailed || !res.Steps[2].acted {
+		t.Errorf("ok then boom: err = %v, status = %s, acted = %v", err, res.Steps[2].Status, res.Steps[2].acted)
+	}
+	_, res, err = observe(t, e, def, map[string]any{"text": "boom ok"})
+	if err == nil || res.Steps[2].acted {
+		t.Errorf("boom first: err = %v, acted = %v", err, res.Steps[2].acted)
+	}
+	// Alone after the trigger, only the partial send counts.
+	alone := chain(node("send", "t.each", "{{ trigger.text }}"))
+	if _, res, _ = observe(t, e, alone, map[string]any{"text": "boom"}); res.Acted() {
+		t.Error("a reaction that failed on its only item acted")
+	}
+}
+
 // An invalid version fails before the observer hears of the run: run.finished
 // alone reports it.
 func TestObserverNotCalledForAnInvalidVersion(t *testing.T) {

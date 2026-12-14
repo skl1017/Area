@@ -45,8 +45,12 @@ info:
       `q.retry.5s` / `q.retry.30s` / `q.retry.5m` for a received `attempt` of 1 / 2 / 3,
       header `CC: ["q.workflow.run"]`, `mandatory`, waits for the confirm, then acks.
       The job comes back to `q.workflow.run` once the delay is over, and the whole
-      version runs again. If the retry publication fails, the job is nacked with
-      requeue.
+      version runs again. If the retry publication is not confirmed, the job goes
+      to `q.dead` instead: a requeue would run it again at once, and the retry may
+      have been routed all the same.
+    - Every message the Worker forwards (retry, `q.dead`) drops the `CC`, `BCC` and
+      `x-death*` headers it came back with: on `area.dlx`, a kept `CC` would also
+      route the copy back to `q.workflow.run`.
     - Until the checkpoint of T132 (#212) skips the nodes that already succeeded, a
       `live` job is never retried once a reaction succeeded in this delivery: running
       it again would repeat that side effect. It is given up at once (next rule).

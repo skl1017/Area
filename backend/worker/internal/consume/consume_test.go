@@ -25,9 +25,14 @@ type fakePublisher struct {
 	n             int
 	exchange, key string
 	msg           amqp.Publishing
+	// failExchange fails the publications to that exchange.
+	failExchange string
 }
 
 func (p *fakePublisher) Publish(_ context.Context, exchange, key string, _ bool, msg amqp.Publishing) error {
+	if exchange == p.failExchange {
+		return errors.New("confirm timeout")
+	}
 	p.n++
 	p.exchange, p.key, p.msg = exchange, key, msg
 	return nil
@@ -87,5 +92,40 @@ func TestRetryOfAnUnreadableBody(t *testing.T) {
 	}
 	if pub.key != "q.dead" || !a.acked {
 		t.Errorf("published to %s, settled %+v", pub.key, a)
+	}
+}
+
+// A message back from a retry queue still carries its CC: q.dead must not
+// route a copy back to the queue it names.
+func TestDeadLetterDropsTheRoutingHeaders(t *testing.T) {
+	pub := &fakePublisher{}
+	a := &ack{}
+	DeadLetter(context.Background(), pub, amqp.Delivery{Acknowledger: a, Body: []byte(`{}`), Headers: amqp.Table{
+		"CC": []any{"q.workflow.run"}, "BCC": []any{"q.x"}, "x-death": []any{}, "x-other": "kept",
+	}}, errors.New("boom"), discard)
+
+	h := pub.msg.Headers
+	_, cc := h["CC"]
+	_, bcc := h["BCC"]
+	_, death := h["x-death"]
+	if cc || bcc || death || h["x-other"] != "kept" || h["x-area-error"] != "boom" {
+		t.Errorf("headers = %v", h)
+	}
+	if pub.exchange != "area.dlx" || pub.key != "q.dead" || !a.acked {
+		t.Errorf("published to %s/%s, settled %+v", pub.exchange, pub.key, a)
+	}
+}
+
+// An unconfirmed retry may have been routed all the same: the original goes
+// to q.dead, never back to its queue beside a live copy.
+func TestUnconfirmedRetryGoesToDead(t *testing.T) {
+	pub := &fakePublisher{failExchange: "area.retry"}
+	a := &ack{}
+	settled := Retry(context.Background(), pub, amqp.Delivery{Acknowledger: a, Body: []byte(`{"attempt":1}`)}, "q", errors.New("boom"), discard)
+	if !settled || pub.key != "q.dead" || !a.acked || a.nacked {
+		t.Errorf("settled %v, published to %s, ack %+v", settled, pub.key, a)
+	}
+	if string(pub.msg.Body) != `{"attempt":1}` {
+		t.Errorf("q.dead got %s, want the original body", pub.msg.Body)
 	}
 }

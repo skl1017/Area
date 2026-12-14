@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -116,13 +115,27 @@ func Wait(inFlight *sync.WaitGroup, timeout time.Duration) bool {
 	}
 }
 
+// forwardHeaders copies the headers of a delivery to publish it again, without
+// those that route or trace its past trips: a CC kept from a retry would send
+// the copy back to its queue too (area.dlx routes on CC), and x-death and the
+// like are the broker's own record.
+func forwardHeaders(h amqp.Table, cause error) amqp.Table {
+	out := amqp.Table{}
+	for k, v := range h {
+		switch {
+		case k == "CC", k == "BCC", strings.HasPrefix(k, "x-death"),
+			strings.HasPrefix(k, "x-first-death"), strings.HasPrefix(k, "x-last-death"):
+		default:
+			out[k] = v
+		}
+	}
+	out[ErrorHeader] = cause.Error()
+	return out
+}
+
 // DeadLetter moves the message to q.dead, then acks it.
 func DeadLetter(ctx context.Context, pub Publisher, d amqp.Delivery, cause error, logger *slog.Logger) {
-	headers := maps.Clone(d.Headers)
-	if headers == nil {
-		headers = amqp.Table{}
-	}
-	headers[ErrorHeader] = cause.Error()
+	headers := forwardHeaders(d.Headers, cause)
 	err := pub.Publish(ctx, broker.ExchangeDLX, broker.QueueDead, true, amqp.Publishing{
 		ContentType: d.ContentType,
 		MessageId:   d.MessageId,
@@ -145,9 +158,10 @@ func DeadLetter(ctx context.Context, pub Publisher, d amqp.Delivery, cause error
 // Retry sends d back to source after a delay (ARCHITECTURE.md, "Retries et
 // q.dead"): its envelope, attempt + 1, goes to area.retry through the delay
 // queue of its attempt, with source in CC, then d is acked. If that publication
-// is not confirmed, d is requeued instead. Retry reports false, and leaves d
-// unsettled, once the envelope has used its three retries: the caller gives
-// up on it.
+// is not confirmed, d goes to q.dead instead: a requeue would run it again at
+// once, and the retry may have been routed all the same (confirm timeout), so
+// d must not stay live beside it. Retry reports false, and leaves d unsettled,
+// once the envelope has used its three retries: the caller gives up on it.
 func Retry(ctx context.Context, pub Publisher, d amqp.Delivery, source string, cause error, logger *slog.Logger) bool {
 	body, attempt, err := message.NextAttempt(d.Body)
 	if err != nil {
@@ -158,14 +172,7 @@ func Retry(ctx context.Context, pub Publisher, d amqp.Delivery, source string, c
 	if !ok {
 		return false
 	}
-	headers := amqp.Table{}
-	for k, v := range d.Headers {
-		// x-death and the like are the broker's own record of a past trip.
-		if !strings.HasPrefix(k, "x-death") && !strings.HasPrefix(k, "x-first-death") && !strings.HasPrefix(k, "x-last-death") {
-			headers[k] = v
-		}
-	}
-	headers[ErrorHeader] = cause.Error()
+	headers := forwardHeaders(d.Headers, cause)
 	// area.retry routes on the delay queue only; once the TTL expires, area.dlx
 	// routes on every key, CC included, and only source is bound to it.
 	headers["CC"] = []any{source}
@@ -177,10 +184,8 @@ func Retry(ctx context.Context, pub Publisher, d amqp.Delivery, source string, c
 		Body:        body,
 	})
 	if err != nil {
-		logger.Error("send to retry failed, requeueing", "error", err, "queue", queue, "message_id", d.MessageId)
-		if err := d.Nack(false, true); err != nil {
-			logger.Warn("nack failed", "error", err, "message_id", d.MessageId)
-		}
+		logger.Error("send to retry not confirmed, moving to q.dead", "error", err, "queue", queue, "message_id", d.MessageId)
+		DeadLetter(ctx, pub, d, fmt.Errorf("%w (send to %s not confirmed: %w)", cause, queue, err), logger)
 		return true
 	}
 	logger.Warn("retry scheduled", "queue", queue, "next_attempt", attempt, "error", cause, "message_id", d.MessageId)

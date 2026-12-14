@@ -304,9 +304,20 @@ func TestRunOverWithoutRunFinished(t *testing.T) {
 	}
 }
 
-func TestUnconfirmedRetryIsRequeued(t *testing.T) {
+func TestUnconfirmedRetryGoesToDead(t *testing.T) {
 	handler := func(context.Context, publisher, Job) error { return errors.New("boom") }
-	pub := &fakePublisher{err: errors.New("nacked")}
+	pub := &fakePublisher{err: errors.New("nacked"), failKey: "q.retry.5s"}
+	a := deliver(t, handler, pub, validJob)
+
+	if !a.acked || a.nacked || !slices.Equal(pub.keys(), []string{"area.dlx/q.dead"}) {
+		t.Errorf("settled %+v, published %v: want q.dead, never a requeue", a, pub.keys())
+	}
+}
+
+// Nothing reaches q.dead at all: the job is requeued rather than lost.
+func TestNoPublicationAtAllIsRequeued(t *testing.T) {
+	handler := func(context.Context, publisher, Job) error { return errors.New("boom") }
+	pub := &fakePublisher{err: errors.New("channel closed")}
 	a := deliver(t, handler, pub, validJob)
 
 	if a.acked || !a.nacked || !a.requeued {

@@ -97,6 +97,9 @@ type Step struct {
 	secrets []string
 	// Reaction: the node acts on a provider, unlike the trigger or a condition.
 	Reaction bool
+	// acted: at least one call of this reaction returned without error, even
+	// if a later item failed.
+	acted bool
 }
 
 // Masked is the string a secret input shows in the run history.
@@ -135,7 +138,7 @@ type Result struct {
 // repeat its side effect (no checkpoint yet, T132).
 func (r Result) Acted() bool {
 	for _, s := range r.Steps {
-		if s.Reaction && s.Status == StatusSucceeded {
+		if s.Reaction && (s.Status == StatusSucceeded || s.acted) {
 			return true
 		}
 	}
@@ -299,6 +302,7 @@ func (e *Engine) step(ctx context.Context, n planned, items []scope, run Run, st
 		if err != nil {
 			return nil, err
 		}
+		st.acted = true
 		for i, o := range out {
 			children = append(children, child{i, o})
 		}
@@ -309,6 +313,7 @@ func (e *Engine) step(ctx context.Context, n planned, items []scope, run Run, st
 			if err != nil {
 				return nil, err
 			}
+			st.acted = true
 			for _, o := range out {
 				children = append(children, child{i, o})
 			}
