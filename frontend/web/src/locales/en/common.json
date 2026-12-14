@@ -2,7 +2,8 @@
   "app": {
     "name": "AREA",
     "skipToContent": "Skip to content",
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "notifications": "Notifications"
   },
   "nav": {
     "label": "Main navigation",
@@ -31,11 +32,9 @@
   "actions": {
     "cancel": "Cancel",
     "close": "Close",
-    "confirm": "Confirm",
     "delete": "Delete",
     "edit": "Edit",
-    "retry": "Try again",
-    "save": "Save"
+    "retry": "Try again"
   },
   "pagination": {
     "label": "Pagination",
@@ -44,5 +43,9 @@
   },
   "dataTable": {
     "empty": "Nothing here yet."
+  },
+  "command": {
+    "title": "Command palette",
+    "description": "Search for a command to run."
   }
 }

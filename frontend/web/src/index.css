@@ -83,8 +83,8 @@
   --muted-foreground: oklch(0.48 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
-  /* Red 700: AA as text on the page and on its own 10% tint. */
-  --destructive: oklch(0.505 0.213 27.5);
+  /* Red 800: AA as text on the page and on its own 10% and 20% (hover) tints. */
+  --destructive: oklch(0.48 0.2 27.5);
   /* Decorative separators (cards, rows). */
   --border: oklch(0.922 0 0);
   /* Boundaries of form controls: 3:1 against the page. */
@@ -105,6 +105,17 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.546 0.215 262.9);
+  /*
+   * React Flow (builder canvas). Its default links are 2:1 against the page;
+   * they carry the order of the steps, so they take the 3:1 of form controls
+   * (WCAG 1.4.11). Defined once here: both schemes follow `--input`.
+   */
+  --xy-background-color: var(--background);
+  --xy-edge-stroke: var(--input);
+  --xy-edge-stroke-width: 2;
+  --xy-edge-stroke-selected: var(--foreground);
+  --xy-connectionline-stroke: var(--input);
+  --xy-connectionline-stroke-width: 2;
 }
 
 @media (prefers-color-scheme: dark) {

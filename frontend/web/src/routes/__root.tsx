@@ -1,17 +1,21 @@
 import type { Session } from '@area/shared/session'
 import type { QueryClient } from '@tanstack/react-query'
 import { createRootRouteWithContext, Outlet, useRouter } from '@tanstack/react-router'
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AppHeader } from '@/components/app-header'
 import { NotFoundPage } from '@/components/not-found-page'
-import { Toaster } from '@/components/ui/sonner'
 
 // What every route's beforeLoad and loader receive (router.tsx).
 export type RouterContext = {
   queryClient: QueryClient
   session: Session
 }
+
+// Toasts only follow a user action: sonner stays out of the entry chunk.
+const Toaster = lazy(() =>
+  import('@/components/ui/sonner').then(({ Toaster }) => ({ default: Toaster })),
+)
 
 export const Route = createRootRouteWithContext<RouterContext>()({
   component: RootLayout,
@@ -44,7 +48,9 @@ function RootLayout() {
       >
         <Outlet />
       </main>
-      <Toaster />
+      <Suspense>
+        <Toaster containerAriaLabel={t('app.notifications')} />
+      </Suspense>
     </>
   )
 }

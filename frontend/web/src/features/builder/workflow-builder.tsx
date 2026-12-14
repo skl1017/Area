@@ -21,7 +21,7 @@ import { workflowQuery } from '@/api/workflows'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PageHeader } from '@/components/ui-kit/page-header'
-import { CardListSkeleton } from '@/components/ui-kit/skeletons'
+import { CanvasSkeleton } from '@/components/ui-kit/skeletons'
 import {
   type BuilderContextValue,
   BuilderProvider,
@@ -45,8 +45,8 @@ import {
   useHasChanges,
   useSaveAttempted,
 } from '@/features/builder/use-builder-form'
-import { useCatalogLabels } from '@/features/builder/use-catalog-labels'
 import { useTestRun } from '@/features/builder/use-test-run'
+import { useCatalogLabels } from '@/hooks/use-catalog-labels'
 import { useIsDesktop } from '@/hooks/use-media-query'
 
 const WorkflowCanvas = lazy(() => import('@/features/builder/workflow-canvas'))
@@ -211,7 +211,7 @@ function WorkflowBuilder({ workflow }: { workflow: Workflow | undefined }) {
         <TabsTrigger value="list">{t('builder.views.list')}</TabsTrigger>
       </TabsList>
       <TabsContent value="graph">
-        <Suspense fallback={<CardListSkeleton rows={3} />}>
+        <Suspense fallback={<CanvasSkeleton nodes={draft.nodes.length} />}>
           <WorkflowCanvas />
         </Suspense>
       </TabsContent>

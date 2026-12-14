@@ -15,10 +15,15 @@ function serveCatalog(services: { id: string }[]) {
       nodes: [],
     })),
   }
+  const names: Record<string, Record<string, string>> = {
+    fr: { 'services.github.name': 'GitHub (fr)' },
+    en: { 'services.github.name': 'GitHub (en)' },
+  }
   const fetch = vi.fn(async (request: Request) => {
-    if (new URL(request.url).pathname === '/api/v1/catalog') {
-      return Response.json(catalog)
-    }
+    const path = new URL(request.url).pathname
+    if (path === '/api/v1/catalog') return Response.json(catalog)
+    const locale = path.match(/^\/api\/v1\/catalog\/i18n\/(\w+)$/)?.[1]
+    if (locale && names[locale]) return Response.json(names[locale])
     return new Response(null, { status: 404 })
   })
   vi.stubGlobal('fetch', fetch)
@@ -36,22 +41,31 @@ describe('web app', () => {
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Automatisez vos services')
     expect(document.documentElement.lang).toBe('fr')
+    expect(document.title).toBe('Automatisez vos services · AREA')
 
     await userEvent.selectOptions(screen.getByLabelText('Langue'), 'en')
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Automate your services')
     expect(document.documentElement.lang).toBe('en')
+    expect(document.title).toBe('Automate your services · AREA')
     expect(localStorage.getItem('area.lang')).toBe('en')
   })
 
-  it('lists the services of the catalog served by the API', async () => {
+  it('lists the services of the catalog served by the API, named in the page language', async () => {
     const fetch = serveCatalog([{ id: 'github' }, { id: 'discord' }])
     await renderApp()
 
-    const items = await screen.findAllByRole('listitem')
-    expect(items.map((item) => item.textContent)).toEqual(['github', 'discord'])
-    expect(fetch).toHaveBeenCalledOnce()
-    expect(fetch.mock.calls[0]?.[0].url).toBe('http://gateway.test/api/v1/catalog')
+    // A service without a translation is shown by its id.
+    expect(await screen.findByText('GitHub (fr)')).toBeInTheDocument()
+    const items = screen.getAllByRole('listitem')
+    expect(items.map((item) => item.textContent)).toEqual(['GitHub (fr)', 'discord'])
+    const urls = fetch.mock.calls.map(([request]) => request.url)
+    expect(urls).toContain('http://gateway.test/api/v1/catalog')
+    expect(urls).toContain('http://gateway.test/api/v1/catalog/i18n/fr')
+
+    await userEvent.selectOptions(screen.getByLabelText('Langue'), 'en')
+
+    expect(await screen.findByText('GitHub (en)')).toBeInTheDocument()
   })
 
   it('tells the user when the server cannot be reached', async () => {

@@ -148,6 +148,7 @@ describe('connections page', () => {
     await userEvent.click(disconnect)
     await userEvent.click(await screen.findByRole('button', { name: 'Annuler' }))
     expect(requests.some((r) => r.method === 'DELETE')).toBe(false)
+    await waitFor(() => expect(disconnect).toHaveFocus())
 
     await userEvent.click(disconnect)
     const dialog = await screen.findByRole('alertdialog')
@@ -156,6 +157,10 @@ describe('connections page', () => {
     expect(await screen.findByRole('button', { name: 'Connecter github' })).toBeInTheDocument()
     expect(await screen.findByText('Compte déconnecté.')).toBeInTheDocument()
     expect(screen.queryByText('octocat')).not.toBeInTheDocument()
+    // The account and its button are gone: the focus goes to the service card.
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'github', level: 2 })).toHaveFocus(),
+    )
   })
 
   it('says when an account could not be disconnected', async () => {

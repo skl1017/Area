@@ -158,6 +158,12 @@
       "node": "Appuyez sur Entrée ou Espace pour sélectionner cette étape et modifier ses réglages.",
       "nodeKeyboard": "Appuyez sur Entrée ou Espace pour sélectionner cette étape, puis sur les flèches pour la déplacer.",
       "moved": "Étape déplacée vers {{direction}}. Nouvelle position : x {{x}}, y {{y}}.",
+      "directions": {
+        "up": "le haut",
+        "down": "le bas",
+        "left": "la gauche",
+        "right": "la droite"
+      },
       "edge": "Appuyez sur Entrée ou Espace pour sélectionner ce lien, puis sur Retour arrière pour le supprimer.",
       "controls": "Contrôles du zoom",
       "zoomIn": "Zoomer",

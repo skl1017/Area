@@ -158,6 +158,12 @@
       "node": "Press Enter or Space to select this step and edit its settings.",
       "nodeKeyboard": "Press Enter or Space to select this step, then the arrow keys to move it.",
       "moved": "Step moved {{direction}}. New position: x {{x}}, y {{y}}.",
+      "directions": {
+        "up": "up",
+        "down": "down",
+        "left": "left",
+        "right": "right"
+      },
       "edge": "Press Enter or Space to select this link, then Backspace to remove it.",
       "controls": "Zoom controls",
       "zoomIn": "Zoom in",

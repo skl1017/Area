@@ -1,7 +1,7 @@
 import type { WorkflowSummary } from '@area/shared/api/types'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, type ErrorComponentProps } from '@tanstack/react-router'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { workflowListQuery } from '@/api/workflows'
 import { Button } from '@/components/ui/button'
@@ -57,6 +57,8 @@ function WorkflowsPage() {
     [],
   )
   const closeDelete = useCallback(() => setDeletion((current) => ({ ...current, open: false })), [])
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const focusHeading = useCallback(() => headingRef.current?.focus(), [])
 
   const setSearch = useCallback((next: CursorSearch) => void navigate({ search: next }), [navigate])
   const pagination = useCursorPagination({ search, nextCursor: list.data?.nextCursor, setSearch })
@@ -69,7 +71,7 @@ function WorkflowsPage() {
 
   return (
     <>
-      <WorkflowsHeader />
+      <WorkflowsHeader ref={headingRef} />
       {list.isError && (
         <div className="flex flex-col items-start gap-4">
           <FormAlert message={apiErrorMessage(t, list.error)} />
@@ -99,7 +101,7 @@ function WorkflowsPage() {
           )}
         />
       )}
-      <WorkflowModals deletion={deletion} onClose={closeDelete} />
+      <WorkflowModals deletion={deletion} onClose={closeDelete} focusAfterDelete={focusHeading} />
     </>
   )
 }

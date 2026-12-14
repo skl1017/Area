@@ -2,11 +2,11 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
+import { type OidcCallbackSearch, oidcCallbackQuery } from '@/api/auth'
 import { FormAlert } from '@/components/ui-kit/form-alert'
 import { PageHeader } from '@/components/ui-kit/page-header'
 import { TextSkeleton } from '@/components/ui-kit/skeletons'
 import { TextLink } from '@/components/ui-kit/text-link'
-import { type OidcCallbackSearch, oidcCallbackQuery } from '@/features/auth/google-login'
 import { apiErrorMessage } from '@/lib/api-error'
 
 // Where auth-service sends the browser back after a Google login: checks the

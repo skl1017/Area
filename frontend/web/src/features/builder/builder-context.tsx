@@ -8,7 +8,7 @@ import type { CatalogIndex, Draft, IssueField } from '@area/shared/workflow'
 import { createContext, type ReactNode, useContext } from 'react'
 import type { IssueIndex } from '@/features/builder/issues'
 import type { BuilderForm } from '@/features/builder/use-builder-form'
-import type { CatalogLabel } from '@/features/builder/use-catalog-labels'
+import type { CatalogLabel } from '@/hooks/use-catalog-labels'
 
 // Where the step chosen in the picker goes: the trigger, or after a step
 // (on `branch` when that step is the condition).

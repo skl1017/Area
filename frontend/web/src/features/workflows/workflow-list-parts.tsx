@@ -1,6 +1,7 @@
 // The static and empty parts of the workflows page.
 import { Link } from '@tanstack/react-router'
 import { PlusIcon } from 'lucide-react'
+import type { Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
@@ -17,10 +18,11 @@ function CreateWorkflowButton({ label }: { label: string }) {
   )
 }
 
-export function WorkflowsHeader() {
+export function WorkflowsHeader({ ref }: { ref?: Ref<HTMLHeadingElement> }) {
   const { t } = useTranslation()
   return (
     <PageHeader
+      ref={ref}
       title={t('workflows.title')}
       description={t('workflows.intro')}
       actions={<CreateWorkflowButton label={t('workflows.create')} />}

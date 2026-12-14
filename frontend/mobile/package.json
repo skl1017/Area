@@ -12,8 +12,9 @@
     "pretypecheck": "npm run generate",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "lint": "biome check .",
-    "format": "biome check --write ."
+    "lint": "biome lint --error-on-warnings .",
+    "format": "biome check --write .",
+    "format:check": "biome check --linter-enabled=false ."
   },
   "dependencies": {
     "@area/shared": "*",

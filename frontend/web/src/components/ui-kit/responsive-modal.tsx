@@ -20,6 +20,7 @@ import {
   DrawerTitle,
 } from '@/components/ui/drawer'
 import { useIsDesktop } from '@/hooks/use-media-query'
+import { useReturnFocus } from '@/hooks/use-return-focus'
 
 type ResponsiveModalProps = {
   open: boolean
@@ -44,13 +45,19 @@ export function ResponsiveModal({
 }: ResponsiveModalProps) {
   const { t } = useTranslation()
   const desktop = useIsDesktop()
+  const returnFocus = useReturnFocus()
   // Without a description, Radix expects aria-describedby to be unset.
   const describedBy = description ? {} : { 'aria-describedby': undefined }
 
   if (desktop) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent showCloseButton={false} className="sm:max-w-lg" {...describedBy}>
+        <DialogContent
+          showCloseButton={false}
+          className="sm:max-w-lg"
+          {...describedBy}
+          {...returnFocus}
+        >
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
             {description && <DialogDescription>{description}</DialogDescription>}
@@ -74,7 +81,7 @@ export function ResponsiveModal({
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
-      <DrawerContent {...describedBy}>
+      <DrawerContent {...describedBy} {...returnFocus}>
         <DrawerHeader>
           <DrawerTitle>{title}</DrawerTitle>
           {description && <DrawerDescription>{description}</DrawerDescription>}

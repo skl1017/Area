@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import type { OidcCallbackSearch } from '@/features/auth/google-login'
+import type { OidcCallbackSearch } from '@/api/auth'
 import { OidcCallback } from '@/features/auth/oidc-callback'
 import { optionalString, type SearchParams } from '@/lib/search'
 

@@ -11,7 +11,8 @@
     "typecheck": "npm run typecheck --workspaces",
     "test": "npm test --workspaces",
     "build": "npm run build -w web",
-    "lint": "npm run lint -w web -w shared",
-    "format:check": "npm run format:check -w web -w shared"
+    "lint": "npm run lint --workspaces",
+    "format": "npm run format --workspaces",
+    "format:check": "npm run format:check --workspaces"
   }
 }

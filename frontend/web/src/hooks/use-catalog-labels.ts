@@ -7,8 +7,9 @@ import { currentLanguage } from '@/i18n'
 export type CatalogLabel = (key: string, fallback: string) => string
 
 // Labels of the catalog (`nameKey`, `descriptionKey`, `labelKey`) in the
-// language of the page. While another language loads, the previous one stays;
-// without translations, `fallback` (an id or a key) stands in.
+// language of the page, from GET /api/v1/catalog/i18n/{locale}. While another
+// language loads, the previous one stays; without translations, `fallback`
+// (an id or a key) stands in.
 export function useCatalogLabels(): CatalogLabel {
   // Renders again when the language changes.
   useTranslation()

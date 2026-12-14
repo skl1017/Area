@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { PendingIcon } from '@/components/ui-kit/pending-icon'
+import { useReturnFocus } from '@/hooks/use-return-focus'
 
 type ConfirmDialogProps = {
   open: boolean
@@ -23,6 +24,9 @@ type ConfirmDialogProps = {
   isPending?: boolean
   // Deleting, disconnecting…: the confirm button is red.
   destructive?: boolean
+  // By default the focus goes back to the button that opened the dialog; call
+  // `event.preventDefault()` to send it elsewhere when that button is gone.
+  onCloseAutoFocus?: (event: Event) => void
 }
 
 // Asks before an action that cannot be undone.
@@ -35,8 +39,10 @@ export function ConfirmDialog({
   onConfirm,
   isPending = false,
   destructive = false,
+  onCloseAutoFocus,
 }: ConfirmDialogProps) {
   const { t } = useTranslation()
+  const returnFocus = useReturnFocus(onCloseAutoFocus)
 
   return (
     <AlertDialog
@@ -46,7 +52,7 @@ export function ConfirmDialog({
         if (!isPending) onOpenChange(next)
       }}
     >
-      <AlertDialogContent>
+      <AlertDialogContent {...returnFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>

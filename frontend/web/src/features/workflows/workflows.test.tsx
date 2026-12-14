@@ -277,6 +277,7 @@ describe('workflow actions', () => {
       within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }),
     )
     expect(requests.some((r) => r.method === 'DELETE')).toBe(false)
+    await waitFor(() => expect(remove).toHaveFocus())
 
     await userEvent.click(remove)
     const dialog = screen.getByRole('alertdialog', { name: 'Delete this workflow?' })
@@ -286,5 +287,9 @@ describe('workflow actions', () => {
     expect(await screen.findByText('No workflow yet')).toBeInTheDocument()
     expect(screen.getByText('Workflow deleted.')).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    // The row and its button are gone: the focus goes to the page title.
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Workflows', level: 1 })).toHaveFocus(),
+    )
   })
 })

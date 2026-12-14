@@ -2,7 +2,8 @@
   "app": {
     "name": "AREA",
     "skipToContent": "Aller au contenu",
-    "loading": "Chargement…"
+    "loading": "Chargement…",
+    "notifications": "Notifications"
   },
   "nav": {
     "label": "Navigation principale",
@@ -31,11 +32,9 @@
   "actions": {
     "cancel": "Annuler",
     "close": "Fermer",
-    "confirm": "Confirmer",
     "delete": "Supprimer",
     "edit": "Modifier",
-    "retry": "Réessayer",
-    "save": "Enregistrer"
+    "retry": "Réessayer"
   },
   "pagination": {
     "label": "Pagination",
@@ -44,5 +43,9 @@
   },
   "dataTable": {
     "empty": "Aucun élément pour le moment."
+  },
+  "command": {
+    "title": "Palette de commandes",
+    "description": "Cherchez une commande à lancer."
   }
 }

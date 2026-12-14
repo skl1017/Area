@@ -21,9 +21,12 @@ L'adresse du gateway vient de `EXPO_PUBLIC_API_URL` (copier `.env.example` en `.
 ```sh
 npm run typecheck -w mobile
 npm test -w mobile          # vitest, sur la logique sans React Native
-npm run lint -w mobile      # Biome ; `npm run format -w mobile` pour corriger
+npm run lint -w mobile      # Biome
+npm run format:check -w mobile   # `npm run format -w mobile` pour corriger
 cd mobile && npx expo export --platform android
 ```
+
+Depuis `frontend/`, `npm run typecheck`, `npm test`, `npm run lint` et `npm run format:check` couvrent aussi `shared` et `web` ; `make lint-web` (racine du repo) les lance dans Docker.
 
 ## Organisation
 

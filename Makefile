@@ -10,7 +10,7 @@ GO_IMAGE := golang:1.27-alpine
 GO_MODULES := shared-node serviceauth hook worker
 
 UV_IMAGE := ghcr.io/astral-sh/uv:python3.14-bookworm-slim
-# npm workspace of the clients: @area/shared and web, one lockfile.
+# npm workspace of the clients: @area/shared, web and mobile, one lockfile.
 FRONTEND_DIR := frontend
 
 .PHONY: help test-go test-python test-rust lint lint-go lint-ts lint-rust lint-python lint-ruby lint-web \
@@ -18,7 +18,7 @@ FRONTEND_DIR := frontend
 	up dev down ps logs migration-run simulate-run
 
 help:
-	@echo "make lint | lint-{go,ts,rust,python,ruby,web}   check lint + format"
+	@echo "make lint | lint-{go,ts,rust,python,ruby,web}   check lint + format (web: shared, web, mobile)"
 	@echo "make fmt  | fmt-{go,ts,rust,python,ruby,web}    rewrite files in place"
 	@echo "make test-go                                   run the Go tests"
 	@echo "make test-python                               run the run-service tests on a throwaway PostgreSQL"
@@ -84,11 +84,11 @@ lint-python:
 lint-ruby:
 	docker build --target lint --progress=plain backend/workflow
 
-# The web client lives in the frontend/ npm workspace: installed from its root.
+# The clients (shared, web, mobile) form the frontend/ npm workspace: installed from its root.
 lint-web:
 	@if [ -f $(FRONTEND_DIR)/package.json ]; then \
 		docker run --rm $(AS_USER) -v $(CURDIR)/$(FRONTEND_DIR):/app -w /app node:24-alpine \
-			sh -c 'npm ci --no-audit --no-fund && npm run lint -w web -w shared && npm run format:check -w web -w shared'; \
+			sh -c 'npm ci --no-audit --no-fund && npm run lint && npm run format:check'; \
 	else echo "==> $(FRONTEND_DIR) absent, lint-web skipped"; fi
 
 ## Format (rewrite in place) ---------------------------------------------------
@@ -123,7 +123,7 @@ fmt-ruby:
 fmt-web:
 	@if [ -f $(FRONTEND_DIR)/package.json ]; then \
 		docker run --rm $(AS_USER) -v $(CURDIR)/$(FRONTEND_DIR):/app -w /app node:24-alpine \
-			sh -c 'npm ci --no-audit --no-fund && npm run format -w web -w shared'; \
+			sh -c 'npm ci --no-audit --no-fund && npm run format'; \
 	else echo "==> $(FRONTEND_DIR) absent, fmt-web skipped"; fi
 
 ## Stack -----------------------------------------------------------------------

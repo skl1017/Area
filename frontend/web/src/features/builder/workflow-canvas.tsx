@@ -42,6 +42,14 @@ function edgeId(from: string, to: string, branch: Branch | undefined): string {
   return `${from}-${branch ?? 'next'}-${to}`
 }
 
+// React Flow names the arrow key of a keyboard move in English.
+const MOVE_DIRECTIONS = ['up', 'down', 'left', 'right'] as const
+type MoveDirection = (typeof MOVE_DIRECTIONS)[number]
+
+function isMoveDirection(value: string): value is MoveDirection {
+  return MOVE_DIRECTIONS.some((direction) => direction === value)
+}
+
 function StepNodeView({ id, selected }: NodeProps<StepNode>) {
   const { t } = useTranslation()
   const { issues, stepStatus } = useBuilder()
@@ -95,7 +103,7 @@ const NODE_TYPES = { step: StepNodeView }
 
 export default function WorkflowCanvas() {
   const { t } = useTranslation()
-  const { draft, catalog, edit, selectedId, select, announce } = useBuilder()
+  const { draft, catalog, edit, selectedId, select, announce, focusLater } = useBuilder()
   const names = useStepNames()
   const [measured, setMeasured] = useState<Record<string, Size>>({})
   const [dragged, setDragged] = useState<Record<string, XYPosition>>({})
@@ -199,13 +207,25 @@ export default function WorkflowCanvas() {
     for (const id of goneIds) next = removeStep(next, { catalog, nodeId: id })
     edit(next)
     if (selectedId && goneIds.has(selectedId)) select(null)
+    // The removed node had the focus: it goes back to the top of the steps.
+    if (goneIds.size > 0) {
+      for (const id of goneIds) announce(t('builder.announce.removed', { name: names(id).name }))
+      focusLater(STEPS_HEADING_ID)
+    }
   }
 
   const ariaLabelConfig: Partial<AriaLabelConfig> = {
-    'node.a11yDescription.default': t('builder.canvas.a11y.node'),
-    'node.a11yDescription.keyboardDisabled': t('builder.canvas.a11y.nodeKeyboard'),
+    // Keyboard moves are on: the description tells how to move a step.
+    'node.a11yDescription.default': t('builder.canvas.a11y.nodeKeyboard'),
+    'node.a11yDescription.keyboardDisabled': t('builder.canvas.a11y.node'),
     'node.a11yDescription.ariaLiveMessage': ({ direction, x, y }) =>
-      t('builder.canvas.a11y.moved', { direction, x: Math.round(x), y: Math.round(y) }),
+      t('builder.canvas.a11y.moved', {
+        direction: isMoveDirection(direction)
+          ? t(`builder.canvas.a11y.directions.${direction}`)
+          : direction,
+        x: Math.round(x),
+        y: Math.round(y),
+      }),
     'edge.a11yDescription.default': t('builder.canvas.a11y.edge'),
     'controls.ariaLabel': t('builder.canvas.a11y.controls'),
     'controls.zoomIn.ariaLabel': t('builder.canvas.a11y.zoomIn'),

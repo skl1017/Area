@@ -9,11 +9,7 @@ import { renderApp } from '@/test/render'
 
 const ORIGIN = 'http://localhost:8081'
 const REDIRECT_URI = `${ORIGIN}/auth/callback`
-const START = 'GET /api/v1/auth/oidc/google/start'
 const TOKEN = 'POST /api/v1/auth/oidc/token'
-
-const redirect = () =>
-  new Response(null, { status: 302, headers: { Location: 'https://accounts.google.com/' } })
 
 let assign: ReturnType<typeof vi.fn>
 
@@ -53,7 +49,7 @@ describe('Google login button', () => {
   })
 
   it('leaves for the server with a PKCE challenge and a state', async () => {
-    mockApi({ [START]: redirect })
+    const requests = mockApi({})
     await renderApp('/login?next=%2Fconnections')
 
     await clickGoogle()
@@ -75,20 +71,8 @@ describe('Google login button', () => {
       ),
     )
     expect(pending).toMatchObject({ redirectUri: REDIRECT_URI, next: '/connections' })
-  })
-
-  it.each([
-    [404, 'PROVIDER_NOT_CONFIGURED', /n'est pas activée/],
-    [503, 'PROVIDER_UNAVAILABLE', /fournisseur est injoignable/],
-    [422, 'REDIRECT_URI_NOT_ALLOWED', /adresse de retour/],
-  ])('stays on the page and explains a %i %s', async (status, code, message) => {
-    mockApi({ [START]: () => problem(status, code) })
-    await renderApp('/login')
-
-    await clickGoogle()
-
-    expect(await screen.findByText(message)).toBeInTheDocument()
-    expect(assign).not.toHaveBeenCalled()
+    // The start URL is a browser navigation, never a fetch (contract v0, startOidcLogin).
+    expect(requests.filter((r) => r.path.startsWith('/api/v1/auth/oidc/'))).toHaveLength(0)
   })
 })
 

@@ -1,6 +1,6 @@
 // run-service calls needed to follow a test run, bound to the web clients.
-import { runQueryOptions, streamRunEvents as streamRunEventsWith } from '@area/shared/api/runs'
-import type { Run } from '@area/shared/api/types'
+import { runKeys, runQueryOptions, streamRunEvents } from '@area/shared/api/runs'
+import { queryOptions } from '@tanstack/react-query'
 import { api } from '@/api/client'
 
 export { isRunFinished, isRunTerminal, runKeys } from '@area/shared/api/runs'
@@ -9,10 +9,30 @@ export function runQuery(runId: string) {
   return runQueryOptions(api, runId)
 }
 
-export type StreamRun = { runId: string; onRun: (run: Run) => void; signal?: AbortSignal }
-
-// Follows a run live (GET /runs/{runId}/events) through fetch, so the Bearer
-// token stays in a header. Resolves when the server ends the stream.
-export function streamRunEvents(stream: StreamRun): Promise<void> {
-  return streamRunEventsWith(api, stream)
+// Follows a run live (GET /runs/{runId}/events, read with fetch so the Bearer
+// token stays in a header): each state of the run is written into the cache
+// of runQuery, which components read. Resolves once the server ends the
+// stream, after reading the run once more, since the stream may end before a
+// late step event. If the stream fails, the caller polls runQuery instead.
+export function runEventsQuery(runId: string) {
+  const run = runQuery(runId)
+  return queryOptions({
+    // Beside the run's key, not under it: invalidating the run never restarts
+    // the stream.
+    queryKey: [...runKeys.all, 'events', runId] as const,
+    queryFn: async ({ signal, client }) => {
+      await streamRunEvents(api, {
+        runId,
+        signal,
+        onRun: (next) => client.setQueryData(run.queryKey, next),
+      })
+      await client.fetchQuery({ ...run, staleTime: 0 })
+      return true
+    },
+    // The run answers 404 for a moment after the test is queued.
+    retry: run.retry,
+    retryDelay: run.retryDelay,
+    staleTime: Number.POSITIVE_INFINITY,
+    refetchOnWindowFocus: false,
+  })
 }

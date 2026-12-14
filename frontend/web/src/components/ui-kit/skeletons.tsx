@@ -163,6 +163,25 @@ export function TriggerSkeleton() {
   )
 }
 
+// The builder's graph while React Flow loads: its heading, its hint, then the
+// canvas box of the same height with one node per step down the middle.
+export function CanvasSkeleton({ nodes }: { nodes: number }) {
+  return (
+    <LoadingRegion className="flex flex-col gap-2">
+      <Skeleton className="h-7 w-32" />
+      <Skeleton className="h-4 w-3/4" />
+      <div className="flex h-[32rem] flex-col items-center gap-12 overflow-hidden rounded-lg border p-8">
+        {indexes(Math.max(nodes, 1)).map((node) => (
+          <div key={node} className="flex w-56 flex-col gap-2 rounded-lg border p-2">
+            <Skeleton className={cn('h-4', width(node))} />
+            <Skeleton className={cn('h-3', width(node + 2))} />
+          </div>
+        ))}
+      </div>
+    </LoadingRegion>
+  )
+}
+
 export function AvatarSkeleton() {
   return (
     <LoadingRegion>

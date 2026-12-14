@@ -9,6 +9,8 @@ export type Connection = components['schemas']['Connection']
 
 type ServiceCardProps = {
   name: string
+  // Id of the card's heading, focused when one of its accounts is removed.
+  headingId: string
   // The user's accounts on this service.
   connections: readonly Connection[]
   // The provider URL of this service is being asked for.
@@ -22,6 +24,7 @@ type ServiceCardProps = {
 
 export function ServiceCard({
   name,
+  headingId,
   connections,
   isConnecting,
   isLocked,
@@ -34,7 +37,9 @@ export function ServiceCard({
     <Card className="h-full">
       <CardHeader>
         <CardTitle>
-          <h2>{name}</h2>
+          <h2 id={headingId} tabIndex={-1}>
+            {name}
+          </h2>
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
