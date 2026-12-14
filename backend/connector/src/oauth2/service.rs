@@ -2,7 +2,10 @@ use std::{sync::Arc, time::Duration};
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use rand::{RngCore, rngs::OsRng};
-use reqwest::{Client, header::{ACCEPT, AUTHORIZATION, USER_AGENT}};
+use reqwest::{
+    Client,
+    header::{ACCEPT, AUTHORIZATION, USER_AGENT},
+};
 use sea_orm::{DatabaseConnection, DatabaseTransaction, TransactionTrait};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -321,11 +324,7 @@ impl OAuth2Service {
         Ok(connection_id)
     }
 
-    async fn resolve_account_label(
-        &self,
-        service_id: &str,
-        access_token: &str,
-    ) -> Option<String> {
+    async fn resolve_account_label(&self, service_id: &str, access_token: &str) -> Option<String> {
         if service_id != "github" {
             return None;
         }

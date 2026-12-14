@@ -314,14 +314,8 @@ mod tests {
 
     #[test]
     fn account_label_falls_back_to_service_id() {
-        assert_eq!(
-            super::display_account_label("github", ""),
-            "github"
-        );
-        assert_eq!(
-            super::display_account_label("github", "octocat"),
-            "octocat"
-        );
+        assert_eq!(super::display_account_label("github", ""), "github");
+        assert_eq!(super::display_account_label("github", "octocat"), "octocat");
     }
 
     #[test]
