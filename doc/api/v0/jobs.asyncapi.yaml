@@ -44,12 +44,21 @@ info:
       publishes the envelope with `attempt + 1` on `area.retry`, key
       `q.retry.5s` / `q.retry.30s` / `q.retry.5m` for a received `attempt` of 1 / 2 / 3,
       header `CC: ["q.workflow.run"]`, `mandatory`, waits for the confirm, then acks.
-      The job comes back to `q.workflow.run` once the delay is over.
-    - Past the third retry (received `attempt` of 4 or more), the Worker publishes
-      `run.finished` `failed` (the error of the last attempt; `RETRIES_EXHAUSTED`
-      when it has no node), then moves the job to `q.dead`. A job whose handling
-      panics does the same at once, with the code `WORKER_PANIC`. If either
-      publication fails, the job is nacked with requeue.
+      The job comes back to `q.workflow.run` once the delay is over, and the whole
+      version runs again. If the retry publication fails, the job is nacked with
+      requeue.
+    - Until the checkpoint of T132 (#212) skips the nodes that already succeeded, a
+      `live` job is never retried once a reaction succeeded in this delivery: running
+      it again would repeat that side effect. It is given up at once (next rule).
+    - Past the third retry (received `attempt` of 4 or more), the Worker gives up:
+      it publishes `run.finished` `failed` (the error of the failing node;
+      `RETRIES_EXHAUSTED` when there is none), then moves the job to `q.dead`. A job
+      whose handling panics is given up at once, with the code `WORKER_PANIC`. The
+      job goes to `q.dead` even if `run.finished` is not confirmed (the run then
+      stays `running`): a requeue would run it again at once.
+    - A run that is over but whose `run.finished` is not confirmed is retried like
+      any failure when nothing acted; otherwise the job goes to `q.dead`, without a
+      `run.finished` `failed`.
     - The Worker declares `area.retry` and the three `q.retry.*` queues with exactly
       the arguments of ARCHITECTURE.md, like every consumer of the retry ladder.
     - A job cancelled because its Worker lost the broker is never settled: the broker

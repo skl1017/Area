@@ -95,6 +95,8 @@ type Step struct {
 
 	// secrets are the inputs declared secret by the node.
 	secrets []string
+	// Reaction: the node acts on a provider, unlike the trigger or a condition.
+	Reaction bool
 }
 
 // Masked is the string a secret input shows in the run history.
@@ -127,6 +129,17 @@ type Result struct {
 	Error  *RunError
 	// Steps are every node of the version in execution order, trigger first.
 	Steps []Step
+}
+
+// Acted reports whether a reaction succeeded: running the version again would
+// repeat its side effect (no checkpoint yet, T132).
+func (r Result) Acted() bool {
+	for _, s := range r.Steps {
+		if s.Reaction && s.Status == StatusSucceeded {
+			return true
+		}
+	}
+	return false
 }
 
 type Engine struct {
@@ -165,7 +178,8 @@ func (e *Engine) Execute(ctx context.Context, def Definition, run Run) (Result, 
 
 	res := Result{Status: StatusSucceeded, Steps: make([]Step, len(order))}
 	for i, n := range order {
-		res.Steps[i] = Step{NodeID: n.ID, Type: n.Type, Position: i, Status: StatusPending, secrets: secretsOf(n.runner)}
+		res.Steps[i] = Step{NodeID: n.ID, Type: n.Type, Position: i, Status: StatusPending, secrets: secretsOf(n.runner),
+			Reaction: n.runner.Meta.Kind == sharednode.KindReaction}
 	}
 	// The version may leave the trigger id out: it is always TriggerID.
 	res.Steps[0].NodeID = TriggerID

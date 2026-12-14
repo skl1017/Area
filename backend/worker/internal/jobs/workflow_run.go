@@ -162,10 +162,11 @@ func wait(inFlight *sync.WaitGroup, timeout time.Duration) bool {
 	}
 }
 
-// handle settles one delivery, never with a requeue loop: ack once handled;
-// on a failure, retry after 5 s, 30 s then 5 min, then give up; give up at
-// once on a panic; q.dead without a run.finished when the job is invalid. A
-// job cancelled with ctx is not settled: the broker redelivers it.
+// handle settles one delivery: ack once handled; on a failure, retry after
+// 5 s, 30 s then 5 min, then give up; give up at once on a panic or once a
+// reaction succeeded (errActed); q.dead without a run.finished when the job is
+// invalid or its run is over. A job cancelled with ctx is not settled: the
+// broker redelivers it.
 func (c *Consumer) handle(ctx context.Context, pub publisher, d amqp.Delivery) {
 	var decoded *Job
 	defer func() {
@@ -194,10 +195,15 @@ func (c *Consumer) handle(ctx context.Context, pub publisher, d amqp.Delivery) {
 			log.Warn("job cancelled, left to redelivery", "error", err)
 			return
 		}
-		if consume.Retry(ctx, pub, d, broker.QueueWorkflowRun, err, c.logger.With("run_id", job.Run.RunID)) {
+		if !errors.As(err, new(*errActed)) && consume.Retry(ctx, pub, d, broker.QueueWorkflowRun, err, c.logger.With("run_id", job.Run.RunID)) {
 			return
 		}
-		log.Error("job failed after its last retry", "error", err)
+		if errors.As(err, new(*errRunOver)) {
+			log.Error("run over but its run.finished is not confirmed", "error", err)
+			consume.DeadLetter(ctx, pub, d, err, c.logger)
+			return
+		}
+		log.Error("job failed for good", "error", err)
 		c.giveUp(ctx, pub, d, job, err, runevents.CodeRetriesExhausted)
 		return
 	}
@@ -205,19 +211,17 @@ func (c *Consumer) handle(ctx context.Context, pub publisher, d amqp.Delivery) {
 }
 
 // giveUp ends the run failed, then moves the job to q.dead. The error of the
-// run is the one of the node in cause, if any, or code. If run.finished is not
-// confirmed, the job is requeued instead: the run would stay running.
+// run is the one of the node in cause, if any, or code. The job goes to q.dead
+// even if run.finished is not confirmed: a requeue would run it again at once,
+// side effects included; the run then stays running in the history.
 func (c *Consumer) giveUp(ctx context.Context, pub publisher, d amqp.Delivery, job Job, cause error, code string) {
 	runErr := &engine.RunError{Code: code, Message: cause.Error()}
 	if re := (*engine.RunError)(nil); errors.As(cause, &re) {
 		runErr = re
 	}
 	if err := job.Events(pub).Finished(ctx, engine.StatusFailed, runErr); err != nil {
-		c.logger.Error("run.finished not sent, requeueing", "error", err, "run_id", job.Run.RunID, "message_id", d.MessageId)
-		if err := d.Nack(false, true); err != nil {
-			c.logger.Warn("nack failed", "error", err, "message_id", d.MessageId)
-		}
-		return
+		c.logger.Error("run.finished not confirmed, the run stays running", "error", err, "run_id", job.Run.RunID, "message_id", d.MessageId)
+		cause = fmt.Errorf("%w (run.finished not confirmed: %w)", cause, err)
 	}
 	consume.DeadLetter(ctx, pub, d, cause, c.logger)
 }

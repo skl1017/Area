@@ -175,6 +175,26 @@ func TestObserverErrorStopsTheRun(t *testing.T) {
 	}
 }
 
+func TestActed(t *testing.T) {
+	e, _ := newEngine(t)
+	def := chain(condition("{{ trigger.label }}", "critical"), node("notify", "t.upper", "x"))
+	def.Edges[1].Branch = "true"
+	if res := execute(t, e, def, map[string]any{"label": "minor"}); res.Acted() {
+		t.Error("a condition alone acted")
+	}
+	if res := execute(t, e, def, map[string]any{"label": "critical"}); !res.Acted() {
+		t.Error("the reaction succeeded but Acted is false")
+	}
+	_, res, _ := observe(t, e, chain(node("a", "t.flaky", "x")), map[string]any{})
+	if res.Acted() {
+		t.Error("a failed reaction acted")
+	}
+	_, res, _ = observe(t, e, chain(node("a", "t.upper", "x"), node("b", "t.flaky", "x")), map[string]any{})
+	if !res.Acted() {
+		t.Error("a then failed b: a acted")
+	}
+}
+
 // An invalid version fails before the observer hears of the run: run.finished
 // alone reports it.
 func TestObserverNotCalledForAnInvalidVersion(t *testing.T) {

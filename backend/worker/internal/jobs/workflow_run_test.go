@@ -248,14 +248,59 @@ func TestGiveUpWithoutRunError(t *testing.T) {
 	}
 }
 
-// A run that cannot be marked failed is not dropped: the job is requeued.
-func TestUnconfirmedRunFinishedIsRequeued(t *testing.T) {
+// A run that cannot be marked failed still goes to q.dead: a requeue would
+// run it again at once.
+func TestUnconfirmedRunFinishedStillGoesToDead(t *testing.T) {
 	handler := func(context.Context, publisher, Job) error { return errors.New("boom") }
 	pub := &fakePublisher{err: errors.New("nacked"), failKey: "run.finished"}
 	a := deliver(t, handler, pub, withAttempt(4))
 
-	if a.acked || !a.nacked || !a.requeued || len(pub.all) != 0 {
-		t.Errorf("settled %+v, published %v: want nack with requeue only", a, pub.keys())
+	if !a.acked || a.nacked || !slices.Equal(pub.keys(), []string{"area.dlx/q.dead"}) {
+		t.Errorf("settled %+v, published %v: want q.dead, then ack", a, pub.keys())
+	}
+	if h, _ := pub.msg.Headers["x-area-error"].(string); !strings.Contains(h, "run.finished not confirmed") {
+		t.Errorf("x-area-error = %q", h)
+	}
+}
+
+// Once a reaction succeeded, the job is not retried (no checkpoint before
+// T132): the run ends failed at once.
+func TestActedJobIsNotRetried(t *testing.T) {
+	handler := func(context.Context, publisher, Job) error {
+		return &errActed{&engine.RunError{NodeID: "b", Code: "UPSTREAM_DOWN", Message: "503"}}
+	}
+	pub := &fakePublisher{}
+	a := deliver(t, handler, pub, validJob)
+
+	if !a.acked || !slices.Equal(pub.keys(), []string{"area.events/run.finished", "area.dlx/q.dead"}) {
+		t.Fatalf("settled %+v, published %v", a, pub.keys())
+	}
+	_, data := decodeEvent(t, pub.all[0].msg.Body)
+	if errObj, _ := data["error"].(map[string]any); errObj["nodeId"] != "b" || errObj["code"] != "UPSTREAM_DOWN" {
+		t.Errorf("run.finished error = %v", data["error"])
+	}
+}
+
+// A run that is over but whose run.finished was not confirmed is retried when
+// nothing acted, and never reported failed.
+func TestRunOverWithoutRunFinished(t *testing.T) {
+	over := &errRunOver{errors.New("publish run.finished: nacked")}
+	pub := &fakePublisher{}
+	a := deliver(t, func(context.Context, publisher, Job) error { return over }, pub, validJob)
+	if !a.acked || !slices.Equal(pub.keys(), []string{"area.retry/q.retry.5s"}) {
+		t.Errorf("nothing acted: settled %+v, published %v, want a retry", a, pub.keys())
+	}
+
+	pub = &fakePublisher{}
+	a = deliver(t, func(context.Context, publisher, Job) error { return &errActed{over} }, pub, validJob)
+	if !a.acked || !slices.Equal(pub.keys(), []string{"area.dlx/q.dead"}) {
+		t.Errorf("acted: settled %+v, published %v, want q.dead without run.finished", a, pub.keys())
+	}
+
+	pub = &fakePublisher{}
+	a = deliver(t, func(context.Context, publisher, Job) error { return over }, pub, withAttempt(4))
+	if !a.acked || !slices.Equal(pub.keys(), []string{"area.dlx/q.dead"}) {
+		t.Errorf("last attempt: settled %+v, published %v, want q.dead without run.finished", a, pub.keys())
 	}
 }
 

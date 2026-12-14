@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/rayan-ouer/Area/backend/worker/internal/engine"
@@ -116,6 +117,45 @@ func TestRunHandlerErrors(t *testing.T) {
 	}
 	if pub.published {
 		t.Errorf("published %v: a run to retry is not finished", pub.keys())
+	}
+}
+
+var acted = engine.Result{Steps: []engine.Step{{NodeID: "trigger", Status: engine.StatusSucceeded},
+	{NodeID: "a", Reaction: true, Status: engine.StatusSucceeded}, {NodeID: "b", Reaction: true, Status: engine.StatusFailed}}}
+
+func liveJob(t *testing.T, pub *fakePublisher, exec executor) error {
+	t.Helper()
+	job, err := Decode([]byte(strings.Replace(validJob, `"mode": "test"`, `"mode": "live"`, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return RunHandler(fakeVersions{}, exec, slog.New(slog.NewTextHandler(io.Discard, nil)))(context.Background(), pub, job)
+}
+
+func TestRunHandlerMarksSideEffects(t *testing.T) {
+	retry := errors.New("503")
+	err := liveJob(t, &fakePublisher{}, &fakeExecutor{res: acted, err: retry})
+	if !errors.As(err, new(*errActed)) || !errors.Is(err, retry) {
+		t.Errorf("live, a acted: err = %v, want errActed", err)
+	}
+	notActed := engine.Result{Steps: acted.Steps[:1]}
+	if err := liveJob(t, &fakePublisher{}, &fakeExecutor{res: notActed, err: retry}); errors.As(err, new(*errActed)) {
+		t.Errorf("nothing acted: err = %v", err)
+	}
+	// A test run calls DryRun: nothing to repeat.
+	if err := runJobWith(t, fakeVersions{}, &fakeExecutor{res: acted, err: retry}, &fakePublisher{}); errors.As(err, new(*errActed)) {
+		t.Errorf("test mode: err = %v", err)
+	}
+}
+
+func TestRunHandlerRunOver(t *testing.T) {
+	done := acted
+	done.Status = engine.StatusSucceeded
+	done.Steps = slices.Clone(done.Steps[:2])
+	pub := &fakePublisher{err: errors.New("nacked")}
+	err := liveJob(t, pub, &fakeExecutor{res: done})
+	if !errors.As(err, new(*errRunOver)) || !errors.As(err, new(*errActed)) {
+		t.Errorf("err = %v, want errRunOver inside errActed", err)
 	}
 }
 
