@@ -24,6 +24,10 @@ http:
       entryPoints: [web]
       rule: "PathPrefix(`/hooks`)"
       service: hook
+    doc:
+      entryPoints: [web]
+      rule: "Path(`/doc`) || PathPrefix(`/doc/`)"
+      service: swagger
     # Catch-all: the API routers above always win over it.
     web:
       entryPoints: [web]
@@ -52,6 +56,10 @@ http:
       loadBalancer:
         servers:
           - url: "http://hook:8080"
+    swagger:
+      loadBalancer:
+        servers:
+          - url: "http://swagger:8080"
     web:
       loadBalancer:
         servers:
