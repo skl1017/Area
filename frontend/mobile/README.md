@@ -61,11 +61,10 @@ Toute la logique commune avec le web est dans `frontend/shared` : ne pas la ré�
 
 ## Ce qui reste
 
+- **Workflows** : création et modification restent sur le client web (le builder est web uniquement) ; le mobile liste, active, désactive et montre les runs (`src/app/(app)/`).
 - **Inscription** (`register`, `verifyEmail`) : le login e-mail et mot de passe est fait (`src/app/login.tsx`, garde de `src/app/(app)/_layout.tsx`).
 - **OIDC** : `createPkce` (avec `expo-crypto`), `oidcStartUrl`, ouverture par `expo-web-browser` / `expo-auth-session`, retour sur `area://auth/callback`, puis `exchangeOidcCode`.
 - **Connexions** aux services : `authorizeConnection`, retour sur `area://connections/callback`.
-- **Workflows** : liste, activation et désactivation.
-- **Runs** : détail et suivi, par polling (`pollUntilFinished`). Il n'existe pas encore de liste des runs dans `shared`.
 - **Adresse du serveur** saisie par l'utilisateur et persistée (ADR 0010) : aujourd'hui elle est fixée au build.
 - **Langue** : elle suit l'appareil au démarrage ; pas de sélecteur.
 - **APK dans Docker** (`http://localhost:8081/client.apk`) : `expo prebuild` puis Gradle, voir `doc/spikes/expo-mobile/` (prévoir environ 8 Go). Icônes et splash screen aussi.

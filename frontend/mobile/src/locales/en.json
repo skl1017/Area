@@ -3,7 +3,9 @@
     "title": "Available services",
     "empty": "No service available yet.",
     "loading": "Loading the services",
-    "retry": "Try again"
+    "retry": "Try again",
+    "open": "Services",
+    "openLabel": "Show the services"
   },
   "app": {
     "loading": "Loading the app"
@@ -31,5 +33,58 @@
       "button": "Log out",
       "label": "Log out of AREA"
     }
+  },
+  "workflows": {
+    "title": "Workflows",
+    "empty": "No workflow yet. Create one on the web client.",
+    "loading": "Loading the workflows",
+    "retry": "Try again",
+    "enableSwitch": "Enable {{name}}",
+    "openLabel": "Show the runs of {{name}}",
+    "state": {
+      "enabled": "On",
+      "disabled": "Off",
+      "needsUpdate": "Needs an update"
+    },
+    "needsUpdateError": "This workflow needs an update. Open it on the web client and save it again."
+  },
+  "runs": {
+    "title": "Runs",
+    "empty": "No run yet.",
+    "loading": "Loading the runs",
+    "loadingRun": "Loading the run",
+    "retry": "Try again",
+    "openLabel": "Show the run",
+    "live": "The run updates by itself until it ends.",
+    "mode": {
+      "live": "Event",
+      "test": "Test"
+    },
+    "status": {
+      "queued": "Queued",
+      "running": "Running",
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    },
+    "stepStatus": {
+      "pending": "Pending",
+      "running": "Running",
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "skipped": "Skipped"
+    },
+    "createdAt": "Created",
+    "startedAt": "Started",
+    "finishedAt": "Finished",
+    "duration": "Duration",
+    "runError": "Error {{code}}: {{message}}",
+    "steps": "Steps",
+    "attempt": "Attempt {{attempt}}",
+    "inputs": "Inputs",
+    "outputs": "Outputs",
+    "stepError": "Error {{code}}: {{message}}",
+    "truncated": "Some data was too large and has been cut.",
+    "noStep": "This run has no step yet."
   }
 }
