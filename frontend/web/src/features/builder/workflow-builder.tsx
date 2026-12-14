@@ -48,7 +48,11 @@ import {
   useHasChanges,
   useSaveAttempted,
 } from '@/features/builder/use-builder-form'
-import { CALENDAR_DAYS, WorkflowCalendar } from '@/features/workflows/workflow-activity'
+import {
+  CALENDAR_DAYS,
+  WorkflowCalendar,
+  WorkflowLastRun,
+} from '@/features/workflows/workflow-activity'
 import { useCatalogLabels } from '@/hooks/use-catalog-labels'
 import { useFollowRun } from '@/hooks/use-follow-run'
 import { useIsDesktop } from '@/hooks/use-media-query'
@@ -63,20 +67,21 @@ function isView(value: string): value is View {
   return value === 'graph' || value === 'list'
 }
 
-// The saved workflow's last 14 days of runs, beside its name.
+// The saved workflow's recent activity, under its title: the 14-day calendar
+// as on the workflows list, then its last run.
 function WorkflowActivity({ workflowId }: { workflowId: string }) {
   const { t } = useTranslation()
   const language = currentLanguage()
   return (
     <section
       aria-label={t('runCalendar.window', { days: CALENDAR_DAYS })}
-      className="flex flex-col gap-1.5 rounded-2xl bg-card px-5 py-4 shadow-sheet"
+      className="flex flex-wrap items-end gap-x-8 gap-y-3"
     >
-      <p className="text-sm text-muted-foreground">
-        {t('runCalendar.window', { days: CALENDAR_DAYS })}
-      </p>
-      <RunCalendarDays days={runDays([], new Date(), CALENDAR_DAYS)} language={language} />
-      <WorkflowCalendar workflowId={workflowId} language={language} />
+      <div className="flex w-80 max-w-full flex-col gap-1">
+        <RunCalendarDays days={runDays([], new Date(), CALENDAR_DAYS)} language={language} />
+        <WorkflowCalendar workflowId={workflowId} language={language} />
+      </div>
+      <WorkflowLastRun workflowId={workflowId} language={language} />
     </section>
   )
 }
@@ -279,6 +284,7 @@ function WorkflowBuilder({ workflow }: { workflow: Workflow | undefined }) {
           description={
             workflow ? t('builder.version', { version: base.version }) : t('builder.intro')
           }
+          meta={workflow && <WorkflowActivity workflowId={workflow.id} />}
           actions={
             <BuilderToolbar
               workflow={workflow}
@@ -324,9 +330,8 @@ function WorkflowBuilder({ workflow }: { workflow: Workflow | undefined }) {
         {/* Locked while saving: the saved version replaces the draft, so an edit
           made meanwhile would be lost. `inert` also covers the canvas. */}
         <fieldset disabled={save.isPending} inert={save.isPending} className="contents">
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,34rem)_minmax(0,1fr)] lg:items-start">
+          <div className="max-w-xl">
             <NameField />
-            {workflow && <WorkflowActivity workflowId={workflow.id} />}
           </div>
           <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_26rem]">
             <div className="min-w-0">{steps}</div>
