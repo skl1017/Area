@@ -77,6 +77,19 @@ describe('inputSchema reads values as the contract does', () => {
     expect(issue(inputSchema(keys), ['2fast'])).toBe('INVALID_INPUT_TYPE')
   })
 
+  it('checks a catalog pattern on literal strings, not on templates', () => {
+    const repo = input({
+      required: true,
+      templatable: true,
+      pattern: '^[^/]+/[^/]+$',
+    })
+
+    expect(issue(inputSchema(repo), 'acme/api')).toBeNull()
+    expect(issue(inputSchema(repo), 'acme')).toBe('INVALID_INPUT_TYPE')
+    expect(issue(inputSchema(repo), 'acme/api/extra')).toBe('INVALID_INPUT_TYPE')
+    expect(issue(inputSchema(repo), '{{ trigger.repo }}')).toBeNull()
+  })
+
   it('checks references: syntax alone, or against a scope', () => {
     const scope: TemplateScope = {
       ancestors: new Set(['trigger']),

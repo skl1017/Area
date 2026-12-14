@@ -12,7 +12,7 @@ import (
 
 // CreateIssueInput is one issue to create in a repository.
 type CreateIssueInput struct {
-	Repo   string `json:"repo" area:"required,templatable,label=github.create_issue.repo"`
+	Repo   string `json:"repo" area:"required,templatable,pattern=^[^/]+/[^/]+$,label=github.create_issue.repo"`
 	Title  string `json:"title" area:"required,templatable,label=github.create_issue.title"`
 	Body   string `json:"body" area:"templatable,label=github.create_issue.body"`
 	Labels string `json:"labels" area:"templatable,label=github.create_issue.labels"`

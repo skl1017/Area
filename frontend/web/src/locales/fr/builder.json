@@ -118,6 +118,7 @@
       "url": "Une adresse web.",
       "email": "Une adresse e-mail.",
       "keys": "Des noms séparés par des virgules, par exemple priority, team. Les étapes suivantes peuvent utiliser chacun.",
+      "pattern": "Utilisez le format owner/name, par exemple acme/api.",
       "templatable": "Peut contenir des valeurs des étapes précédentes.",
       "secret": "Masqué dans l'historique des exécutions."
     }

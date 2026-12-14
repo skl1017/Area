@@ -132,11 +132,27 @@ class WorkflowCatalogValidator
     "must be one of #{options.join(", ")}" if options.any? && !options.include?(value)
   end
 
+  # Catalog `pattern`: a RE2 expression a literal string must match. Empty
+  # optional values skip it; templates are checked elsewhere.
+  def pattern_error(value, input)
+    pattern = input["pattern"]
+    return nil unless pattern.is_a?(String) && !pattern.empty?
+    return nil unless value.is_a?(String)
+    return nil if value.empty? && !input["required"]
+
+    "must match #{pattern}" unless Regexp.new(pattern).match?(value)
+  rescue RegexpError
+    nil
+  end
+
   # A literal string of a templatable input goes through the Worker's fit
   # like a resolved template: number and boolean take their text form, and
   # "" leaves an optional input unset.
   def text_error(value, input)
     if (message = options_error(value, input))
+      return message
+    end
+    if (message = pattern_error(value, input))
       return message
     end
 
@@ -155,6 +171,9 @@ class WorkflowCatalogValidator
   def type_error(value, input)
     return output_keys_error(value) if input["outputKeys"]
     if (message = options_error(value, input))
+      return message
+    end
+    if (message = pattern_error(value, input))
       return message
     end
 

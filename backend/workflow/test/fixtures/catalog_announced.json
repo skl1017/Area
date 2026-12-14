@@ -205,7 +205,8 @@
                   "templatable": false,
                   "secret": false,
                   "labelKey": "github.create_issue.repo",
-                  "hasOptions": true
+                  "hasOptions": true,
+                  "pattern": "^[^/]+/[^/]+$"
                 },
                 {
                   "key": "title",
@@ -269,7 +270,8 @@
                   "templatable": false,
                   "secret": false,
                   "labelKey": "github.issue_opened.repo",
-                  "hasOptions": true
+                  "hasOptions": true,
+                  "pattern": "^[^/]+/[^/]+$"
                 }
               ],
               "outputs": [

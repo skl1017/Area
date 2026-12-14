@@ -52,9 +52,21 @@ function isOption(input: CatalogInput, value: unknown): boolean {
   return options.length === 0 || options.some((option) => option.value === value)
 }
 
+// Catalog `pattern`: a literal string must match. Empty optional values skip it.
+function patternError(input: CatalogInput, value: string): ConfigErrorCode | null {
+  if (!input.pattern) return null
+  if (value === '' && !input.required) return null
+  try {
+    return new RegExp(input.pattern).test(value) ? null : 'INVALID_INPUT_TYPE'
+  } catch {
+    return null
+  }
+}
+
 // A literal string of a templatable input goes through the Worker's fit.
 function textError(input: CatalogInput, value: string): ConfigErrorCode | null {
   if (!isOption(input, value)) return 'INVALID_INPUT_TYPE'
+  if (patternError(input, value)) return 'INVALID_INPUT_TYPE'
   if (TEXT_TYPES.includes(input.type) || !isKnownType(input.type)) return null
   if (value === '' && !input.required) return null
   switch (input.type) {
@@ -77,6 +89,7 @@ function outputKeysError(value: unknown): ConfigErrorCode | null {
 function typeError(input: CatalogInput, value: unknown): ConfigErrorCode | null {
   if (input.outputKeys) return outputKeysError(value)
   if (!isOption(input, value)) return 'INVALID_INPUT_TYPE'
+  if (typeof value === 'string' && patternError(input, value)) return 'INVALID_INPUT_TYPE'
   if (!isKnownType(input.type)) return null
   return TYPE_CHECKS[input.type](value) ? null : 'INVALID_INPUT_TYPE'
 }

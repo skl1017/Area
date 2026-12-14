@@ -81,7 +81,13 @@ export const catalog: Catalog = {
           requires: { connection: 'github', scopes: ['repo'] },
           nameKey: 'github.issue_opened.name',
           descriptionKey: 'github.issue_opened.description',
-          inputs: [input('repo', { required: true, templatable: false })],
+          inputs: [
+            input('repo', {
+              required: true,
+              templatable: false,
+              pattern: '^[^/]+/[^/]+$',
+            }),
+          ],
           outputs: [
             { key: 'number', type: 'number', labelKey: 'github.issue_opened.number' },
             { key: 'title', type: 'string', labelKey: 'github.issue_opened.title' },
@@ -98,7 +104,7 @@ export const catalog: Catalog = {
           nameKey: 'github.comment_issue.name',
           descriptionKey: 'github.comment_issue.description',
           inputs: [
-            input('repo', { required: true }),
+            input('repo', { required: true, pattern: '^[^/]+/[^/]+$' }),
             input('issueNumber', { type: 'number', required: true }),
             input('body', { required: true }),
             input('locked', { type: 'boolean', templatable: false }),

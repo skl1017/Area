@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0",
-  "catalogHash": "sha256:a68e32673f2e81deac36e76f12598575618ac2514e8f28a031e120463beb9b2d",
+  "catalogHash": "sha256:3b20f933c1cbdb1b4bccd5c9e1d0055a5037ed9a854da9ffbb22765ce8b96f4d",
   "services": [
     {
       "id": "core",
@@ -113,7 +113,8 @@
               "templatable": true,
               "secret": false,
               "labelKey": "github.comment_issue.repo",
-              "hasOptions": false
+              "hasOptions": false,
+              "pattern": "^[^/]+/[^/]+$"
             },
             {
               "key": "issueNumber",
@@ -168,7 +169,8 @@
               "templatable": true,
               "secret": false,
               "labelKey": "github.create_issue.repo",
-              "hasOptions": false
+              "hasOptions": false,
+              "pattern": "^[^/]+/[^/]+$"
             },
             {
               "key": "title",
@@ -237,7 +239,8 @@
               "templatable": false,
               "secret": false,
               "labelKey": "github.issue_opened.repo",
-              "hasOptions": false
+              "hasOptions": false,
+              "pattern": "^[^/]+/[^/]+$"
             }
           ],
           "outputs": [
@@ -304,7 +307,8 @@
               "templatable": false,
               "secret": false,
               "labelKey": "github.pull_request_opened.repo",
-              "hasOptions": false
+              "hasOptions": false,
+              "pattern": "^[^/]+/[^/]+$"
             }
           ],
           "outputs": [

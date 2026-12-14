@@ -92,6 +92,17 @@ class WorkflowCatalogValidatorTest < ActiveSupport::TestCase
     assert_equal "must be one of eq, neq, contains, gt, lt, exists", error[:message]
   end
 
+  test "INVALID_INPUT_TYPE when a string does not match the catalog pattern" do
+    [ "acme", "acme/", "/api", "acme/api/extra", "https://github.com/acme/api" ].each do |repo|
+      d = definition(trigger_config: { "repo" => repo })
+      error = errors(d).sole
+      assert_equal "INVALID_INPUT_TYPE", error[:code], repo
+      assert_equal "body.trigger.config.repo", error[:location], repo
+      assert_match(/must match/, error[:message], repo)
+    end
+    assert_empty errors(definition(trigger_config: { "repo" => "acme/api" }))
+  end
+
   test "INVALID_INPUT_TYPE when the output keys are not unique identifiers" do
     [ [ "a", 1 ], [ "a.b" ], [ "" ], [ "customer name" ], [ "a", "a" ], "a" ].each do |fields|
       d = definition(nodes: [ node("ext", "ai.extract", { "text" => "x", "fields" => fields }) ])
