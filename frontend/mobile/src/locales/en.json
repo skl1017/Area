@@ -4,5 +4,19 @@
     "empty": "No service available yet.",
     "loading": "Loading the services",
     "retry": "Try again"
+  },
+  "app": {
+    "loading": "Loading the app"
+  },
+  "server": {
+    "title": "Server address",
+    "label": "Server address",
+    "hint": "Address of the AREA gateway, for example http://10.0.2.2 for the emulator.",
+    "invalid": "Enter an address starting with http:// or https://.",
+    "unreachable": "No AREA server answers at this address. Check it and that the server is running.",
+    "checking": "Checking…",
+    "save": "Save",
+    "open": "Server",
+    "openLabel": "Change the server address"
   }
 }
