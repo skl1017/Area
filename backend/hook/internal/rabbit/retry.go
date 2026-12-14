@@ -17,7 +17,22 @@ const (
 	ExchangeRetry = "area.retry"
 	ExchangeDLX   = "area.dlx"
 	QueueDead     = "q.dead"
+
+	// DeliveryLimit matches backend/worker/internal/broker/topology.go.
+	DeliveryLimit = 20
 )
+
+// jobQueue matches broker.jobQueue in the Worker.
+func jobQueue() amqp.Table {
+	return amqp.Table{
+		"x-queue-type":              "quorum",
+		"x-delivery-limit":          DeliveryLimit,
+		"x-dead-letter-exchange":    ExchangeDLX,
+		"x-dead-letter-routing-key": QueueDead,
+		"x-dead-letter-strategy":    "at-least-once",
+		"x-overflow":                "reject-publish",
+	}
+}
 
 // ConfirmWaitTimeout bounds how long we wait for a broker publish confirm.
 const ConfirmWaitTimeout = 30 * time.Second
@@ -43,7 +58,7 @@ func RetryQueueForAttempt(attempt int) (string, bool) {
 }
 
 // DeclareSharedRetryAndDLX declares area.retry, area.dlx, delay queues, q.dead.
-func DeclareSharedRetryAndDLX(ch *amqp.Channel) error {
+func DeclareSharedRetryAndDLX(ch declarer) error {
 	if err := ch.ExchangeDeclare(ExchangeRetry, "direct", true, false, false, false, nil); err != nil {
 		return fmt.Errorf("declare %s: %w", ExchangeRetry, err)
 	}
@@ -77,7 +92,7 @@ func DeclareSharedRetryAndDLX(ch *amqp.Channel) error {
 }
 
 // BindConsumerDLXReturn lets delay queues dead-letter back into consumerQueue via CC.
-func BindConsumerDLXReturn(ch *amqp.Channel, consumerQueue string) error {
+func BindConsumerDLXReturn(ch declarer, consumerQueue string) error {
 	return ch.QueueBind(consumerQueue, consumerQueue, ExchangeDLX, false, nil)
 }
 

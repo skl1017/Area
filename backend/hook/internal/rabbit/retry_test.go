@@ -1,6 +1,11 @@
 package rabbit
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+
+	amqp "github.com/rabbitmq/amqp091-go"
+)
 
 func TestExpirationHeader(t *testing.T) {
 	if got := expirationHeader(0); got != "" {
@@ -11,6 +16,20 @@ func TestExpirationHeader(t *testing.T) {
 	}
 	if got := expirationHeader(60_000); got != "60000" {
 		t.Fatalf("ttl: got %q", got)
+	}
+}
+
+func TestJobQueueMatchesWorker(t *testing.T) {
+	want := amqp.Table{
+		"x-queue-type":              "quorum",
+		"x-delivery-limit":          DeliveryLimit,
+		"x-dead-letter-exchange":    ExchangeDLX,
+		"x-dead-letter-routing-key": QueueDead,
+		"x-dead-letter-strategy":    "at-least-once",
+		"x-overflow":                "reject-publish",
+	}
+	if !reflect.DeepEqual(jobQueue(), want) {
+		t.Errorf("jobQueue() = %v, want %v", jobQueue(), want)
 	}
 }
 

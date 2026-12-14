@@ -41,7 +41,7 @@ func (p *Publisher) PublishConfirmed(ctx context.Context, messages []domain.Outb
 		return fmt.Errorf("confirm mode: %w", err)
 	}
 
-	if err := DeclareExchanges(ch); err != nil {
+	if err := DeclareTopology(ch); err != nil {
 		return err
 	}
 

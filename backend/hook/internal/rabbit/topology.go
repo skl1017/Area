@@ -8,10 +8,21 @@ import (
 	"github.com/rayan-ouer/Area/backend/hook/internal/messaging"
 )
 
+const (
+	QueueTriggerPoll = "q.trigger.poll"
+	QueueHookEvents  = "q.hook.events"
+)
+
 var quorumArgs = amqp.Table{"x-queue-type": "quorum"}
 
+type declarer interface {
+	ExchangeDeclare(name, kind string, durable, autoDelete, internal, noWait bool, args amqp.Table) error
+	QueueDeclare(name string, durable, autoDelete, exclusive, noWait bool, args amqp.Table) (amqp.Queue, error)
+	QueueBind(name, key, exchange string, noWait bool, args amqp.Table) error
+}
+
 // DeclareExchanges declares area.events and area.jobs when missing.
-func DeclareExchanges(ch *amqp.Channel) error {
+func DeclareExchanges(ch declarer) error {
 	if err := ch.ExchangeDeclare(
 		messaging.ExchangeEvents, "topic", true, false, false, false, nil,
 	); err != nil {
@@ -26,7 +37,7 @@ func DeclareExchanges(ch *amqp.Channel) error {
 }
 
 // DeclareTopology declares exchanges, job and event queues used by hook-service.
-func DeclareTopology(ch *amqp.Channel) error {
+func DeclareTopology(ch declarer) error {
 	if err := DeclareExchanges(ch); err != nil {
 		return err
 	}
@@ -34,27 +45,30 @@ func DeclareTopology(ch *amqp.Channel) error {
 		return err
 	}
 
-	if _, err := ch.QueueDeclare("q.trigger.poll", true, false, false, false, quorumArgs); err != nil {
-		return fmt.Errorf("declare q.trigger.poll: %w", err)
+	if _, err := ch.QueueDeclare(QueueTriggerPoll, true, false, false, false, jobQueue()); err != nil {
+		return fmt.Errorf("declare %s: %w", QueueTriggerPoll, err)
 	}
-	if err := ch.QueueBind("q.trigger.poll", messaging.RKTriggerPoll, messaging.ExchangeJobs, false, nil); err != nil {
-		return fmt.Errorf("bind q.trigger.poll: %w", err)
+	if err := ch.QueueBind(QueueTriggerPoll, messaging.RKTriggerPoll, messaging.ExchangeJobs, false, nil); err != nil {
+		return fmt.Errorf("bind %s to %s: %w", QueueTriggerPoll, messaging.ExchangeJobs, err)
+	}
+	if err := BindConsumerDLXReturn(ch, QueueTriggerPoll); err != nil {
+		return fmt.Errorf("bind %s dlx return: %w", QueueTriggerPoll, err)
 	}
 
-	if _, err := ch.QueueDeclare("q.hook.events", true, false, false, false, quorumArgs); err != nil {
-		return fmt.Errorf("declare q.hook.events: %w", err)
+	if _, err := ch.QueueDeclare(QueueHookEvents, true, false, false, false, quorumArgs); err != nil {
+		return fmt.Errorf("declare %s: %w", QueueHookEvents, err)
 	}
 	for _, key := range []string{
 		messaging.RKWorkflowActivated,
 		messaging.RKWorkflowDeactivated,
 		messaging.RKTriggerPolled,
 	} {
-		if err := ch.QueueBind("q.hook.events", key, messaging.ExchangeEvents, false, nil); err != nil {
-			return fmt.Errorf("bind q.hook.events %s: %w", key, err)
+		if err := ch.QueueBind(QueueHookEvents, key, messaging.ExchangeEvents, false, nil); err != nil {
+			return fmt.Errorf("bind %s %s: %w", QueueHookEvents, key, err)
 		}
 	}
-	if err := BindConsumerDLXReturn(ch, "q.hook.events"); err != nil {
-		return fmt.Errorf("bind q.hook.events dlx return: %w", err)
+	if err := BindConsumerDLXReturn(ch, QueueHookEvents); err != nil {
+		return fmt.Errorf("bind %s dlx return: %w", QueueHookEvents, err)
 	}
 	return nil
 }
