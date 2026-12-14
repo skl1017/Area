@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { type PickerTarget, useBuilder, useStepNames } from '@/features/builder/builder-context'
 import { EDITOR_HEADING_ID, STEPS_HEADING_ID, stepControlId } from '@/features/builder/dom-ids'
+import { makeRoom } from '@/features/builder/layout'
 
 // The edits on steps shared by the list and the canvas. Each one is announced
 // to screen readers and leaves the focus somewhere useful.
@@ -62,7 +63,7 @@ export function useStepActions() {
         toast.error(t(workflowErrorKey(result.error)))
         return
       }
-      edit(result.draft)
+      edit(makeRoom(result.draft, id))
       select(id)
     }
     announce(t('builder.announce.added', { name: label(entry.node.nameKey, entry.node.type) }))

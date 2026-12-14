@@ -26,11 +26,23 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 function RootLayout() {
   const { t } = useTranslation()
   const router = useRouter()
-  const { session } = Route.useRouteContext()
+  const { session, queryClient } = Route.useRouteContext()
 
   // A login, a logout (here or in another tab) or a rejected token re-runs
   // the guards: a protected page never stays on screen without a session.
-  useEffect(() => session.subscribe(() => void router.invalidate()), [router, session])
+  // When a session ends, whatever ended it, the cache of that account goes
+  // with it: loaders read the cache first, the next account must not see it.
+  // Another tab switching accounts goes through a logout too (see
+  // lib/session.ts).
+  useEffect(() => {
+    let loggedIn = session.isLoggedIn()
+    return session.subscribe(() => {
+      const wasLoggedIn = loggedIn
+      loggedIn = session.isLoggedIn()
+      if (wasLoggedIn && !loggedIn) queryClient.clear()
+      void router.invalidate()
+    })
+  }, [router, session, queryClient])
 
   return (
     <>

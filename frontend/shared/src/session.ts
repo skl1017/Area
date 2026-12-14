@@ -24,6 +24,15 @@ export type RefreshOutcome =
 
 export type Refresh = (refreshToken: string) => Promise<RefreshOutcome>
 
+// Runs `task` while holding the lock `name`. Every tab of the web client
+// shares the refresh token, so the web gives a lock shared by them (Web
+// Locks); a single process (Android) needs none, and that is the default.
+export type SessionLock = <T>(name: string, task: () => Promise<T>) => Promise<T>
+
+export type SessionOptions = {
+  lock?: SessionLock
+}
+
 // `loading` until an asynchronous storage has been read once.
 export type SessionStatus = 'loading' | 'loggedIn' | 'loggedOut'
 
@@ -41,8 +50,9 @@ export interface Session {
   saveTokens(pair: TokenPair): Promise<void>
   clear(): Promise<void>
   // Forgets the access token and reads the storage again: another tab or
-  // process may have changed it.
-  reload(): Promise<void>
+  // process may have changed it. `ended`: that change was a logout, even if
+  // the storage already holds the next session; listeners see it end.
+  reload(options?: { ended?: boolean }): Promise<void>
   subscribe(listener: () => void): () => void
 }
 
@@ -50,20 +60,27 @@ export const REFRESH_TOKEN_KEY = 'area.refreshToken'
 // Refresh a little before expiry, so a request never leaves with a token that
 // expires on the way.
 export const EXPIRY_MARGIN_MS = 30_000
+export const REFRESH_LOCK = 'area.refresh'
+
+const noLock: SessionLock = (_name, task) => task()
 
 function isPromise<T>(value: MaybePromise<T>): value is Promise<T> {
   return typeof value === 'object' && value !== null && 'then' in value
 }
 
-export function createSession(storage: SessionStorage, refresh: Refresh): Session {
+export function createSession(
+  storage: SessionStorage,
+  refresh: Refresh,
+  { lock = noLock }: SessionOptions = {},
+): Session {
   let access: { token: string; expiresAt: number } | null = null
   let refreshToken: string | null = null
   let status: SessionStatus = 'loading'
   // Concurrent callers share a single refresh: the server rotates the refresh
   // token and treats a second use as theft.
   let refreshing: Promise<string | null> | null = null
-  // Bumped by every login and logout: a refresh started before one of them
-  // must not bring back the session it replaced.
+  // Bumped by every login and logout, here or seen in the storage: a refresh
+  // started before one of them must not bring back the session it replaced.
   let generation = 0
   // Writes run one after the other, so an asynchronous storage ends up with
   // the last value. A synchronous storage is written before the call returns.
@@ -103,7 +120,9 @@ export function createSession(storage: SessionStorage, refresh: Refresh): Sessio
   function read(): MaybePromise<string | null> {
     const started = generation
     const apply = (token: string | null): string | null => {
-      if (started === generation) setRefreshToken(token)
+      if (started !== generation) return refreshToken
+      if (token !== refreshToken) generation += 1
+      setRefreshToken(token)
       return refreshToken
     }
     const result = storage.getItem(REFRESH_TOKEN_KEY)
@@ -130,12 +149,22 @@ export function createSession(storage: SessionStorage, refresh: Refresh): Sessio
     return write(() => storage.removeItem(REFRESH_TOKEN_KEY))
   }
 
+  function validAccessToken(): string | null {
+    return access && access.expiresAt - EXPIRY_MARGIN_MS > Date.now() ? access.token : null
+  }
+
+  // Runs inside the lock, so the storage read here already holds the token
+  // another tab may have rotated while this one waited.
   async function renew(): Promise<string | null> {
-    const started = generation
     const token = await readAfterWrites()
     if (token === null) return null
+    const started = generation
     const outcome = await refresh(token)
-    if (started !== generation) return access?.token ?? null
+    // Reading the storage again catches a logout or a login of another tab
+    // whose storage event has not arrived yet: the answer then belongs to a
+    // session that is gone, and must neither be saved nor clear the new one.
+    await readAfterWrites()
+    if (started !== generation) return validAccessToken()
     switch (outcome.status) {
       case 'refreshed':
         await saveTokens(outcome.tokens)
@@ -150,17 +179,20 @@ export function createSession(storage: SessionStorage, refresh: Refresh): Sessio
   }
 
   function getAccessToken(): Promise<string | null> {
-    if (access && access.expiresAt - EXPIRY_MARGIN_MS > Date.now()) {
-      return Promise.resolve(access.token)
-    }
-    refreshing ??= renew().finally(() => {
+    const valid = validAccessToken()
+    if (valid !== null) return Promise.resolve(valid)
+    refreshing ??= lock(REFRESH_LOCK, renew).finally(() => {
       refreshing = null
     })
     return refreshing
   }
 
-  async function reload(): Promise<void> {
+  async function reload({ ended = false }: { ended?: boolean } = {}): Promise<void> {
     access = null
+    if (ended) {
+      generation += 1
+      setRefreshToken(null)
+    }
     await read()
   }
 

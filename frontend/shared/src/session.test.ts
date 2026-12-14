@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createSession, REFRESH_TOKEN_KEY, type Refresh, type RefreshOutcome } from './session'
+import {
+  createSession,
+  REFRESH_TOKEN_KEY,
+  type Refresh,
+  type RefreshOutcome,
+  type SessionLock,
+} from './session'
 import { tokenPair } from './test/fixtures'
 import { memoryStorage } from './test/http'
 
@@ -14,6 +20,27 @@ function refreshWith(...outcomes: RefreshOutcome[]) {
     if (!next) throw new Error('unexpected refresh')
     return next
   })
+}
+
+// A refresh that answers when the test says so.
+function pendingRefresh() {
+  let answer: ((outcome: RefreshOutcome) => void) | undefined
+  const refresh = vi.fn<Refresh>(() => new Promise<RefreshOutcome>((resolve) => (answer = resolve)))
+  return {
+    refresh,
+    started: () => vi.waitFor(() => expect(answer).toBeDefined()),
+    answer: (outcome: RefreshOutcome) => answer?.(outcome),
+  }
+}
+
+// What navigator.locks gives the web: one holder at a time, in call order.
+function mutex(): SessionLock {
+  let tail: Promise<unknown> = Promise.resolve()
+  return (_name, task) => {
+    const run = tail.then(task, task)
+    tail = run.catch(() => undefined)
+    return run
+  }
 }
 
 describe.each([false, true])('session (asynchronous storage: %s)', (async) => {
@@ -112,6 +139,95 @@ describe.each([false, true])('session (asynchronous storage: %s)', (async) => {
 
     expect(await pending).toBeNull()
     expect(session.isLoggedIn()).toBe(false)
+  })
+
+  it('does not bring back a session another tab logged out of during a refresh', async () => {
+    const { storage, values } = memoryStorage({ [REFRESH_TOKEN_KEY]: 'refresh-1' }, { async })
+    const server = pendingRefresh()
+    const session = createSession(storage, server.refresh)
+    await session.ready
+
+    const pending = session.getAccessToken()
+    await server.started()
+    // The storage event of that logout has not arrived yet.
+    values.delete(REFRESH_TOKEN_KEY)
+    server.answer({ status: 'refreshed', tokens: tokenPair(2) })
+
+    expect(await pending).toBeNull()
+    expect(session.isLoggedIn()).toBe(false)
+    expect(values.has(REFRESH_TOKEN_KEY)).toBe(false)
+  })
+
+  it('does not bring back a session logged out in another tab once reloaded', async () => {
+    const { storage, values } = memoryStorage({ [REFRESH_TOKEN_KEY]: 'refresh-1' }, { async })
+    const server = pendingRefresh()
+    const session = createSession(storage, server.refresh)
+    await session.ready
+
+    const pending = session.getAccessToken()
+    await server.started()
+    values.delete(REFRESH_TOKEN_KEY)
+    await session.reload()
+    server.answer({ status: 'refreshed', tokens: tokenPair(2) })
+
+    expect(await pending).toBeNull()
+    expect(session.isLoggedIn()).toBe(false)
+    expect(values.has(REFRESH_TOKEN_KEY)).toBe(false)
+  })
+
+  it('keeps the session another tab logged into when a late refresh is rejected', async () => {
+    const { storage, values } = memoryStorage({ [REFRESH_TOKEN_KEY]: 'refresh-1' }, { async })
+    const server = pendingRefresh()
+    const session = createSession(storage, server.refresh)
+    await session.ready
+
+    const pending = session.getAccessToken()
+    await server.started()
+    values.set(REFRESH_TOKEN_KEY, 'other-1')
+    await session.reload()
+    server.answer({ status: 'rejected' })
+
+    expect(await pending).toBeNull()
+    expect(session.isLoggedIn()).toBe(true)
+    expect(values.get(REFRESH_TOKEN_KEY)).toBe('other-1')
+  })
+
+  it('never sends the same refresh token from two tabs', async () => {
+    const { storage, values } = memoryStorage({ [REFRESH_TOKEN_KEY]: 'refresh-1' }, { async })
+    // The server rotates the token and rejects a reused one.
+    let current = 1
+    const refresh = vi.fn<Refresh>(async (token) => {
+      await Promise.resolve()
+      if (token !== `refresh-${current}`) return { status: 'rejected' }
+      current += 1
+      return { status: 'refreshed', tokens: tokenPair(current) }
+    })
+    const lock = mutex()
+    const tabs = [
+      createSession(storage, refresh, { lock }),
+      createSession(storage, refresh, { lock }),
+    ]
+    await Promise.all(tabs.map((tab) => tab.ready))
+
+    const tokens = await Promise.all(tabs.map((tab) => tab.getAccessToken()))
+
+    expect(tokens).toEqual(['access-2', 'access-3'])
+    expect(refresh.mock.calls).toEqual([['refresh-1'], ['refresh-2']])
+    expect(values.get(REFRESH_TOKEN_KEY)).toBe('refresh-3')
+  })
+
+  it('reload with `ended` shows the logout even if the storage holds the next session', async () => {
+    const { storage, values } = memoryStorage({ [REFRESH_TOKEN_KEY]: 'refresh-1' }, { async })
+    const session = createSession(storage, refreshWith())
+    await session.ready
+    const seen: string[] = []
+    session.subscribe(() => seen.push(session.getStatus()))
+
+    values.set(REFRESH_TOKEN_KEY, 'other-1')
+    await session.reload({ ended: true })
+
+    expect(seen).toEqual(['loggedOut', 'loggedIn'])
+    expect(session.getRefreshToken()).toBe('other-1')
   })
 
   it('reload forgets the access token and reads the storage again', async () => {

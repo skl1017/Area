@@ -12,6 +12,11 @@
     "title": "This workflow needs an update",
     "description": "A step it uses changed in the catalog. Check the steps marked in error, then save: it can then be enabled or tested again."
   },
+  "outdated": {
+    "title": "Version {{version}} was saved elsewhere",
+    "description": "Your changes start from version {{base}}. Saving them replaces version {{version}}.",
+    "load": "Discard my changes and load version {{version}}"
+  },
   "toolbar": {
     "save": "Save",
     "test": "Test",

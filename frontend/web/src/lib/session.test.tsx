@@ -1,6 +1,8 @@
+import type { QueryClient } from '@tanstack/react-query'
 import { act, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '@/api/client'
+import { connectionsQuery } from '@/api/connections'
 import i18n from '@/i18n'
 import {
   clearSession,
@@ -111,5 +113,57 @@ describe('authenticated routes', () => {
     act(() => clearSession())
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
+  })
+
+  const CONNECTIONS = {
+    ...CATALOG,
+    'GET /api/v1/connections': () => json({ items: [] }),
+  }
+
+  // Keys of the queries removed from the cache: a page that stays reloads
+  // its data at once, so the cache alone does not show it was emptied.
+  function watchRemovals(queryClient: QueryClient) {
+    const removed: unknown[] = []
+    queryClient.getQueryCache().subscribe((event) => {
+      if (event.type === 'removed') removed.push(event.query.queryKey)
+    })
+    return removed
+  }
+
+  it('forgets the cached data of the account when its token is rejected', async () => {
+    saveTokens(tokenPair())
+    mockApi(CONNECTIONS)
+    const { queryClient } = await renderApp('/connections')
+    expect(queryClient.getQueryData(connectionsQuery().queryKey)).toBeDefined()
+    const removed = watchRemovals(queryClient)
+
+    mockApi({ ...CONNECTIONS, 'GET /api/v1/workflows': () => problem(401, 'UNAUTHORIZED') })
+    await act(() => client().catch(() => {}))
+
+    expect(isLoggedIn()).toBe(false)
+    expect(removed).toContainEqual(connectionsQuery().queryKey)
+  })
+
+  it('forgets the cached data when another tab switched accounts', async () => {
+    saveTokens(tokenPair())
+    mockApi(CONNECTIONS)
+    const { queryClient } = await renderApp('/connections')
+    const removed = watchRemovals(queryClient)
+
+    // The other tab logged out, then in as someone else, before this tab
+    // handled the first storage event.
+    localStorage.setItem('area.refreshToken', 'other-1')
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: 'area.refreshToken',
+          oldValue: 'refresh-1',
+          newValue: null,
+        }),
+      )
+    })
+
+    expect(removed).toContainEqual(connectionsQuery().queryKey)
+    expect(isLoggedIn()).toBe(true)
   })
 })

@@ -3,12 +3,12 @@
 import {
   exchangeOidcCode as exchangeOidcCodeWith,
   login as loginWith,
-  logout as logoutWith,
   meQueryOptions,
   type OidcStart,
   oidcStartUrl as oidcStartUrlWith,
   register as registerWith,
   resendVerification as resendVerificationWith,
+  revokeRefreshToken as revokeRefreshTokenWith,
   verifyEmail,
 } from '@area/shared/api/auth'
 import type {
@@ -63,9 +63,17 @@ export function login(body: LoginInput): Promise<void> {
   return loginWith(api, body)
 }
 
-// Ends the local session at once, then revokes the refresh token.
-export function logout(): Promise<void> {
-  return logoutWith(api)
+// Ends the local session at once, whatever the network, and returns the
+// refresh token left to revoke (null when there was no session).
+export function endSession(): string | null {
+  const refreshToken = api.session.getRefreshToken()
+  void api.session.clear()
+  return refreshToken
+}
+
+// Revokes a refresh token and its family on the server (always 204).
+export function revokeRefreshToken(refreshToken: string): Promise<void> {
+  return revokeRefreshTokenWith(api, { refreshToken })
 }
 
 // Where the browser navigates to start a Google (OIDC) login.

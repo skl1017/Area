@@ -103,7 +103,7 @@ const NODE_TYPES = { step: StepNodeView }
 
 export default function WorkflowCanvas() {
   const { t } = useTranslation()
-  const { draft, catalog, edit, selectedId, select, announce, focusLater } = useBuilder()
+  const { draft, catalog, edit, selectedId, select, announce, focusLater, locked } = useBuilder()
   const names = useStepNames()
   const [measured, setMeasured] = useState<Record<string, Size>>({})
   const [dragged, setDragged] = useState<Record<string, XYPosition>>({})
@@ -251,6 +251,8 @@ export default function WorkflowCanvas() {
           onNodeDragStop={(_, node) => commitPositions(new Map([[node.id, node.position]]))}
           onConnect={onConnect}
           onDelete={onDelete}
+          // Listens on the document: the locked (inert) wrapper does not stop it.
+          deleteKeyCode={locked ? null : 'Backspace'}
           isValidConnection={(connection) =>
             connectError(draft, {
               catalog,

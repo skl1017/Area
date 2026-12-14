@@ -6,6 +6,8 @@ import type { Position } from '@area/shared/api/types'
 import {
   type CatalogIndex,
   type Draft,
+  descendantsOf,
+  findNode,
   type OutlineStep,
   outline,
   updateNode,
@@ -62,6 +64,32 @@ export function withPositions(draft: Draft, catalog: CatalogIndex): Draft {
         : updateNode(next, node.id, (n) => ({ ...n, position: positions.get(n.id) })),
     draft,
   )
+}
+
+// Places a step just inserted among saved positions, where its automatic one
+// could fall on another step: it takes the place of the step it now leads to,
+// which moves down with everything after it (to the left too under a new
+// condition, onto its `true` branch). At the end of a chain it goes below the
+// step before it. Without saved positions, the automatic layout does it all.
+export function makeRoom(draft: Draft, nodeId: string): Draft {
+  const incoming = draft.edges.find((edge) => edge.to === nodeId)
+  const outgoing = draft.edges.find((edge) => edge.from === nodeId)
+  const next = outgoing ? findNode(draft, outgoing.to)?.position : undefined
+  const previous = incoming ? findNode(draft, incoming.from)?.position : undefined
+  const side = { true: -COLUMN / 2, false: COLUMN / 2 }
+  const dx = incoming?.branch ? side[incoming.branch] : 0
+  const position = next ?? (previous && { x: previous.x + dx, y: previous.y + ROW })
+  if (!position) return draft
+  const shift = outgoing?.branch ? side[outgoing.branch] : 0
+  const after = new Set(descendantsOf(draft.edges, nodeId))
+  return {
+    ...draft,
+    nodes: draft.nodes.map((node) => {
+      if (node.id === nodeId) return { ...node, position }
+      if (!next || !after.has(node.id) || !node.position) return node
+      return { ...node, position: { x: node.position.x + shift, y: node.position.y + ROW } }
+    }),
+  }
 }
 
 // Forgets every saved position: the canvas lays the steps out again.

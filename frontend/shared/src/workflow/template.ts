@@ -9,6 +9,8 @@ const IDENT = '[A-Za-z_][A-Za-z0-9_]*'
 const SPACE = '[ \\t\\r\\n]*'
 const REFERENCE = new RegExp(`^${SPACE}(${IDENT})\\.(${IDENT}(?:\\.${IDENT})*)${SPACE}$`)
 const KEY = new RegExp(`^${IDENT}$`)
+// The start of a reference, whether or not the rest of the template parses.
+const REFERENCE_HEAD = new RegExp(`\\{\\{${SPACE}(${IDENT})\\.`, 'g')
 
 export type TemplateReference = { nodeId: string; path: string }
 
@@ -74,6 +76,11 @@ export function templateReferences(template: string): TemplateReference[] {
   const parsed = parseTemplate(template)
   if (!parsed.ok) return []
   return parsed.parts.flatMap((part) => ('reference' in part ? [part.reference] : []))
+}
+
+// The node ids a text names, even in a template still being typed.
+export function referencedNodeIds(text: string): string[] {
+  return [...text.matchAll(REFERENCE_HEAD)].flatMap(([, id]) => (id ? [id] : []))
 }
 
 // The first error of a template, or null: syntax, then each reference must

@@ -1,4 +1,5 @@
-import { Link, type LinkComponentProps, useNavigate } from '@tanstack/react-router'
+import { Link, type LinkComponentProps, useNavigate, useRouter } from '@tanstack/react-router'
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { Button } from '@/components/ui/button'
@@ -16,12 +17,23 @@ export function AppHeader() {
   const { t } = useTranslation()
   const loggedIn = useIsLoggedIn()
   const navigate = useNavigate()
+  const router = useRouter()
   const logout = useLogout()
+  const stopWaiting = useRef<(() => void) | null>(null)
+  useEffect(() => () => stopWaiting.current?.(), [])
 
+  // Leaves for the login page first, so that a page holding unsaved changes
+  // (the builder's leave guard) can ask: the session only ends once the
+  // navigation goes ahead, before the login page's guard runs. Staying on the
+  // page keeps the session.
   function logOut() {
-    // The session is cleared before the request leaves: navigating right
-    // away cannot bring the user back to a protected page.
-    logout.mutate()
+    stopWaiting.current?.()
+    const stop = router.subscribe('onBeforeNavigate', ({ toLocation }) => {
+      stop()
+      if (stopWaiting.current === stop) stopWaiting.current = null
+      if (toLocation.pathname === '/login') logout()
+    })
+    stopWaiting.current = stop
     void navigate({ to: '/login' })
   }
 

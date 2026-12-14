@@ -1,5 +1,5 @@
 // run-service calls needed to follow a test run, bound to the web clients.
-import { runKeys, runQueryOptions, streamRunEvents } from '@area/shared/api/runs'
+import { isRunFinished, runKeys, runQueryOptions, streamRunEvents } from '@area/shared/api/runs'
 import { queryOptions } from '@tanstack/react-query'
 import { api } from '@/api/client'
 
@@ -9,11 +9,21 @@ export function runQuery(runId: string) {
   return runQueryOptions(api, runId)
 }
 
+// The stream ended while the run was not finished: the server closes it 10 s
+// after the run became terminal, even if a step is still pending.
+export class RunStreamEndedEarlyError extends Error {
+  constructor(runId: string) {
+    super(`The event stream of run ${runId} ended before the run was finished`)
+    this.name = 'RunStreamEndedEarlyError'
+  }
+}
+
 // Follows a run live (GET /runs/{runId}/events, read with fetch so the Bearer
 // token stays in a header): each state of the run is written into the cache
 // of runQuery, which components read. Resolves once the server ends the
 // stream, after reading the run once more, since the stream may end before a
-// late step event. If the stream fails, the caller polls runQuery instead.
+// late step event. If the stream fails, or ends on a run still not finished,
+// it fails and the caller polls runQuery instead.
 export function runEventsQuery(runId: string) {
   const run = runQuery(runId)
   return queryOptions({
@@ -26,7 +36,8 @@ export function runEventsQuery(runId: string) {
         signal,
         onRun: (next) => client.setQueryData(run.queryKey, next),
       })
-      await client.fetchQuery({ ...run, staleTime: 0 })
+      const last = await client.fetchQuery({ ...run, staleTime: 0 })
+      if (!isRunFinished(last)) throw new RunStreamEndedEarlyError(runId)
       return true
     },
     // The run answers 404 for a moment after the test is queued.

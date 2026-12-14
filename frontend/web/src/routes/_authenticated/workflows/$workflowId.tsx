@@ -14,7 +14,8 @@ export const Route = createFileRoute('/_authenticated/workflows/$workflowId')({
     // The account pickers show a skeleton until the connections arrive.
     void queryClient.prefetchQuery(connectionsQuery())
     await Promise.all([
-      queryClient.ensureQueryData(workflowQuery(workflowId)),
+      // Never a cached copy: the editor saves over the latest version.
+      queryClient.fetchQuery({ ...workflowQuery(workflowId), staleTime: 0 }),
       queryClient.ensureQueryData(catalogQuery()),
       // Without translations the builder shows ids: not a reason to fail.
       queryClient

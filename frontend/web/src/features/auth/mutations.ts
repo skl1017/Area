@@ -1,8 +1,8 @@
 // Writes of the auth feature. Their errors are shown inline by the forms
 // (FormAlert, focused) rather than in a toast: the user is looking at the
 // form, and a toast would announce the same message twice.
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { login, logout, register, resendVerification } from '@/api/auth'
+import { useMutation } from '@tanstack/react-query'
+import { endSession, login, register, resendVerification, revokeRefreshToken } from '@/api/auth'
 import { startGoogleLogin } from '@/features/auth/google-login'
 
 export function useRegister() {
@@ -36,17 +36,17 @@ export function useStartGoogleLogin() {
   })
 }
 
-// Clears the local session at once, then revokes the refresh token. A failed
-// revocation only leaves a token that nobody holds any more. The cache holds
-// the previous user's data: it goes with the session.
-export function useLogout() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: () => {
-      const revoked = logout()
-      queryClient.clear()
-      return revoked
-    },
+// Returns the logout: the local session ends at once, even offline (the root
+// route then clears the cache), and the refresh token is revoked by a
+// mutation, which waits for the network if needed. A failed revocation only
+// leaves a token that nobody holds any more.
+export function useLogout(): () => void {
+  const { mutate } = useMutation({
+    mutationFn: revokeRefreshToken,
     onError: (error) => console.error('Revoking the refresh token failed', error),
   })
+  return () => {
+    const refreshToken = endSession()
+    if (refreshToken !== null) mutate(refreshToken)
+  }
 }

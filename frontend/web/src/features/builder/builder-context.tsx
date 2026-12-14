@@ -19,6 +19,8 @@ export type BuilderContextValue = {
   draft: Draft
   catalog: CatalogIndex
   label: CatalogLabel
+  // True while a save is in flight: the draft must not change.
+  locked: boolean
   // Undefined while they load.
   connections: readonly Connection[] | undefined
   // The issues to show: the client's once a save was tried, the server's always.

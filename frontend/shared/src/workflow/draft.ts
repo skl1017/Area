@@ -13,6 +13,7 @@ import type {
   WorkflowInput,
 } from '../api/types'
 import { TRIGGER_ID } from './graph'
+import { referencedNodeIds } from './template'
 
 export type DraftNode = {
   // `trigger` for the trigger, otherwise a NodeId (`^[a-z][a-z0-9_]{0,63}$`).
@@ -101,9 +102,19 @@ export function isNodeId(value: string): boolean {
   return NODE_ID.test(value) && value !== TRIGGER_ID
 }
 
-// A free id `<prefix>_<n>`, `n` counting from 1.
+function referencesIn(value: unknown): string[] {
+  if (typeof value === 'string') return referencedNodeIds(value)
+  if (typeof value !== 'object' || value === null) return []
+  return Object.values(value).flatMap(referencesIn)
+}
+
+// A free id `<prefix>_<n>`, `n` counting from 1. An id a config still refers to
+// is not free: the new step would capture the reference to a removed one.
 export function nextNodeId(draft: Draft, prefix = 'node'): string {
-  const taken = new Set(draft.nodes.map((node) => node.id))
+  const taken = new Set([
+    ...draft.nodes.map((node) => node.id),
+    ...draft.nodes.flatMap((node) => referencesIn(node.config)),
+  ])
   for (let n = 1; ; n++) {
     const id = `${prefix}_${n}`
     if (!taken.has(id)) return id

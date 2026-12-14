@@ -13,12 +13,13 @@ import {
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { CircleAlertIcon } from 'lucide-react'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { catalogQuery, indexCatalog } from '@/api/catalog'
 import { connectionsQuery } from '@/api/connections'
 import { workflowQuery } from '@/api/workflows'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PageHeader } from '@/components/ui-kit/page-header'
 import { CanvasSkeleton } from '@/components/ui-kit/skeletons'
@@ -95,9 +96,11 @@ function WorkflowBuilder({ workflow }: { workflow: Workflow | undefined }) {
   const label = useCatalogLabels()
   const save = useSaveWorkflow()
 
-  const [defaults, setDefaults] = useState<Draft>(() =>
-    workflow ? fromWorkflow(workflow) : emptyDraft(),
-  )
+  // The saved draft the form started from, and its version.
+  const [base, setBase] = useState(() => ({
+    draft: workflow ? fromWorkflow(workflow) : emptyDraft(),
+    version: workflow?.version,
+  }))
   const [serverIssues, setServerIssues] = useState<WorkflowIssue[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [pickerTarget, setPickerTarget] = useState<PickerTarget | null>(null)
@@ -109,7 +112,7 @@ function WorkflowBuilder({ workflow }: { workflow: Workflow | undefined }) {
   const rules = { catalog, ...(connections ? { connections } : {}) }
 
   const form = useBuilderForm({
-    defaults,
+    defaults: base.draft,
     canSave: (draft) => validateDraft(draft, rules).length === 0,
     onSave: (draft) => {
       const prepared = withPositions(draft, catalog)
@@ -119,10 +122,7 @@ function WorkflowBuilder({ workflow }: { workflow: Workflow | undefined }) {
         { ...(workflow ? { workflowId: workflow.id } : {}), input: sent.input },
         {
           onSuccess: (saved) => {
-            setServerIssues([])
-            const next = fromWorkflow(saved)
-            setDefaults(next)
-            form.reset(next)
+            startFrom(saved)
             if (!workflow) {
               void navigate({
                 to: '/workflows/$workflowId',
@@ -141,8 +141,32 @@ function WorkflowBuilder({ workflow }: { workflow: Workflow | undefined }) {
     onInvalid: () => setFocusTarget('builder-issues'),
   })
 
+  // Replaces the draft with a saved version of the workflow.
+  const startFrom = useCallback(
+    (saved: Workflow) => {
+      const next = fromWorkflow(saved)
+      setServerIssues([])
+      setBase({ draft: next, version: saved.version })
+      form.reset(next)
+    },
+    [form],
+  )
+
   const draft = useDraft(form)
   const hasChanges = useHasChanges(form)
+  // A version saved elsewhere arrived with a refetch. Our own save puts its
+  // version in the cache before it is done, so it does not count.
+  const newer =
+    !save.isPending && base.version !== undefined && (workflow?.version ?? 0) > base.version
+      ? workflow
+      : undefined
+
+  // An untouched draft follows it; a changed one waits for the user to choose.
+  useEffect(() => {
+    if (!newer || hasChanges) return
+    setPickerTarget(null)
+    startFrom(newer)
+  }, [newer, hasChanges, startFrom])
   const attempted = useSaveAttempted(form)
   const clientList = validateDraft(draft, rules)
   const clientIssues = indexIssues(clientList)
@@ -165,6 +189,7 @@ function WorkflowBuilder({ workflow }: { workflow: Workflow | undefined }) {
     draft,
     catalog,
     label,
+    locked: save.isPending,
     connections,
     issues,
     clientIssues,
@@ -228,7 +253,7 @@ function WorkflowBuilder({ workflow }: { workflow: Workflow | undefined }) {
       <PageHeader
         title={title}
         description={
-          workflow ? t('builder.version', { version: workflow.version }) : t('builder.intro')
+          workflow ? t('builder.version', { version: base.version }) : t('builder.intro')
         }
         actions={
           <BuilderToolbar
@@ -250,12 +275,38 @@ function WorkflowBuilder({ workflow }: { workflow: Workflow | undefined }) {
           <AlertDescription>{t('builder.needsUpdate.description')}</AlertDescription>
         </Alert>
       )}
+      {newer && hasChanges && (
+        <Alert>
+          <CircleAlertIcon aria-hidden="true" />
+          <AlertTitle>{t('builder.outdated.title', { version: newer.version })}</AlertTitle>
+          <AlertDescription className="flex flex-col items-start gap-2">
+            <p>
+              {t('builder.outdated.description', { base: base.version, version: newer.version })}
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setPickerTarget(null)
+                startFrom(newer)
+              }}
+            >
+              {t('builder.outdated.load', { version: newer.version })}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
       <IssueSummary ref={summaryRef} />
-      <NameField />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
-        <div className="min-w-0">{steps}</div>
-        <StepPanel />
-      </div>
+      {/* Locked while saving: the saved version replaces the draft, so an edit
+          made meanwhile would be lost. `inert` also covers the canvas. */}
+      <fieldset disabled={save.isPending} inert={save.isPending} className="contents">
+        <NameField />
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
+          <div className="min-w-0">{steps}</div>
+          {/* Remounted on a new base: inputs that keep their own text reread it. */}
+          <StepPanel key={base.version} />
+        </div>
+      </fieldset>
       {runId && <TestRunPanel test={test} />}
       <p role="status" className="sr-only">
         {announcement}

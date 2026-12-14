@@ -107,6 +107,23 @@ describe('draft', () => {
   })
 })
 
+describe('node ids', () => {
+  const referring = (config: Draft['nodes'][number]['config']): Draft => ({
+    ...emptyDraft(),
+    nodes: [{ id: 'node_2', type: 't', config }],
+  })
+
+  it('does not reuse the id a removed step is still referred to by', () => {
+    expect(nextNodeId(referring({ body: 'See {{ node_1.url }}' }))).toBe('node_3')
+  })
+
+  it('reads references in nested values and in templates still being typed', () => {
+    const draft = referring({ list: ['{{node_1.a}}'], nested: { body: '{{ node_3.url' } })
+
+    expect(nextNodeId(draft)).toBe('node_4')
+  })
+})
+
 describe('graph', () => {
   const edges = [
     { from: 'trigger', to: 'a' },

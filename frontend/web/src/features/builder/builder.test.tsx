@@ -7,7 +7,7 @@ import type {
   Workflow,
   WorkflowInput,
 } from '@area/shared/api/types'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
@@ -397,6 +397,41 @@ describe('list mode', () => {
     expect(body.edges).toHaveLength(2)
   })
 
+  it('makes room for a step inserted between steps that have a position', async () => {
+    const column = workflow()
+    column.nodes = column.nodes.map((node, i) => ({
+      ...node,
+      position: { x: 0, y: 140 * (i + 1) },
+    }))
+    const requests = serve({
+      [`GET /api/v1/workflows/${WORKFLOW_ID}`]: () => json(column),
+      [`PUT /api/v1/workflows/${WORKFLOW_ID}`]: async (request) =>
+        json(saved((await request.json()) as WorkflowInput, { version: 3 })),
+    })
+    await renderApp(`/workflows/${WORKFLOW_ID}`)
+    const u = user()
+
+    await u.click(
+      screen.getByRole('button', { name: 'Add a step after “Comment on issue (node_1)”' }),
+    )
+    await chooseInPicker('Comment on issue')
+    await u.type(screen.getByLabelText('Repository (required)'), 'acme/api')
+    await u.type(screen.getByLabelText('Issue number (required)'), '7')
+    await u.type(screen.getByLabelText('Comment (required)'), 'between')
+    await u.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() =>
+      expect(lastBody(requests, 'PUT', `/api/v1/workflows/${WORKFLOW_ID}`)).toBeDefined(),
+    )
+    const body = lastBody(requests, 'PUT', `/api/v1/workflows/${WORKFLOW_ID}`) as WorkflowInput
+    expect(Object.fromEntries(body.nodes.map((n) => [n.id, n.position?.y]))).toEqual({
+      node_1: 140,
+      node_4: 280,
+      node_2: 420,
+      node_3: 560,
+    })
+  })
+
   it('refuses to save an incomplete workflow and lists the problems', async () => {
     const requests = serve()
     await renderApp('/workflows/new')
@@ -596,6 +631,100 @@ describe('saved workflow', () => {
     expect(within(panel).getByText(/read every second/)).toBeInTheDocument()
   })
 
+  it('locks the editor while a save is in flight', async () => {
+    let release = () => {}
+    const pending = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    serve({
+      [`GET /api/v1/workflows/${WORKFLOW_ID}`]: () => json(workflow()),
+      [`PUT /api/v1/workflows/${WORKFLOW_ID}`]: async (request) => {
+        const input = (await request.json()) as WorkflowInput
+        await pending
+        return json(saved(input, { version: 3 }))
+      },
+    })
+    await renderApp(`/workflows/${WORKFLOW_ID}`)
+    const u = user()
+    const name = screen.getByLabelText(/Name of the workflow/)
+
+    await u.type(name, ' v2')
+    await u.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(name).toBeDisabled())
+    expect(
+      screen.getByRole('button', { name: 'Remove “Comment on issue (node_1)”' }),
+    ).toBeDisabled()
+    expect(name.closest('[inert]')).not.toBeNull()
+    await u.type(name, ' lost')
+    expect(name).toHaveValue('Triage v2')
+
+    release()
+    await waitFor(() => expect(name).toBeEnabled())
+    expect(name.closest('[inert]')).toBeNull()
+    expect(screen.queryByText(/was saved elsewhere/)).not.toBeInTheDocument()
+  })
+
+  it('waits for the latest version before opening a cached workflow', async () => {
+    serve({
+      [`GET /api/v1/workflows/${WORKFLOW_ID}`]: () =>
+        json(workflow({ version: 5, name: 'Latest' })),
+    })
+    const { router, queryClient } = await renderApp('/workflows/new')
+    queryClient.setQueryData(['workflows', 'detail', WORKFLOW_ID], workflow(), { updatedAt: 0 })
+    const seen: string[] = []
+    const observer = new MutationObserver(() => {
+      const field = screen.queryByLabelText(/Name of the workflow/)
+      if (field instanceof HTMLInputElement) seen.push(field.value)
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+
+    await router.navigate({ to: '/workflows/$workflowId', params: { workflowId: WORKFLOW_ID } })
+
+    await screen.findByDisplayValue('Latest')
+    observer.disconnect()
+    expect(seen).not.toContain('Triage')
+  })
+
+  it('follows a newer version while the draft is untouched', async () => {
+    serve({ [`GET /api/v1/workflows/${WORKFLOW_ID}`]: () => json(workflow()) })
+    const { queryClient } = await renderApp(`/workflows/${WORKFLOW_ID}`)
+
+    act(() => {
+      queryClient.setQueryData(
+        ['workflows', 'detail', WORKFLOW_ID],
+        workflow({ version: 3, name: 'Renamed elsewhere' }),
+      )
+    })
+
+    expect(await screen.findByDisplayValue('Renamed elsewhere')).toBeInTheDocument()
+    expect(screen.getByText('Version 3')).toBeInTheDocument()
+    expect(screen.queryByText(/was saved elsewhere/)).not.toBeInTheDocument()
+  })
+
+  it('keeps a changed draft when a newer version arrives, and says so', async () => {
+    serve({ [`GET /api/v1/workflows/${WORKFLOW_ID}`]: () => json(workflow()) })
+    const { queryClient } = await renderApp(`/workflows/${WORKFLOW_ID}`)
+    const u = user()
+    const name = screen.getByLabelText(/Name of the workflow/)
+
+    await u.type(name, ' mine')
+    act(() => {
+      queryClient.setQueryData(
+        ['workflows', 'detail', WORKFLOW_ID],
+        workflow({ version: 3, name: 'Renamed elsewhere' }),
+      )
+    })
+
+    expect(await screen.findByText('Version 3 was saved elsewhere')).toBeInTheDocument()
+    expect(name).toHaveValue('Triage mine')
+    expect(screen.getByText('Version 2')).toBeInTheDocument()
+
+    await u.click(screen.getByRole('button', { name: 'Discard my changes and load version 3' }))
+    expect(name).toHaveValue('Renamed elsewhere')
+    expect(screen.queryByText(/was saved elsewhere/)).not.toBeInTheDocument()
+  })
+
   it('asks before leaving with unsaved changes', async () => {
     serve({ [`GET /api/v1/workflows/${WORKFLOW_ID}`]: () => json(workflow()) })
     const { router } = await renderApp(`/workflows/${WORKFLOW_ID}`)
@@ -615,6 +744,42 @@ describe('saved workflow', () => {
 })
 
 describe('graph mode', () => {
+  it('does not delete the selected step while a save is in flight', async () => {
+    let release = () => {}
+    const pending = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    serve({
+      [`GET /api/v1/workflows/${WORKFLOW_ID}`]: () => json(workflow()),
+      [`PUT /api/v1/workflows/${WORKFLOW_ID}`]: async (request) => {
+        const input = (await request.json()) as WorkflowInput
+        await pending
+        return json(saved(input, { version: 3 }))
+      },
+    })
+    await renderApp(`/workflows/${WORKFLOW_ID}`)
+    const u = user()
+    const graph = await screen.findByRole('tabpanel', { name: 'Graph' })
+    await waitFor(() => expect(graph.querySelector('.react-flow__node')).not.toBeNull())
+    const steps = () => within(graph).queryAllByText('Comment on issue')
+
+    fireEvent.click(within(graph).getAllByText('Comment on issue')[0] as HTMLElement)
+    await u.type(screen.getByLabelText(/Name of the workflow/), ' v2')
+    await u.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.getByLabelText(/Name of the workflow/)).toBeDisabled())
+    await u.keyboard('{Backspace>}')
+    await u.keyboard('{/Backspace}')
+
+    expect(steps()).toHaveLength(3)
+    release()
+    await waitFor(() => expect(screen.getByLabelText(/Name of the workflow/)).toBeEnabled())
+
+    // The same key does delete it once the save is over.
+    await u.keyboard('{Backspace>}')
+    await waitFor(() => expect(steps()).toHaveLength(2))
+    await u.keyboard('{/Backspace}')
+  })
+
   it('loads the canvas on demand on a large screen and keeps the list one tab away', async () => {
     serve({ [`GET /api/v1/workflows/${WORKFLOW_ID}`]: () => json(workflow()) })
     await renderApp(`/workflows/${WORKFLOW_ID}`)

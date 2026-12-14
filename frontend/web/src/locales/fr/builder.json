@@ -12,6 +12,11 @@
     "title": "Ce workflow doit être mis à jour",
     "description": "Une étape qu'il utilise a changé dans le catalogue. Vérifiez les étapes en erreur, puis enregistrez : il pourra de nouveau être activé ou testé."
   },
+  "outdated": {
+    "title": "La version {{version}} a été enregistrée ailleurs",
+    "description": "Vos modifications partent de la version {{base}}. Les enregistrer remplace la version {{version}}.",
+    "load": "Abandonner mes modifications et charger la version {{version}}"
+  },
   "toolbar": {
     "save": "Enregistrer",
     "test": "Tester",
