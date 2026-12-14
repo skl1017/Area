@@ -4,5 +4,19 @@
     "empty": "Aucun service disponible pour le moment.",
     "loading": "Chargement des services",
     "retry": "Réessayer"
+  },
+  "app": {
+    "loading": "Chargement de l'application"
+  },
+  "server": {
+    "title": "Adresse du serveur",
+    "label": "Adresse du serveur",
+    "hint": "Adresse de la passerelle AREA, par exemple http://10.0.2.2 pour l'émulateur.",
+    "invalid": "Saisissez une adresse commençant par http:// ou https://.",
+    "unreachable": "Aucun serveur AREA ne répond à cette adresse. Vérifiez-la et que le serveur tourne.",
+    "checking": "Vérification…",
+    "save": "Enregistrer",
+    "open": "Serveur",
+    "openLabel": "Changer l'adresse du serveur"
   }
 }

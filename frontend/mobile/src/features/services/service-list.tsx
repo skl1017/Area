@@ -8,7 +8,7 @@ import { errorKey, isApiError } from '@area/shared/api/problem'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { FlatList, View } from 'react-native'
-import { api } from '@/api/client'
+import { useApi } from '@/api/provider'
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
 import { CardListSkeleton } from '@/components/ui-kit/skeletons'
@@ -16,6 +16,7 @@ import { language } from '@/i18n'
 
 export function ServiceList() {
   const { t } = useTranslation()
+  const { api } = useApi()
   const services = useQuery({ ...catalogQueryOptions(api), select: supportedServices })
   const labels = useQuery(catalogTranslationsQueryOptions(api, language))
   const error = services.error ?? labels.error
