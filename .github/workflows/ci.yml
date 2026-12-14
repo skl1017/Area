@@ -129,3 +129,38 @@ jobs:
       - name: Tear down
         if: always()
         run: docker compose down -v
+
+  # Type check, unit tests, lint and format check for the frontend workspaces
+  # (shared, web, mobile). `typecheck` regenerates the API clients from
+  # doc/api/v0 through its `pre` script, so the tests run on generated code.
+  frontend:
+    name: Frontend (shared, web, mobile)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Type check
+        working-directory: frontend
+        run: npm run typecheck
+
+      - name: Test
+        working-directory: frontend
+        run: npm test
+
+      - name: Lint
+        working-directory: frontend
+        run: npm run lint
+
+      - name: Format check
+        working-directory: frontend
+        run: npm run format:check

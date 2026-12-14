@@ -356,7 +356,7 @@ describe('list mode', () => {
     expect(body.edges).toHaveLength(5)
     // Every step keeps a position, so the graph looks the same when reopened.
     expect([body.trigger, ...body.nodes].every((n) => n.position)).toBe(true)
-  })
+  }, 15_000) // heavy UI test, slower when workspaces run in parallel on CI
 
   it('moves and removes steps with the keyboard, keeping the chain linked', async () => {
     const requests = serve({
