@@ -3,6 +3,7 @@ package github
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -11,6 +12,30 @@ import (
 
 	sharednode "github.com/rayan-ouer/Area/backend/shared-node"
 )
+
+type pollCursor struct {
+	ETag string `json:"etag"`
+	Last int    `json:"last"`
+}
+
+func parsePollCursor(cursor string) (pollCursor, error) {
+	if cursor == "" {
+		return pollCursor{}, nil
+	}
+	var cur pollCursor
+	if err := json.Unmarshal([]byte(cursor), &cur); err != nil {
+		return pollCursor{}, sharednode.NewError(sharednode.CodeInvalidInput, "invalid poll cursor", false)
+	}
+	return cur, nil
+}
+
+func encodePollCursor(cur pollCursor) (string, error) {
+	b, err := json.Marshal(cur)
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
+}
 
 // Service is the GitHub OAuth2 integration in the catalog.
 var Service = sharednode.Service{ID: "github", Auth: sharednode.AuthOAuth2}
