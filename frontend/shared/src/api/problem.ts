@@ -51,6 +51,7 @@ export async function send<Data>(call: () => Promise<Result<Data>>): Promise<Dat
   try {
     result = await call()
   } catch (cause) {
+    console.error('API call failed before any answer', cause)
     throw new ApiError(null, { cause })
   }
   const { data, error, response } = result

@@ -1,43 +1,40 @@
 import '@/i18n'
 import '../../global.css'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { Stack } from 'expo-router'
+import { SplashScreen, Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
-import { type ReactNode, useEffect, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { ApiProvider, useApi } from '@/api/provider'
 import { useSessionStatus } from '@/auth/use-session-status'
-import { CardListSkeleton } from '@/components/ui-kit/skeletons'
-import { queryClient, watchAppFocus } from '@/lib/query-client'
+import { queryClient } from '@/lib/query-client'
 
-function BootScreen() {
-  const { t } = useTranslation()
-  return <CardListSkeleton label={t('app.loading')} />
-}
+void SplashScreen.preventAutoHideAsync()
 
-// Shows the boot screen until the stored session has been read once. Later
-// address changes create a new session: the navigation stays mounted.
-function SessionBoot({ children }: { children: ReactNode }) {
+function RootNavigator() {
   const { session } = useApi()
   const status = useSessionStatus(session)
-  const [booted, setBooted] = useState(false)
 
-  useEffect(() => {
-    if (status !== 'loading') setBooted(true)
-  }, [status])
+  if (status === 'loading') return null
 
-  return booted ? children : <BootScreen />
+  const loggedIn = status === 'loggedIn'
+
+  return (
+    <Stack>
+      <Stack.Screen name="server" />
+      <Stack.Protected guard={loggedIn} redirectTo="login">
+        <Stack.Screen name="(app)" options={{ headerShown: false }} />
+      </Stack.Protected>
+      <Stack.Protected guard={!loggedIn}>
+        <Stack.Screen name="login" />
+      </Stack.Protected>
+    </Stack>
+  )
 }
 
 export default function RootLayout() {
-  useEffect(() => watchAppFocus(), [])
-
   return (
     <QueryClientProvider client={queryClient}>
-      <ApiProvider fallback={<BootScreen />}>
-        <SessionBoot>
-          <Stack />
-        </SessionBoot>
+      <ApiProvider fallback={null}>
+        <RootNavigator />
       </ApiProvider>
       <StatusBar style="auto" />
     </QueryClientProvider>

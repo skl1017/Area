@@ -4,17 +4,11 @@
 import { createRefresh } from '@area/shared/api/auth'
 import { type ApiClients, createApiClients } from '@area/shared/api/client'
 import { createSession, type Session } from '@area/shared/session'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { deleteItemAsync, getItemAsync, setItemAsync } from 'expo-secure-store'
-import {
-  createContext,
-  type ReactNode,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-} from 'react'
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo } from 'react'
+import { bindSessionSplash } from '@/auth/session-splash'
+import { mobileKeys } from '@/lib/mobile-keys'
 import { loadServerUrl, saveServerUrl } from '@/lib/server-url'
 
 export type ApiContextValue = {
@@ -50,32 +44,30 @@ type ApiProviderProps = {
 
 export function ApiProvider({ children, fallback }: ApiProviderProps) {
   const queryClient = useQueryClient()
-  const [serverUrl, setServerUrlState] = useState<string | null>(null)
+  const serverUrlQuery = useQuery({
+    queryKey: mobileKeys.serverUrl,
+    queryFn: loadServerUrl,
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: Number.POSITIVE_INFINITY,
+  })
 
-  useEffect(() => {
-    let active = true
-    void loadServerUrl().then((url) => {
-      if (active) setServerUrlState(url)
-    })
-    return () => {
-      active = false
-    }
-  }, [])
-
-  // Rebuilt only when the address changes: the session reads the storage as soon as it exists.
   const connection = useMemo(
-    () => (serverUrl === null ? null : createConnection(serverUrl)),
-    [serverUrl],
+    () => (serverUrlQuery.data !== undefined ? createConnection(serverUrlQuery.data) : null),
+    [serverUrlQuery.data],
   )
+
+  // Subscription lifecycle only: splash hides when session.ready completes.
+  useEffect(() => {
+    if (connection === null) return
+    return bindSessionSplash(connection.session)
+  }, [connection])
 
   const setServerUrl = useCallback(
     async (nextUrl: string) => {
-      // The old session's tokens belong to the old server: they go first, then
-      // the cache, so that nothing fetched from the old server stays on screen.
       if (connection) await connection.session.clear()
       queryClient.clear()
       await saveServerUrl(nextUrl)
-      setServerUrlState(nextUrl)
+      queryClient.setQueryData(mobileKeys.serverUrl, nextUrl)
     },
     [connection, queryClient],
   )
@@ -91,7 +83,7 @@ export function ApiProvider({ children, fallback }: ApiProviderProps) {
     [connection, setServerUrl],
   )
 
-  if (value === null) return fallback
+  if (serverUrlQuery.isPending || value === null) return fallback
   return <ApiContext.Provider value={value}>{children}</ApiContext.Provider>
 }
 

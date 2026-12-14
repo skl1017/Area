@@ -1,9 +1,19 @@
 {
+  "nav": {
+    "workflows": "Workflows",
+    "services": "Services",
+    "settings": "Réglages"
+  },
+  "settings": {
+    "title": "Réglages"
+  },
   "services": {
     "title": "Services disponibles",
     "empty": "Aucun service disponible pour le moment.",
     "loading": "Chargement des services",
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "open": "Services",
+    "openLabel": "Afficher les services"
   },
   "app": {
     "loading": "Chargement de l'application"
@@ -18,5 +28,71 @@
     "save": "Enregistrer",
     "open": "Serveur",
     "openLabel": "Changer l'adresse du serveur"
+  },
+  "auth": {
+    "login": {
+      "title": "Connexion",
+      "submit": "Se connecter",
+      "submitting": "Connexion en cours…",
+      "server": "Adresse du serveur",
+      "serverCurrent": "Serveur : {{url}}"
+    },
+    "logout": {
+      "button": "Se déconnecter",
+      "label": "Se déconnecter d'AREA"
+    }
+  },
+  "workflows": {
+    "title": "Workflows",
+    "empty": "Aucun workflow pour le moment. Créez-en un depuis le client web.",
+    "loading": "Chargement des workflows",
+    "retry": "Réessayer",
+    "enableSwitch": "Activer {{name}}",
+    "openLabel": "Afficher les runs de {{name}}",
+    "state": {
+      "enabled": "Activé",
+      "disabled": "Désactivé",
+      "needsUpdate": "À mettre à jour"
+    },
+    "needsUpdateError": "Ce workflow doit être mis à jour. Ouvrez-le depuis le client web et enregistrez-le à nouveau."
+  },
+  "runs": {
+    "title": "Runs",
+    "empty": "Aucun run pour le moment.",
+    "loading": "Chargement des runs",
+    "loadingRun": "Chargement du run",
+    "retry": "Réessayer",
+    "openLabel": "Afficher le run",
+    "live": "Le run se met à jour seul jusqu'à sa fin.",
+    "mode": {
+      "live": "Événement",
+      "test": "Test"
+    },
+    "status": {
+      "queued": "En file",
+      "running": "En cours",
+      "succeeded": "Réussi",
+      "failed": "Échoué",
+      "cancelled": "Annulé"
+    },
+    "stepStatus": {
+      "pending": "En attente",
+      "running": "En cours",
+      "succeeded": "Réussi",
+      "failed": "Échoué",
+      "skipped": "Ignoré"
+    },
+    "createdAt": "Créé le",
+    "startedAt": "Démarré le",
+    "finishedAt": "Terminé le",
+    "duration": "Durée",
+    "runError": "Erreur {{code}} : {{message}}",
+    "steps": "Étapes",
+    "attempt": "Tentative {{attempt}}",
+    "inputs": "Entrées",
+    "outputs": "Sorties",
+    "stepError": "Erreur {{code}} : {{message}}",
+    "truncated": "Certaines données étaient trop volumineuses et ont été coupées.",
+    "noStep": "Ce run n'a encore aucune étape."
   }
 }
