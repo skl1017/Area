@@ -1,0 +1,23 @@
+{
+  "common": {
+    "retry": "Réessayer"
+  },
+  "home": {
+    "title": "AREA",
+    "server": "Serveur : {{url}}",
+    "changeServer": "Changer de serveur",
+    "services": "Services disponibles",
+    "service": "{{name}} : {{actions}} action(s), {{reactions}} réaction(s)",
+    "empty": "Aucun service annoncé pour l'instant.",
+    "loading": "Chargement des services",
+    "error": "Impossible de joindre le serveur."
+  },
+  "server": {
+    "title": "Serveur",
+    "label": "Adresse du serveur",
+    "hint": "Sur l'émulateur Android, l'ordinateur est http://10.0.2.2. Sur un téléphone, utilisez l'adresse IP de l'ordinateur sur le réseau local.",
+    "submit": "Se connecter au serveur",
+    "invalid": "Adresse invalide : elle doit commencer par http:// ou https://.",
+    "unreachable": "Aucun serveur AREA ne répond à cette adresse."
+  }
+}

@@ -15,7 +15,7 @@ Suite d'automatisation inspirée d'IFTTT / Zapier : un serveur d'application en 
 | `backend/shared-node` | `area-nodes` : seule implémentation des nodes | Go |
 | `backend/postgres` | script d'init : une base et un utilisateur par service | |
 | `frontend/web` | client web | React, Vite, TypeScript |
-| `frontend/mobile` | client Android | Kotlin Multiplatform (M3) |
+| `frontend/mobile` | client Android | Expo (React Native + TypeScript, ADR 0010) |
 | `gateway` | configuration Traefik | |
 
 Chaque service a son `Dockerfile` et son `docker-compose.yml`, inclus par le `docker-compose.yml` racine.

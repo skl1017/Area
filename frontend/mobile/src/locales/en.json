@@ -1,0 +1,23 @@
+{
+  "common": {
+    "retry": "Try again"
+  },
+  "home": {
+    "title": "AREA",
+    "server": "Server: {{url}}",
+    "changeServer": "Change server",
+    "services": "Available services",
+    "service": "{{name}}: {{actions}} action(s), {{reactions}} reaction(s)",
+    "empty": "No service announced yet.",
+    "loading": "Loading services",
+    "error": "Cannot reach the server."
+  },
+  "server": {
+    "title": "Server",
+    "label": "Server address",
+    "hint": "On the Android emulator, the computer is http://10.0.2.2. On a phone, use the computer's IP address on the local network.",
+    "submit": "Connect to the server",
+    "invalid": "Invalid address: it must start with http:// or https://.",
+    "unreachable": "No AREA server answers at this address."
+  }
+}
