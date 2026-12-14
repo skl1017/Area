@@ -61,7 +61,7 @@ Toute la logique commune avec le web est dans `frontend/shared` : ne pas la ré�
 
 ## Ce qui reste
 
-- **Login** e-mail et mot de passe (`login`, `loginSchema`), inscription, et garde des écrans protégés avec `Stack.Protected` selon `session.getStatus()` (`loading` tant que le stockage sécurisé n'est pas lu).
+- **Inscription** (`register`, `verifyEmail`) : le login e-mail et mot de passe est fait (`src/app/login.tsx`, garde de `src/app/(app)/_layout.tsx`).
 - **OIDC** : `createPkce` (avec `expo-crypto`), `oidcStartUrl`, ouverture par `expo-web-browser` / `expo-auth-session`, retour sur `area://auth/callback`, puis `exchangeOidcCode`.
 - **Connexions** aux services : `authorizeConnection`, retour sur `area://connections/callback`.
 - **Workflows** : liste, activation et désactivation.
