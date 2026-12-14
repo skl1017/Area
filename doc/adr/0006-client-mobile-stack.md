@@ -1,7 +1,7 @@
 # ADR 0006 : Stack du client Android : Kotlin Multiplatform
 
 - **Date** : 2026-12-01
-- **Statut** : Proposé
+- **Statut** : Remplacé par 0010 (proposé)
 - **Décideurs** : rayan-ouer, Valtyyy, aludnier, skl1017
 - **Détail** : `doc/spikes/kmp-mobile/` (spike KMP)
 
