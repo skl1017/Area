@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "AREA",
+    "slug": "area-mobile",
+    "version": "0.0.0",
+    "orientation": "portrait",
+    "scheme": "area",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "com.area.mobile"
+    },
+    "ios": {
+      "bundleIdentifier": "com.area.mobile"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-localization",
+      ["expo-build-properties", { "android": { "usesCleartextTraffic": true } }]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

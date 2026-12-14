@@ -1,6 +1,10 @@
 *
 !doc/api/
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/shared/
 !frontend/web/
-frontend/web/node_modules
+!frontend/mobile/package.json
+**/node_modules
 frontend/web/dist
-frontend/web/src/api/generated
+frontend/shared/src/api/generated

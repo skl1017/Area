@@ -1,0 +1,49 @@
+{
+  "name": "@area/shared",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./api/generated/auth": "./src/api/generated/auth.ts",
+    "./api/generated/connector": "./src/api/generated/connector.ts",
+    "./api/generated/run": "./src/api/generated/run.ts",
+    "./api/generated/workflow": "./src/api/generated/workflow.ts",
+    "./api/types": "./src/api/types.ts",
+    "./api/problem": "./src/api/problem.ts",
+    "./api/client": "./src/api/client.ts",
+    "./api/auth": "./src/api/auth.ts",
+    "./api/catalog": "./src/api/catalog.ts",
+    "./api/connections": "./src/api/connections.ts",
+    "./api/workflows": "./src/api/workflows.ts",
+    "./api/runs": "./src/api/runs.ts",
+    "./session": "./src/session.ts",
+    "./workflow": "./src/workflow/index.ts",
+    "./validation": "./src/validation/index.ts",
+    "./i18n": "./src/i18n/index.ts"
+  },
+  "scripts": {
+    "generate": "node scripts/generate-api.mjs",
+    "pretypecheck": "npm run generate",
+    "typecheck": "tsc -p tsconfig.json",
+    "pretest": "npm run generate",
+    "test": "vitest run",
+    "lint": "biome lint --error-on-warnings .",
+    "format": "biome check --write .",
+    "format:check": "biome check --linter-enabled=false ."
+  },
+  "dependencies": {
+    "openapi-fetch": "^0.17.0",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "@tanstack/react-query": "^5.108.4"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "@tanstack/react-query": "^5.108.4",
+    "openapi-typescript": "^7.13.0",
+    "react": "19.3.0",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

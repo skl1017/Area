@@ -1,0 +1,181 @@
+{
+  "newTitle": "New workflow",
+  "editTitle": "Edit the workflow",
+  "intro": "Choose a trigger, an optional condition, then the reactions to run.",
+  "version": "Version {{version}}",
+  "views": {
+    "label": "Display of the steps",
+    "graph": "Graph",
+    "list": "List"
+  },
+  "needsUpdate": {
+    "title": "This workflow needs an update",
+    "description": "A step it uses changed in the catalog. Check the steps marked in error, then save: it can then be enabled or tested again."
+  },
+  "outdated": {
+    "title": "Version {{version}} was saved elsewhere",
+    "description": "Your changes start from version {{base}}. Saving them replaces version {{version}}.",
+    "load": "Discard my changes and load version {{version}}"
+  },
+  "toolbar": {
+    "save": "Save",
+    "test": "Test",
+    "enabled": "Enabled",
+    "saveFirst": "Save the workflow to test it.",
+    "unsaved": "Save your changes to test them.",
+    "needsUpdate": "Save the workflow again to test it."
+  },
+  "toast": {
+    "saved": "“{{name}}” saved (version {{version}})."
+  },
+  "name": {
+    "label": "Name of the workflow",
+    "hint": "{{max}} characters at most."
+  },
+  "list": {
+    "title": "Steps",
+    "noTrigger": "No trigger yet",
+    "noTriggerHint": "A workflow starts with a trigger: the event that runs it.",
+    "looseTitle": "Steps not linked",
+    "looseHint": "These steps never run: attach each one after another step.",
+    "edit": "Edit",
+    "moveUp": "Move “{{name}}” up",
+    "moveDown": "Move “{{name}}” down",
+    "addAfter": "Add a step after “{{name}}”",
+    "remove": "Remove “{{name}}”",
+    "emptyBranch": "No step yet.",
+    "addToBranch": "Add a step: {{branch}}",
+    "cannotAttach": "No step can lead to this one without breaking a rule.",
+    "attachAfter": "Attach after",
+    "attachSlot": "{{name}} ({{id}})",
+    "attachSlotBranch": "{{name}} ({{id}}), {{branch}}",
+    "attach": "Attach",
+    "stepName": "{{name}} ({{id}})",
+    "editStep": "Edit {{name}}"
+  },
+  "actions": {
+    "chooseTrigger": "Choose a trigger",
+    "changeTrigger": "Change the trigger",
+    "addStep": "Add a step",
+    "addAfter": "Add a step after",
+    "addIfTrue": "Add a step if true",
+    "addIfFalse": "Add a step if false",
+    "remove": "Remove the step"
+  },
+  "branch": {
+    "true": "If true",
+    "false": "If false"
+  },
+  "kind": {
+    "trigger": "Trigger",
+    "condition": "Condition",
+    "reaction": "Reaction"
+  },
+  "issues": {
+    "title_one": "{{count}} problem prevents saving",
+    "title_other": "{{count}} problems prevent saving",
+    "count_one": "{{count}} problem",
+    "count_other": "{{count}} problems",
+    "step_one": "{{name}}: {{count}} problem",
+    "step_other": "{{name}}: {{count}} problems"
+  },
+  "status": {
+    "queued": "Queued",
+    "pending": "Waiting",
+    "running": "Running",
+    "succeeded": "Succeeded",
+    "failed": "Failed",
+    "cancelled": "Cancelled",
+    "skipped": "Skipped"
+  },
+  "announce": {
+    "added": "“{{name}}” added. Its settings follow.",
+    "removed": "“{{name}}” removed.",
+    "movedUp": "“{{name}}” moved up.",
+    "movedDown": "“{{name}}” moved down.",
+    "attached": "“{{name}}” attached.",
+    "linked": "“{{from}}” now leads to “{{to}}”."
+  },
+  "picker": {
+    "triggerTitle": "Choose a trigger",
+    "stepTitle": "Choose a step",
+    "empty": "The catalog offers no step here.",
+    "conditionBlocked": "A workflow has one condition at most, never inside a branch."
+  },
+  "references": {
+    "insert": "Insert a value",
+    "insertInto": "Insert a value from an earlier step into “{{field}}”",
+    "search": "Search the values of earlier steps",
+    "noMatch": "No value matches."
+  },
+  "fields": {
+    "required": "(required)",
+    "choose": "Choose…",
+    "hint": {
+      "number": "A number.",
+      "boolean": "true or false.",
+      "datetime": "A date and time, for example 2026-12-14T10:00:00Z.",
+      "url": "A web address.",
+      "email": "An e-mail address.",
+      "keys": "Names separated by commas, for example priority, team. Later steps can use each one.",
+      "templatable": "Can contain values from earlier steps.",
+      "secret": "Hidden in the run history."
+    }
+  },
+  "connection": {
+    "label": "Account",
+    "hint": "The {{service}} account this step acts with.",
+    "none": "No {{service}} account is connected yet.",
+    "manage": "Manage your connections",
+    "paused": "{{account}} (to reconnect)",
+    "missingScopes": "{{account}} (missing permissions)",
+    "pausedHint": "This account must be connected again: the workflow cannot run with it."
+  },
+  "editor": {
+    "close": "Close the settings",
+    "problems": "Problems with this step",
+    "unknownType": "“{{type}}” is no longer in the catalog. Remove this step or replace it.",
+    "unusedTitle": "Values this step no longer uses",
+    "dropValue": "Remove “{{key}}”"
+  },
+  "panel": {
+    "label": "Step settings",
+    "empty": "Select a step to edit its settings."
+  },
+  "test": {
+    "title": "Test run",
+    "runStatus": "Run:",
+    "waiting": "The test is queued…",
+    "duration": "{{ms}} ms",
+    "polling": "Live updates are unavailable: the state is read every second.",
+    "runError": "The run stopped: {{code}}, {{message}}",
+    "stepError": "{{code}}: {{message}}"
+  },
+  "leave": {
+    "title": "Leave without saving?",
+    "description": "Your changes to this workflow will be lost.",
+    "confirm": "Leave"
+  },
+  "canvas": {
+    "hint": "Drag from the bottom of a step to the top of another one to link them. Select a link or a step and press Backspace to remove it.",
+    "tidy": "Tidy up",
+    "a11y": {
+      "node": "Press Enter or Space to select this step and edit its settings.",
+      "nodeKeyboard": "Press Enter or Space to select this step, then the arrow keys to move it.",
+      "moved": "Step moved {{direction}}. New position: x {{x}}, y {{y}}.",
+      "directions": {
+        "up": "up",
+        "down": "down",
+        "left": "left",
+        "right": "right"
+      },
+      "edge": "Press Enter or Space to select this link, then Backspace to remove it.",
+      "controls": "Zoom controls",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "fitView": "Fit the workflow to the view",
+      "interactive": "Lock or unlock the graph",
+      "handle": "Link point"
+    }
+  }
+}

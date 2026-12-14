@@ -10,14 +10,15 @@ GO_IMAGE := golang:1.27-alpine
 GO_MODULES := shared-node serviceauth hook worker
 
 UV_IMAGE := ghcr.io/astral-sh/uv:python3.14-bookworm-slim
-WEB_DIR := frontend/web
+# npm workspace of the clients: @area/shared, web and mobile, one lockfile.
+FRONTEND_DIR := frontend
 
 .PHONY: help test-go test-python test-rust lint lint-go lint-ts lint-rust lint-python lint-ruby lint-web \
 	fmt fmt-go fmt-ts fmt-rust fmt-python fmt-ruby fmt-web \
 	up dev down ps logs migration-run simulate-run
 
 help:
-	@echo "make lint | lint-{go,ts,rust,python,ruby,web}   check lint + format"
+	@echo "make lint | lint-{go,ts,rust,python,ruby,web}   check lint + format (web: shared, web, mobile)"
 	@echo "make fmt  | fmt-{go,ts,rust,python,ruby,web}    rewrite files in place"
 	@echo "make test-go                                   run the Go tests"
 	@echo "make test-python                               run the run-service tests on a throwaway PostgreSQL"
@@ -83,12 +84,12 @@ lint-python:
 lint-ruby:
 	docker build --target lint --progress=plain backend/workflow
 
-# The web client is owned by frontend/web (PR #230): skipped until it exists.
+# The clients (shared, web, mobile) form the frontend/ npm workspace: installed from its root.
 lint-web:
-	@if [ -f $(WEB_DIR)/package.json ]; then \
-		docker run --rm $(AS_USER) -v $(CURDIR)/$(WEB_DIR):/app -w /app node:24-alpine \
+	@if [ -f $(FRONTEND_DIR)/package.json ]; then \
+		docker run --rm $(AS_USER) -v $(CURDIR)/$(FRONTEND_DIR):/app -w /app node:24-alpine \
 			sh -c 'npm ci --no-audit --no-fund && npm run lint && npm run format:check'; \
-	else echo "==> $(WEB_DIR) absent, lint-web skipped"; fi
+	else echo "==> $(FRONTEND_DIR) absent, lint-web skipped"; fi
 
 ## Format (rewrite in place) ---------------------------------------------------
 
@@ -120,10 +121,10 @@ fmt-ruby:
 	docker run --rm $(AS_USER) -v $(CURDIR)/backend/workflow:/app -w /app area-workflow-dev bundle exec rubocop -A
 
 fmt-web:
-	@if [ -f $(WEB_DIR)/package.json ]; then \
-		docker run --rm $(AS_USER) -v $(CURDIR)/$(WEB_DIR):/app -w /app node:24-alpine \
+	@if [ -f $(FRONTEND_DIR)/package.json ]; then \
+		docker run --rm $(AS_USER) -v $(CURDIR)/$(FRONTEND_DIR):/app -w /app node:24-alpine \
 			sh -c 'npm ci --no-audit --no-fund && npm run format'; \
-	else echo "==> $(WEB_DIR) absent, fmt-web skipped"; fi
+	else echo "==> $(FRONTEND_DIR) absent, fmt-web skipped"; fi
 
 ## Stack -----------------------------------------------------------------------
 

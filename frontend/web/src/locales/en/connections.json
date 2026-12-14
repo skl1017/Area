@@ -1,0 +1,30 @@
+{
+  "title": "Connections",
+  "intro": "Connect your accounts so your workflows can act on your behalf.",
+  "empty": "No service to connect for now.",
+  "connect": "Connect {{service}}",
+  "connecting": "Redirecting…",
+  "notConnected": "No account connected.",
+  "active": "Connected",
+  "paused": "Access lost",
+  "pausedHint": "AREA can no longer access this account, so the workflows that use it are paused. Reconnect it.",
+  "reconnect": "Reconnect",
+  "reconnectLabel": "Reconnect the {{service}} account {{account}}",
+  "disconnect": "Disconnect",
+  "disconnectLabel": "Disconnect the {{service}} account {{account}}",
+  "confirmDisconnect": {
+    "title": "Disconnect this account?",
+    "description": "The {{service}} account {{account}} will be removed from AREA. Workflows that use it will stop triggering."
+  },
+  "disconnected": "Account disconnected.",
+  "callback": {
+    "title": "Service connection",
+    "connected": "Your account is connected.",
+    "back": "Back to connections",
+    "errors": {
+      "access_denied": "You refused access. Nothing was connected.",
+      "missing_scopes": "Not every requested permission was granted. Try again and accept them.",
+      "server_error": "The connection failed. Try again later."
+    }
+  }
+}

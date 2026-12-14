@@ -14,8 +14,9 @@ Suite d'automatisation inspirée d'IFTTT / Zapier : un serveur d'application en 
 | `backend/worker` | exécution des nodes | Go |
 | `backend/shared-node` | `area-nodes` : seule implémentation des nodes | Go |
 | `backend/postgres` | script d'init : une base et un utilisateur par service | |
-| `frontend/web` | client web | React, Vite, TypeScript |
-| `frontend/mobile` | client Android | Kotlin Multiplatform (M3) |
+| `frontend/shared` | logique commune aux deux clients (`@area/shared`) : client API, requêtes, session, i18n | TypeScript |
+| `frontend/web` | client web ([README](frontend/web/README.md)) | React, Vite, TypeScript, TanStack |
+| `frontend/mobile` | client Android ([README](frontend/mobile/README.md)) | Expo (React Native, TypeScript) |
 | `gateway` | configuration Traefik | |
 
 Chaque service a son `Dockerfile` et son `docker-compose.yml`, inclus par le `docker-compose.yml` racine.
@@ -55,14 +56,15 @@ Aucune toolchain locale n'est nécessaire : tout tourne dans Docker.
 
 ```sh
 make lint          # tous les langages (c'est aussi ce que lance la CI)
-make lint-go       # ou lint-ts, lint-rust, lint-python, lint-ruby, lint-web
+make lint-go       # ou lint-ts, lint-rust, lint-python, lint-ruby, lint-web (shared, web, mobile)
 make fmt           # reformate les fichiers en place
 ```
 
 | Langage | Linter | Formatter |
 |---|---|---|
 | Go | golangci-lint v2 | gofmt, goimports (via golangci-lint) |
-| TypeScript | oxlint, tsc | Prettier |
+| TypeScript (auth) | oxlint, tsc | Prettier |
+| TypeScript (clients) | Biome | Biome |
 | Rust | clippy (`-D warnings`) | rustfmt |
 | Python | ruff | ruff format |
 | Ruby | RuboCop (rails-omakase) | RuboCop |
