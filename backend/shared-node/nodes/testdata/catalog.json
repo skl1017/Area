@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0",
-  "catalogHash": "sha256:6ce63dbf0e6b329f86160a95a0ecca59aee034272b954ddd3bc8462850c07042",
+  "catalogHash": "sha256:a68e32673f2e81deac36e76f12598575618ac2514e8f28a031e120463beb9b2d",
   "services": [
     {
       "id": "core",
@@ -148,6 +148,75 @@
           ]
         },
         {
+          "type": "github.create_issue",
+          "kind": "reaction",
+          "version": 1,
+          "cardinality": "one",
+          "requires": {
+            "connection": "github",
+            "scopes": [
+              "repo"
+            ]
+          },
+          "nameKey": "github.create_issue.name",
+          "descriptionKey": "github.create_issue.description",
+          "inputs": [
+            {
+              "key": "repo",
+              "type": "string",
+              "required": true,
+              "templatable": true,
+              "secret": false,
+              "labelKey": "github.create_issue.repo",
+              "hasOptions": false
+            },
+            {
+              "key": "title",
+              "type": "string",
+              "required": true,
+              "templatable": true,
+              "secret": false,
+              "labelKey": "github.create_issue.title",
+              "hasOptions": false
+            },
+            {
+              "key": "body",
+              "type": "string",
+              "required": false,
+              "templatable": true,
+              "secret": false,
+              "labelKey": "github.create_issue.body",
+              "hasOptions": false
+            },
+            {
+              "key": "labels",
+              "type": "string",
+              "required": false,
+              "templatable": true,
+              "secret": false,
+              "labelKey": "github.create_issue.labels",
+              "hasOptions": false
+            }
+          ],
+          "outputs": [
+            {
+              "key": "id",
+              "type": "number",
+              "labelKey": "github.create_issue.id"
+            },
+            {
+              "key": "number",
+              "type": "number",
+              "labelKey": "github.create_issue.number"
+            },
+            {
+              "key": "url",
+              "type": "url",
+              "labelKey": "github.create_issue.url"
+            }
+          ]
+        },
+        {
           "type": "github.issue_opened",
           "kind": "trigger",
           "version": 1,
@@ -211,6 +280,83 @@
               "key": "createdAt",
               "type": "datetime",
               "labelKey": "github.issue_opened.createdAt"
+            }
+          ]
+        },
+        {
+          "type": "github.pull_request_opened",
+          "kind": "trigger",
+          "version": 1,
+          "cardinality": "one",
+          "requires": {
+            "connection": "github",
+            "scopes": [
+              "repo"
+            ]
+          },
+          "nameKey": "github.pull_request_opened.name",
+          "descriptionKey": "github.pull_request_opened.description",
+          "inputs": [
+            {
+              "key": "repo",
+              "type": "string",
+              "required": true,
+              "templatable": false,
+              "secret": false,
+              "labelKey": "github.pull_request_opened.repo",
+              "hasOptions": false
+            }
+          ],
+          "outputs": [
+            {
+              "key": "id",
+              "type": "number",
+              "labelKey": "github.pull_request_opened.id"
+            },
+            {
+              "key": "number",
+              "type": "number",
+              "labelKey": "github.pull_request_opened.number"
+            },
+            {
+              "key": "title",
+              "type": "string",
+              "labelKey": "github.pull_request_opened.title"
+            },
+            {
+              "key": "body",
+              "type": "string",
+              "labelKey": "github.pull_request_opened.body"
+            },
+            {
+              "key": "url",
+              "type": "url",
+              "labelKey": "github.pull_request_opened.url"
+            },
+            {
+              "key": "author",
+              "type": "string",
+              "labelKey": "github.pull_request_opened.author"
+            },
+            {
+              "key": "baseBranch",
+              "type": "string",
+              "labelKey": "github.pull_request_opened.baseBranch"
+            },
+            {
+              "key": "headBranch",
+              "type": "string",
+              "labelKey": "github.pull_request_opened.headBranch"
+            },
+            {
+              "key": "draft",
+              "type": "boolean",
+              "labelKey": "github.pull_request_opened.draft"
+            },
+            {
+              "key": "createdAt",
+              "type": "datetime",
+              "labelKey": "github.pull_request_opened.createdAt"
             }
           ]
         }

@@ -2,7 +2,6 @@ package github
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
@@ -28,11 +27,6 @@ type IssueOpenedEvent struct {
 	Author    string    `json:"author" area:"label=github.issue_opened.author"`
 	Labels    []string  `json:"labels" area:"label=github.issue_opened.labels"`
 	CreatedAt time.Time `json:"createdAt" area:"label=github.issue_opened.createdAt"`
-}
-
-type issueOpenedCursor struct {
-	ETag string `json:"etag"`
-	Last int    `json:"last"`
 }
 
 type IssueOpened struct {
@@ -66,7 +60,7 @@ func (t IssueOpened) Poll(ctx context.Context, config IssueOpenedConfig, cursor 
 	if err != nil {
 		return nil, "", err
 	}
-	cur, err := parseIssueOpenedCursor(cursor)
+	cur, err := parsePollCursor(cursor)
 	if err != nil {
 		return nil, "", err
 	}
@@ -111,11 +105,11 @@ func (t IssueOpened) Poll(ctx context.Context, config IssueOpenedConfig, cursor 
 		}
 	}
 
-	next := issueOpenedCursor{ETag: etag, Last: maxSeen}
+	next := pollCursor{ETag: etag, Last: maxSeen}
 	if etag == "" {
 		next.ETag = cur.ETag
 	}
-	nextCursor, err := encodeIssueOpenedCursor(next)
+	nextCursor, err := encodePollCursor(next)
 	if err != nil {
 		return nil, "", err
 	}
@@ -159,23 +153,4 @@ func issueToEvent(issue *gogithub.Issue) IssueOpenedEvent {
 		Labels:    labels,
 		CreatedAt: issue.GetCreatedAt().Time,
 	}
-}
-
-func parseIssueOpenedCursor(cursor string) (issueOpenedCursor, error) {
-	if cursor == "" {
-		return issueOpenedCursor{}, nil
-	}
-	var cur issueOpenedCursor
-	if err := json.Unmarshal([]byte(cursor), &cur); err != nil {
-		return issueOpenedCursor{}, sharednode.NewError(sharednode.CodeInvalidInput, "invalid poll cursor", false)
-	}
-	return cur, nil
-}
-
-func encodeIssueOpenedCursor(cur issueOpenedCursor) (string, error) {
-	b, err := json.Marshal(cur)
-	if err != nil {
-		return "", err
-	}
-	return string(b), nil
 }

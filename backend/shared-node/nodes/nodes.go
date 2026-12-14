@@ -23,7 +23,9 @@ func Registry() (*sharednode.Registry, error) {
 	r.AddService(github.Service)
 	sharednode.Register(r, core.NewCondition)
 	sharednode.RegisterTrigger(r, github.NewIssueOpened)
+	sharednode.RegisterTrigger(r, github.NewPullRequestOpened)
 	sharednode.Register(r, github.NewCommentIssue)
+	sharednode.Register(r, github.NewCreateIssue)
 
 	translations, err := Translations()
 	if err != nil {
