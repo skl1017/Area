@@ -24,6 +24,8 @@
   "actions": {
     "test": "Test",
     "testName": "Test {{name}}",
+    "runs": "Runs",
+    "runsName": "Runs of {{name}}",
     "editName": "Edit {{name}}",
     "deleteName": "Delete {{name}}",
     "openEditor": "Open editor"

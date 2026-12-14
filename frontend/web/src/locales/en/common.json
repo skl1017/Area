@@ -12,7 +12,8 @@
     "register": "Sign up",
     "logout": "Log out",
     "connections": "Connections",
-    "workflows": "Workflows"
+    "workflows": "Workflows",
+    "runs": "Runs"
   },
   "language": {
     "label": "Language",
@@ -35,6 +36,15 @@
     "delete": "Delete",
     "edit": "Edit",
     "retry": "Try again"
+  },
+  "status": {
+    "queued": "Queued",
+    "pending": "Waiting",
+    "running": "Running",
+    "succeeded": "Succeeded",
+    "failed": "Failed",
+    "cancelled": "Cancelled",
+    "skipped": "Skipped"
   },
   "pagination": {
     "label": "Pagination",

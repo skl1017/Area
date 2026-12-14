@@ -25,10 +25,11 @@ import { cn } from 'cn'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
+import { StatusBadge } from '@/components/ui-kit/status-badge'
 import { useBuilder, useStepNames } from '@/features/builder/builder-context'
 import { STEPS_HEADING_ID } from '@/features/builder/dom-ids'
 import { displayedPositions, withoutPositions } from '@/features/builder/layout'
-import { IssueBadge, KindLabel, StatusBadge } from '@/features/builder/step-badges'
+import { IssueBadge, KindLabel } from '@/features/builder/step-badges'
 
 type StepNode = Node<Record<string, never>, 'step'>
 

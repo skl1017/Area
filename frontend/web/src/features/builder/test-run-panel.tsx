@@ -2,14 +2,14 @@ import type { Run } from '@area/shared/api/types'
 import { useTranslation } from 'react-i18next'
 import { FormAlert } from '@/components/ui-kit/form-alert'
 import { TextSkeleton } from '@/components/ui-kit/skeletons'
+import { StatusBadge } from '@/components/ui-kit/status-badge'
 import { useStepNames } from '@/features/builder/builder-context'
 import { TEST_HEADING_ID } from '@/features/builder/dom-ids'
-import { StatusBadge } from '@/features/builder/step-badges'
-import type { TestRun } from '@/features/builder/use-test-run'
+import type { FollowedRun } from '@/hooks/use-follow-run'
 import { apiErrorMessage } from '@/lib/api-error'
 
 // The test run being followed, step by step, as the Worker reports it.
-export function TestRunPanel({ test }: { test: TestRun }) {
+export function TestRunPanel({ test }: { test: FollowedRun }) {
   const { t } = useTranslation()
   const { run, error } = test
 

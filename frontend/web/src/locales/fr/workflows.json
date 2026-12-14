@@ -24,6 +24,8 @@
   "actions": {
     "test": "Tester",
     "testName": "Tester {{name}}",
+    "runs": "Exécutions",
+    "runsName": "Exécutions de {{name}}",
     "editName": "Modifier {{name}}",
     "deleteName": "Supprimer {{name}}",
     "openEditor": "Ouvrir l'éditeur"

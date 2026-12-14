@@ -1,7 +1,7 @@
 // The parts of a workflow row, shared by the table columns and the mobile card.
 import type { WorkflowSummary } from '@area/shared/api/types'
 import { Link } from '@tanstack/react-router'
-import { FlaskConicalIcon, PencilIcon, Trash2Icon } from 'lucide-react'
+import { FlaskConicalIcon, HistoryIcon, PencilIcon, Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -9,17 +9,11 @@ import { Switch } from '@/components/ui/switch'
 import { PendingIcon } from '@/components/ui-kit/pending-icon'
 import { TextSkeleton } from '@/components/ui-kit/skeletons'
 import { useSetWorkflowEnabled, useTestWorkflow } from '@/features/workflows/mutations'
-import { useTriggerLabel } from '@/features/workflows/use-trigger-labels'
-import type { Language } from '@/i18n'
+import { useNodeLabel } from '@/hooks/use-node-labels'
 
 export function TriggerName({ type }: { type: string }) {
-  const label = useTriggerLabel(type)
+  const label = useNodeLabel(type)
   return label === null ? <TextSkeleton lines={1} /> : label
-}
-
-export function UpdatedAt({ date, language }: { date: string; language: Language }) {
-  const format = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' })
-  return <time dateTime={date}>{format.format(new Date(date))}</time>
 }
 
 // Enables or disables the workflow, and says in which state it is.
@@ -60,6 +54,7 @@ export function WorkflowActions({ workflow, onDelete, labelled = false }: Workfl
   const size = labelled ? 'sm' : 'icon-sm'
   const iconSlot = labelled ? 'inline-start' : undefined
   const testLabel = t('workflows.actions.testName', { name })
+  const runsLabel = t('workflows.actions.runsName', { name })
   const editLabel = t('workflows.actions.editName', { name })
   const deleteLabel = t('workflows.actions.deleteName', { name })
 
@@ -79,6 +74,12 @@ export function WorkflowActions({ workflow, onDelete, labelled = false }: Workfl
           <FlaskConicalIcon data-icon={iconSlot} aria-hidden="true" />
         )}
         {labelled && t('workflows.actions.test')}
+      </Button>
+      <Button asChild variant={variant} size={size}>
+        <Link to="/runs" search={{ workflowId }} aria-label={runsLabel} title={runsLabel}>
+          <HistoryIcon data-icon={iconSlot} aria-hidden="true" />
+          {labelled && t('workflows.actions.runs')}
+        </Link>
       </Button>
       <Button asChild variant={variant} size={size}>
         <Link

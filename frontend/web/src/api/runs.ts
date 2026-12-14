@@ -1,12 +1,43 @@
-// run-service calls needed to follow a test run, bound to the web clients.
-import { isRunFinished, runKeys, runQueryOptions, streamRunEvents } from '@area/shared/api/runs'
-import { queryOptions } from '@tanstack/react-query'
+// run-service, bound to the web clients.
+import { isApiError } from '@area/shared/api/problem'
+import {
+  isRunFinished,
+  isRunTerminal,
+  type RunListParams,
+  runKeys,
+  runListQueryOptions,
+  runQueryOptions,
+  streamRunEvents,
+} from '@area/shared/api/runs'
+import { keepPreviousData, queryOptions } from '@tanstack/react-query'
 import { api } from '@/api/client'
 
 export { isRunFinished, isRunTerminal, runKeys } from '@area/shared/api/runs'
 
+const LIST_POLL_INTERVAL_MS = 5_000
+
+export function runListQuery(params: RunListParams) {
+  return queryOptions({
+    ...runListQueryOptions(api, params),
+    placeholderData: keepPreviousData,
+    refetchInterval: (query) =>
+      query.state.data?.items.some((run) => !isRunTerminal(run.status))
+        ? LIST_POLL_INTERVAL_MS
+        : false,
+  })
+}
+
 export function runQuery(runId: string) {
   return runQueryOptions(api, runId)
+}
+
+// An existing run from the history: a 404 is final, unlike right after a test.
+export function runHistoryQuery(runId: string) {
+  return queryOptions({
+    ...runQuery(runId),
+    retry: (failureCount, error) =>
+      !(isApiError(error) && error.status === 404) && failureCount < 1,
+  })
 }
 
 // The stream ended while the run was not finished: the server closes it 10 s

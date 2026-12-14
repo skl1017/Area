@@ -20,9 +20,10 @@ import {
 } from '@/components/ui/empty'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { StatusBadge } from '@/components/ui-kit/status-badge'
 import { useBuilder, useStepNames } from '@/features/builder/builder-context'
 import { STEPS_HEADING_ID, stepControlId } from '@/features/builder/dom-ids'
-import { IssueBadge, KindLabel, StatusBadge } from '@/features/builder/step-badges'
+import { IssueBadge, KindLabel } from '@/features/builder/step-badges'
 import { useStepActions } from '@/features/builder/use-step-actions'
 
 // The workflow as nested lists, every edit a button: the mode that works

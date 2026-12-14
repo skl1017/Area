@@ -1,4 +1,4 @@
-// Trigger names come from the catalog and its translations. Rows read them
+// Node names come from the catalog and its translations. Rows read them
 // through this hook rather than through the columns: rebuilding the columns
 // when the catalog arrives would remount every cell and lose its state.
 import { useQuery } from '@tanstack/react-query'
@@ -15,9 +15,9 @@ function useCatalogNames() {
   return { catalog, translations }
 }
 
-// The label of a trigger type, or null while the catalog is loading. A type the
+// The label of a node type, or null while the catalog is loading. A type the
 // catalog does not cover (unavailable, node removed since) is returned as is.
-export function useTriggerLabel(type: string): string | null {
+export function useNodeLabel(type: string): string | null {
   const { catalog, translations } = useCatalogNames()
   if (catalog.isPending || translations.isPending) return null
   const nameKey = catalog.data && indexCatalog(catalog.data).get(type)?.node.nameKey
@@ -25,10 +25,10 @@ export function useTriggerLabel(type: string): string | null {
 }
 
 // Called once by the page, so a failure is logged once and not once per row.
-export function useTriggerLabelsErrorLog(): void {
+export function useNodeLabelsErrorLog(): void {
   const { catalog, translations } = useCatalogNames()
   const error = catalog.error ?? translations.error
   useEffect(() => {
-    if (error) console.error('Failed to load the trigger names', error)
+    if (error) console.error('Failed to load the node names', error)
   }, [error])
 }

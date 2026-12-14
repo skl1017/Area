@@ -79,15 +79,6 @@
     "step_one": "{{name}} : {{count}} problème",
     "step_other": "{{name}} : {{count}} problèmes"
   },
-  "status": {
-    "queued": "En file",
-    "pending": "En attente",
-    "running": "En cours",
-    "succeeded": "Réussi",
-    "failed": "Échoué",
-    "cancelled": "Annulé",
-    "skipped": "Ignoré"
-  },
   "announce": {
     "added": "« {{name}} » ajouté. Ses réglages suivent.",
     "removed": "« {{name}} » supprimé.",

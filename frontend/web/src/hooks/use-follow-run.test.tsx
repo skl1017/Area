@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useTestRun } from '@/features/builder/use-test-run'
+import { useFollowRun } from '@/hooks/use-follow-run'
 import { json, mockApi } from '@/test/api'
 
 const RUN_ID = '0193a6c4-0000-7000-8000-000000000001'
@@ -53,7 +53,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('useTestRun', () => {
+describe('useFollowRun', () => {
   it('polls the run when the stream ends before a pending step settles', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     // The server closes the stream 10 s after the run became terminal, even
@@ -64,7 +64,7 @@ describe('useTestRun', () => {
       [`GET /api/v1/runs/${RUN_ID}`]: () => json(answers.length > 1 ? answers.shift() : answers[0]),
     })
 
-    const { result } = renderHook(() => useTestRun(RUN_ID), { wrapper })
+    const { result } = renderHook(() => useFollowRun(RUN_ID), { wrapper })
 
     await waitFor(() => expect(result.current.run?.steps[0]?.status).toBe('succeeded'), {
       timeout: 4_000,

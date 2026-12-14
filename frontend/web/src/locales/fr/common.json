@@ -12,7 +12,8 @@
     "register": "Créer un compte",
     "logout": "Se déconnecter",
     "connections": "Connexions",
-    "workflows": "Workflows"
+    "workflows": "Workflows",
+    "runs": "Exécutions"
   },
   "language": {
     "label": "Langue",
@@ -35,6 +36,15 @@
     "delete": "Supprimer",
     "edit": "Modifier",
     "retry": "Réessayer"
+  },
+  "status": {
+    "queued": "En file",
+    "pending": "En attente",
+    "running": "En cours",
+    "succeeded": "Réussi",
+    "failed": "Échoué",
+    "cancelled": "Annulé",
+    "skipped": "Ignoré"
   },
   "pagination": {
     "label": "Pagination",

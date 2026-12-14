@@ -2,12 +2,8 @@ import type { WorkflowSummary } from '@area/shared/api/types'
 import { createColumnHelper, type TableOptions } from '@tanstack/react-table'
 import type { TFunction } from 'i18next'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import {
-  TriggerName,
-  UpdatedAt,
-  WorkflowActions,
-  WorkflowState,
-} from '@/features/workflows/workflow-cells'
+import { DateTime } from '@/components/ui-kit/date-time'
+import { TriggerName, WorkflowActions, WorkflowState } from '@/features/workflows/workflow-cells'
 import type { Language } from '@/i18n'
 
 const column = createColumnHelper<WorkflowSummary>()
@@ -40,7 +36,7 @@ export function createWorkflowColumns({
     column.accessor('version', { header: t('workflows.columns.version') }),
     column.accessor('updatedAt', {
       header: t('workflows.columns.updated'),
-      cell: ({ getValue }) => <UpdatedAt date={getValue()} language={language} />,
+      cell: ({ getValue }) => <DateTime date={getValue()} language={language} />,
     }),
     column.display({
       id: 'actions',
@@ -71,8 +67,7 @@ export function WorkflowMobileCard({ workflow, language, onDelete, t }: Workflow
         <p className="flex flex-wrap gap-x-3 text-muted-foreground">
           <span>{t('workflows.card.version', { version: workflow.version })}</span>
           <span>
-            {t('workflows.card.updated')}{' '}
-            <UpdatedAt date={workflow.updatedAt} language={language} />
+            {t('workflows.card.updated')} <DateTime date={workflow.updatedAt} language={language} />
           </span>
         </p>
         <WorkflowActions workflow={workflow} onDelete={onDelete} labelled />

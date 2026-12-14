@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { runKeys } from '@/api/runs'
 import {
   deleteWorkflow,
   disableWorkflow,
@@ -65,6 +66,7 @@ export function useSetWorkflowEnabled() {
 // Queues one run of the latest version with a sample event.
 export function useTestWorkflow() {
   const { t } = useTranslation()
+  const queryClient = useQueryClient()
   const onActionError = useWorkflowActionError()
 
   return useMutation({
@@ -73,6 +75,7 @@ export function useTestWorkflow() {
       toast.success(t('workflows.toast.testQueued'), {
         description: t('workflows.toast.runId', { runId }),
       })
+      void queryClient.invalidateQueries({ queryKey: runKeys.lists() })
     },
     onError: (error, workflowId) => {
       console.error('Failed to test the workflow', error)
