@@ -71,7 +71,7 @@ export function StepsList() {
       )}
 
       {last && !last.branches && (
-        <div className="pl-10 sm:pl-14">
+        <div className="sm:pl-14">
           <Button
             variant="outline"
             className="w-full border-2 border-dashed"
@@ -134,65 +134,82 @@ function StepItem({ step, number, looseHead = false }: StepItemProps) {
       exit={{ opacity: 0, scale: 0.96, transition: { duration: 0.15 } }}
       aria-label={fullName}
       className={cn(
+        // Phones: the number sits on a centred connector above a full-width
+        // card. From sm, it moves to a gutter with the line running down.
         number !== undefined &&
-          'grid grid-cols-[2rem_minmax(0,1fr)] gap-x-2 sm:grid-cols-[2.75rem_minmax(0,1fr)] sm:gap-x-3',
+          'flex flex-col items-center sm:grid sm:grid-cols-[2.75rem_minmax(0,1fr)] sm:items-stretch sm:gap-x-3',
       )}
     >
       {number !== undefined && (
         <span aria-hidden="true" className="flex flex-col items-center">
-          <span className="text-3xl leading-none font-extrabold tracking-tighter text-primary tabular-nums sm:text-4xl">
+          {number > 1 && <span className="mb-1.5 h-4 w-0.5 rounded-full bg-border sm:hidden" />}
+          <span className="mb-2 text-2xl leading-none font-extrabold tracking-tighter text-primary tabular-nums sm:mb-0 sm:text-4xl">
             {number}
           </span>
-          <span className="my-2 w-0.5 flex-1 rounded-full bg-border" />
+          <span className="my-2 hidden w-0.5 flex-1 rounded-full bg-border sm:block" />
         </span>
       )}
+      {/* A container: its inside follows the card's width, so a card nested
+        in a branch adapts as well as one on the main line. */}
       <div
         className={cn(
-          'flex flex-col gap-3 rounded-2xl border-2 border-transparent bg-card p-3 shadow-sheet sm:p-4 transition-[border-color,background-color,box-shadow] duration-200',
-          number !== undefined && 'mb-4',
+          '@container flex w-full min-w-0 flex-col gap-3 rounded-2xl border-2 border-transparent bg-card p-3 shadow-sheet sm:p-4 transition-[border-color,background-color,box-shadow] duration-200',
+          number !== undefined && 'sm:mb-4',
           selected && 'border-primary bg-primary-soft/40',
           issueCount > 0 && 'border-destructive',
         )}
       >
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex items-start gap-3">
           {serviceId && (
             <ServiceChip
               serviceId={serviceId}
               name={service}
-              className={cn(number === undefined && 'hidden sm:grid')}
+              className={cn('shrink-0', number === undefined && 'hidden @xs:grid')}
             />
           )}
-          <div className="flex min-w-0 flex-1 flex-col">
-            <h3 id={headingId} className="text-base font-bold tracking-tight break-words">
-              {name}
-            </h3>
-            <p className="text-sm break-words text-muted-foreground">
-              {service} <span className="font-mono text-xs">{step.id}</span>
-            </p>
+          {/* Narrow card: the badges go under the name instead of squeezing it. */}
+          <div className="flex min-w-0 flex-1 flex-col gap-x-3 gap-y-1.5 @sm:flex-row @sm:items-center">
+            <div className="flex min-w-0 flex-1 flex-col">
+              <h3
+                id={headingId}
+                className="text-base font-bold tracking-tight text-balance break-words"
+              >
+                {name}
+              </h3>
+              <p className="text-sm break-words text-muted-foreground">
+                {service} <span className="font-mono text-xs">{step.id}</span>
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
+              {kind && <KindLabel kind={kind} />}
+              <IssueBadge count={issueCount} />
+              {status && <StatusBadge status={status} />}
+            </div>
           </div>
-          {kind && <KindLabel kind={kind} />}
-          <IssueBadge count={issueCount} />
-          {status && <StatusBadge status={status} />}
         </div>
 
-        <div className="flex flex-wrap gap-1">
+        <div className="flex items-center gap-1">
           <Button
             id={stepControlId(step.id, 'edit')}
             variant={selected ? 'secondary' : 'outline'}
             size="sm"
             aria-pressed={selected}
+            // Icon only on a narrow card: square, like the buttons beside it.
+            className="pointer-coarse:h-10 @max-[17rem]:w-8 @max-[17rem]:px-0! pointer-coarse:@max-[17rem]:w-10"
             aria-label={t('builder.list.editStep', { name: fullName })}
             onClick={() => select(step.id)}
           >
             <PencilIcon data-icon="inline-start" aria-hidden="true" />
-            {t('builder.list.edit')}
+            <span className="sr-only @[17rem]:not-sr-only">{t('builder.list.edit')}</span>
           </Button>
+          <span className="flex-1" />
           {!isTrigger && !isCondition && (
             <>
               <Button
                 id={stepControlId(step.id, 'up')}
                 variant="ghost"
                 size="icon-sm"
+                className={TOUCH_ICON}
                 aria-label={t('builder.list.moveUp', { name: fullName })}
                 disabled={!actions.canMove(step.id, 'up')}
                 onClick={() => actions.move(step.id, 'up')}
@@ -203,6 +220,7 @@ function StepItem({ step, number, looseHead = false }: StepItemProps) {
                 id={stepControlId(step.id, 'down')}
                 variant="ghost"
                 size="icon-sm"
+                className={TOUCH_ICON}
                 aria-label={t('builder.list.moveDown', { name: fullName })}
                 disabled={!actions.canMove(step.id, 'down')}
                 onClick={() => actions.move(step.id, 'down')}
@@ -216,6 +234,7 @@ function StepItem({ step, number, looseHead = false }: StepItemProps) {
               id={stepControlId(step.id, 'add')}
               variant="ghost"
               size="icon-sm"
+              className={TOUCH_ICON}
               aria-label={t('builder.list.addAfter', { name: fullName })}
               onClick={() => openPicker({ kind: 'step', after: step.id })}
             >
@@ -227,6 +246,7 @@ function StepItem({ step, number, looseHead = false }: StepItemProps) {
               id={stepControlId(step.id, 'remove')}
               variant="ghost"
               size="icon-sm"
+              className={TOUCH_ICON}
               aria-label={t('builder.list.remove', { name: fullName })}
               onClick={() => actions.remove(step.id)}
             >
@@ -236,7 +256,7 @@ function StepItem({ step, number, looseHead = false }: StepItemProps) {
         </div>
 
         {step.branches && (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 @2xl:grid-cols-2">
             {step.branches.map((branch) => (
               <BranchSection key={branch.branch} conditionId={step.id} branch={branch} />
             ))}
@@ -259,7 +279,7 @@ function BranchSection({ conditionId, branch }: { conditionId: string; branch: O
   return (
     <section
       aria-labelledby={headingId}
-      className="flex flex-col gap-2.5 rounded-xl bg-secondary p-3"
+      className="flex min-w-0 flex-col gap-2.5 rounded-xl bg-secondary p-2 @xs:p-3"
     >
       <h4 id={headingId} className="text-sm font-bold">
         {label}
@@ -294,6 +314,9 @@ function BranchSection({ conditionId, branch }: { conditionId: string; branch: O
     </section>
   )
 }
+
+// 40px icon buttons under a finger, 32px under a mouse.
+const TOUCH_ICON = 'pointer-coarse:size-10'
 
 const BRANCH_LABEL: Record<Branch, 'builder.branch.true' | 'builder.branch.false'> = {
   true: 'builder.branch.true',
