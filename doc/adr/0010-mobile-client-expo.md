@@ -78,8 +78,8 @@ Décrit ci-dessous.
 **Négatives (assumées)**
 
 - **On revient sur le choix d'équipe « deux langages »** : le mobile n'apporte plus d'apprentissage de Kotlin. L'équipe doit l'accepter en relisant cet ADR.
-- **Le build de l'APK dans Docker reste lourd** (JDK, SDK Android, cache Gradle), et Node s'y ajoute. Une tâche dédiée est à planifier, comme avec KMP.
+- **Le build de l'APK dans Docker est 2 à 3 fois plus lourd qu'avec Kotlin** : le NDK et le C++ de React Native s'ajoutent au JDK, au SDK et à Gradle. Le spike a mesuré ≈ 6,7 Go avant d'être interrompu, contre ≈ 3 Go estimés pour une app Kotlin. On ne reconstruira l'APK que si elle manque, ou on la construira en CI et sur le serveur de déploiement ; une tâche dédiée est à planifier.
 - **Dépendance aux versions du SDK Expo** : une montée de version touche tous les modules d'un coup. On fixe la version et on monte de version volontairement.
 - **Pas de SSE natif** : polling d'abord, puis une bibliothèque `EventSource` si le temps réel est exigé sur mobile.
-- **À prouver avant d'accepter cet ADR** : un spike court (`doc/spikes/expo-mobile/`) qui produit l'APK dans Docker et fait un login OIDC par `area://auth/callback`. Le spike `doc/spikes/kmp-mobile/` reste comme trace de la décision précédente.
+- **Spike `doc/spikes/expo-mobile/`** : le client généré depuis OpenAPI et l'écran fonctionnent avec les outils du web. L'APK dans Docker n'est **pas encore prouvée** (build interrompu, machine saturée), et le login OIDC par `area://auth/callback` reste à faire. Un build complet sur une machine moins chargée reste nécessaire avant d'accepter cet ADR. Le spike `doc/spikes/kmp-mobile/` reste comme trace de la décision précédente.
 - **Tickets à renommer** si la décision est acceptée : epic #50, T163 (#138), T164 (#152), T167 (#153), T166 (#174), T165 (#189) et T174 (#190) parlent encore de KMP ou d'Android natif.
