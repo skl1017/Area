@@ -15,7 +15,7 @@ import { AppHeader } from '@/components/app-header'
 import { LeaveGuard } from '@/features/builder/leave-guard'
 import i18n from '@/i18n'
 import { isLoggedIn, resetSessionForTests, saveTokens } from '@/lib/session'
-import { mockApi, tokenPair } from '@/test/api'
+import { mockApi, type Recorded, tokenPair } from '@/test/api'
 
 beforeEach(async () => {
   resetSessionForTests()
@@ -66,6 +66,11 @@ async function renderHeader({ unsavedChanges }: { unsavedChanges: boolean }) {
 
 const LOGOUT = { 'POST /api/v1/auth/logout': () => new Response(null, { status: 204 }) }
 
+// The rail also reads the account (GET /auth/me): only logout calls count here.
+function logoutCalls(requests: Recorded[]): Recorded[] {
+  return requests.filter((request) => request.path === '/api/v1/auth/logout')
+}
+
 describe('log out', () => {
   it('ends the session while offline, and revokes the token once back online', async () => {
     saveTokens(tokenPair())
@@ -73,17 +78,17 @@ describe('log out', () => {
     const router = await renderHeader({ unsavedChanges: false })
     onlineManager.setOnline(false)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Log out' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Log out' }))
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
     expect(isLoggedIn()).toBe(false)
     expect(localStorage.getItem('area.refreshToken')).toBeNull()
-    expect(requests).toHaveLength(0)
+    expect(logoutCalls(requests)).toHaveLength(0)
 
     onlineManager.setOnline(true)
 
     await waitFor(() =>
-      expect(requests).toMatchObject([
+      expect(logoutCalls(requests)).toMatchObject([
         { path: '/api/v1/auth/logout', body: { refreshToken: 'refresh-1' } },
       ]),
     )
@@ -94,16 +99,16 @@ describe('log out', () => {
     const requests = mockApi(LOGOUT)
     const router = await renderHeader({ unsavedChanges: true })
 
-    await userEvent.click(screen.getByRole('button', { name: 'Log out' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Log out' }))
     const dialog = await screen.findByRole('alertdialog')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
 
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
     expect(isLoggedIn()).toBe(true)
     expect(router.state.location.pathname).toBe('/')
-    expect(requests).toHaveLength(0)
+    expect(logoutCalls(requests)).toHaveLength(0)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Log out' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Log out' }))
     await userEvent.click(
       within(await screen.findByRole('alertdialog')).getByRole('button', {
         name: i18n.t('builder.leave.confirm'),

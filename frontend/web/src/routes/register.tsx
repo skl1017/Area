@@ -1,4 +1,5 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
+import { AuthLayout } from '@/components/ui-kit/auth-layout'
 import { RegisterForm } from '@/features/auth/register-form'
 
 export const Route = createFileRoute('/register')({
@@ -6,5 +7,13 @@ export const Route = createFileRoute('/register')({
     await session.ready
     if (session.isLoggedIn()) throw redirect({ to: '/', replace: true })
   },
-  component: RegisterForm,
+  component: RegisterPage,
 })
+
+function RegisterPage() {
+  return (
+    <AuthLayout>
+      <RegisterForm />
+    </AuthLayout>
+  )
+}

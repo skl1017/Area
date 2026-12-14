@@ -13,7 +13,9 @@
     "logout": "Log out",
     "connections": "Connections",
     "workflows": "Workflows",
-    "runs": "Runs"
+    "runs": "Runs",
+    "services": "Services",
+    "menu": "Menu"
   },
   "language": {
     "label": "Language",
@@ -22,13 +24,23 @@
   },
   "home": {
     "title": "Automate your services",
-    "intro": "Connect a trigger to reactions on the services you use.",
     "servicesTitle": "Available services",
-    "empty": "No service available yet."
+    "empty": "No service available yet.",
+    "start": "Create your account",
+    "introLoggedIn": "Every service AREA can use, what it can start and what it can do.",
+    "service": {
+      "needsAccount": "Connect your account",
+      "builtIn": "Built in, nothing to connect",
+      "starts": "Starts a workflow when",
+      "does": "Can",
+      "checks": "Checks",
+      "connect": "Connect {{name}}"
+    }
   },
   "notFound": {
     "title": "Page not found",
-    "back": "Back to home"
+    "back": "Back to home",
+    "text": "Nothing grows at this address. The link may be old, or the page was moved."
   },
   "actions": {
     "cancel": "Cancel",
@@ -57,5 +69,20 @@
   "command": {
     "title": "Command palette",
     "description": "Search for a command to run."
+  },
+  "runCalendar": {
+    "summary_one": "{{count}} run over the last {{days}} days",
+    "summary_other": "{{count}} runs over the last {{days}} days",
+    "summaryFailed_one": "{{count}} run over the last {{days}} days, {{failed}} failed",
+    "summaryFailed_other": "{{count}} runs over the last {{days}} days, {{failed}} failed",
+    "day_one": "{{count}} run",
+    "day_other": "{{count}} runs",
+    "dayFailed_one": "{{count}} failed",
+    "dayFailed_other": "{{count}} failed",
+    "legendVolume": "runs per day",
+    "legendFailed": "a day with a failure",
+    "legendRunning": "running now",
+    "window": "Last {{days}} days",
+    "unavailable": "Activity unavailable"
   }
 }

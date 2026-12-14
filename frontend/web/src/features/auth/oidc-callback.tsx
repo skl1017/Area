@@ -30,7 +30,7 @@ export function OidcCallback(search: OidcCallbackSearch) {
         : undefined
 
   return (
-    <div className="flex max-w-form flex-col gap-4">
+    <div className="flex flex-col gap-6">
       <PageHeader title={t('auth.oidc.callbackTitle')} />
       {failure ? (
         <>

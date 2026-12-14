@@ -1,68 +1,91 @@
-import { Link, type LinkComponentProps, useNavigate, useRouter } from '@tanstack/react-router'
-import { useEffect, useRef } from 'react'
+import { Link, type LinkProps } from '@tanstack/react-router'
+import { cn } from 'cn'
+import { lazy, Suspense } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LanguageSwitcher } from '@/components/language-switcher'
+import { Logo } from '@/components/logo'
 import { Button } from '@/components/ui/button'
-import { useLogout } from '@/features/auth/mutations'
+import { useIsDesktop } from '@/hooks/use-media-query'
 import { useIsLoggedIn } from '@/hooks/use-session'
 
-// The current page is bold and announced as such (aria-current="page").
-function NavLink(props: LinkComponentProps) {
+const Rail = lazy(() => import('@/components/rail'))
+const CompactBar = lazy(() => import('@/components/compact-bar'))
+
+// The rail while its module loads: same width, colour and logo.
+function RailPlaceholder() {
+  const { t } = useTranslation()
   return (
-    <Link className="underline-offset-4 hover:underline aria-[current=page]:font-bold" {...props} />
+    <div className="fixed inset-y-0 left-0 z-30 w-rail bg-sidebar px-4 py-6 text-sidebar-accent">
+      <span className="block px-2.5">
+        <Logo name={t('app.name')} />
+      </span>
+    </div>
+  )
+}
+
+// The mobile bar while its module loads: same height and colour.
+function CompactBarPlaceholder() {
+  const { t } = useTranslation()
+  return (
+    <div className="sticky top-0 z-30 flex h-16 items-center bg-sidebar px-4 text-sidebar-accent">
+      <Logo name={t('app.name')} />
+    </div>
+  )
+}
+
+function TopLink(props: LinkProps & { children: string }) {
+  return (
+    <Link
+      className="rounded-full px-3.5 py-2 text-[0.95rem] font-medium text-muted-foreground transition-colors duration-200 hover:bg-accent hover:text-foreground aria-[current=page]:text-foreground"
+      {...props}
+    />
+  )
+}
+
+// Logged out: a light bar with the way in.
+function PublicBar() {
+  const { t } = useTranslation()
+  const desktop = useIsDesktop()
+  return (
+    <header className="mx-auto flex w-full max-w-content items-center gap-x-3 px-5 py-5 sm:gap-x-6 md:px-10">
+      <Link to="/" className="rounded-xl text-primary">
+        <Logo name={t('app.name')} />
+      </Link>
+      <nav aria-label={t('nav.label')} className="hidden flex-1 items-center gap-1 sm:flex">
+        <TopLink to="/" activeOptions={{ exact: true }}>
+          {t('nav.home')}
+        </TopLink>
+        <TopLink to="/login">{t('nav.login')}</TopLink>
+      </nav>
+      <LanguageSwitcher compact={!desktop} className="ml-auto sm:ml-0" />
+      <Button asChild variant="action">
+        <Link to="/register">{t('nav.register')}</Link>
+      </Button>
+    </header>
   )
 }
 
 export function AppHeader() {
-  const { t } = useTranslation()
   const loggedIn = useIsLoggedIn()
-  const navigate = useNavigate()
-  const router = useRouter()
-  const logout = useLogout()
-  const stopWaiting = useRef<(() => void) | null>(null)
-  useEffect(() => () => stopWaiting.current?.(), [])
+  const desktop = useIsDesktop()
 
-  // Leaves for the login page first, so that a page holding unsaved changes
-  // (the builder's leave guard) can ask: the session only ends once the
-  // navigation goes ahead, before the login page's guard runs. Staying on the
-  // page keeps the session.
-  function logOut() {
-    stopWaiting.current?.()
-    const stop = router.subscribe('onBeforeNavigate', ({ toLocation }) => {
-      stop()
-      if (stopWaiting.current === stop) stopWaiting.current = null
-      if (toLocation.pathname === '/login') logout()
-    })
-    stopWaiting.current = stop
-    void navigate({ to: '/login' })
+  if (!loggedIn) return <PublicBar />
+  if (desktop) {
+    return (
+      <Suspense fallback={<RailPlaceholder />}>
+        <Rail />
+      </Suspense>
+    )
   }
-
   return (
-    <header className="flex flex-wrap items-center gap-x-8 gap-y-4 border-b px-6 py-4">
-      <span className="font-bold">{t('app.name')}</span>
-      <nav className="flex flex-1 flex-wrap gap-x-4 gap-y-2" aria-label={t('nav.label')}>
-        <NavLink to="/" activeOptions={{ exact: true }}>
-          {t('nav.home')}
-        </NavLink>
-        {loggedIn ? (
-          <>
-            <NavLink to="/workflows">{t('nav.workflows')}</NavLink>
-            <NavLink to="/runs">{t('nav.runs')}</NavLink>
-            <NavLink to="/connections">{t('nav.connections')}</NavLink>
-          </>
-        ) : (
-          <>
-            <NavLink to="/login">{t('nav.login')}</NavLink>
-            <NavLink to="/register">{t('nav.register')}</NavLink>
-          </>
-        )}
-      </nav>
-      {loggedIn && (
-        <Button variant="outline" onClick={logOut}>
-          {t('nav.logout')}
-        </Button>
-      )}
-      <LanguageSwitcher />
-    </header>
+    <Suspense fallback={<CompactBarPlaceholder />}>
+      <CompactBar />
+    </Suspense>
   )
+}
+
+// Room for the fixed rail next to the page, logged in on `md` and up.
+export function useRailOffset(): string {
+  const loggedIn = useIsLoggedIn()
+  return cn(loggedIn && 'md:pl-rail')
 }

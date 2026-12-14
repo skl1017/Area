@@ -24,6 +24,17 @@ export function useNodeLabel(type: string): string | null {
   return (nameKey && translations.data?.[nameKey]) || type
 }
 
+// The service of a node type, named in the language of the page, or null
+// while the catalog is loading. Unknown types fall back to their prefix.
+export function useNodeService(type: string): { id: string; name: string } | null {
+  const { catalog, translations } = useCatalogNames()
+  if (catalog.isPending || translations.isPending) return null
+  const service = catalog.data && indexCatalog(catalog.data).get(type)?.service
+  const id = service?.id ?? type.split('.')[0] ?? type
+  const name = (service && translations.data?.[service.nameKey]) || id
+  return { id, name }
+}
+
 // Called once by the page, so a failure is logged once and not once per row.
 export function useNodeLabelsErrorLog(): void {
   const { catalog, translations } = useCatalogNames()

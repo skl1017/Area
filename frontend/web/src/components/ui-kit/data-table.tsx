@@ -1,6 +1,6 @@
 import { flexRender, type Table as TanstackTable } from '@tanstack/react-table'
 import { cn } from 'cn'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import {
@@ -62,52 +62,71 @@ export function DataTable<TData>({
 
   return (
     <div
-      className={cn('flex flex-col gap-4 transition-opacity', isPlaceholderData && 'opacity-60')}
+      className={cn(
+        'flex flex-col gap-5 transition-opacity duration-300',
+        isPlaceholderData && 'opacity-60',
+      )}
       aria-busy={isLoading || isPlaceholderData}
     >
       {desktop ? (
-        <Table aria-label={label}>
-          <TableHeader>
-            {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id}>
-                {headerGroup.headers.map((header) => (
-                  <TableHead key={header.id} colSpan={header.colSpan}>
-                    {header.isPlaceholder
-                      ? null
-                      : flexRender(header.column.columnDef.header, header.getContext())}
-                  </TableHead>
-                ))}
-              </TableRow>
-            ))}
-          </TableHeader>
-          <TableBody>
-            {isLoading ? (
-              <TableRowsSkeleton rows={loadingRows} cols={columnCount} />
-            ) : rows.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={columnCount}>{emptyState}</TableCell>
-              </TableRow>
-            ) : (
-              rows.map((row) => (
-                <TableRow key={row.id}>
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </TableCell>
+        <div className="overflow-hidden rounded-2xl bg-card shadow-sheet">
+          <Table aria-label={label}>
+            <TableHeader className="[&_tr]:hover:bg-transparent">
+              {table.getHeaderGroups().map((headerGroup) => (
+                <TableRow key={headerGroup.id}>
+                  {headerGroup.headers.map((header) => (
+                    <TableHead key={header.id} colSpan={header.colSpan}>
+                      {header.isPlaceholder
+                        ? null
+                        : flexRender(header.column.columnDef.header, header.getContext())}
+                    </TableHead>
                   ))}
                 </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+              ))}
+            </TableHeader>
+            <TableBody>
+              {isLoading ? (
+                <TableRowsSkeleton rows={loadingRows} cols={columnCount} />
+              ) : rows.length === 0 ? (
+                <TableRow className="hover:bg-transparent">
+                  <TableCell colSpan={columnCount} className="whitespace-normal">
+                    {emptyState}
+                  </TableCell>
+                </TableRow>
+              ) : (
+                rows.map((row, index) => (
+                  <TableRow
+                    key={row.id}
+                    className="group/row animate-rise"
+                    style={
+                      { animationDelay: `${Math.min(index, 8) * 35}ms` } satisfies CSSProperties
+                    }
+                  >
+                    {row.getVisibleCells().map((cell) => (
+                      <TableCell key={cell.id}>
+                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </div>
       ) : isLoading ? (
         <CardListSkeleton rows={loadingRows} />
       ) : rows.length === 0 ? (
         emptyState
       ) : (
         <ul aria-label={label} className="flex flex-col gap-3">
-          {rows.map((row) => (
-            <li key={row.id}>{renderMobileCard(row.original)}</li>
+          {rows.map((row, index) => (
+            <li
+              key={row.id}
+              className="animate-rise"
+              style={{ animationDelay: `${Math.min(index, 8) * 35}ms` } satisfies CSSProperties}
+            >
+              {renderMobileCard(row.original)}
+            </li>
           ))}
         </ul>
       )}

@@ -75,6 +75,8 @@ export type StepNames = {
   // The node's name in the catalog, or its type.
   name: string
   service: string
+  // The service's id, for its colour tile; null for a type the catalog lacks.
+  serviceId: string | null
   kind: CatalogNode['kind'] | null
 }
 
@@ -84,10 +86,13 @@ export function useStepNames(): (nodeId: string) => StepNames {
   return (nodeId) => {
     const node = draft.nodes.find((n) => n.id === nodeId)
     const entry = node ? catalog.get(node.type) : undefined
-    if (!node || !entry) return { name: node?.type ?? nodeId, service: '', kind: null }
+    if (!node || !entry) {
+      return { name: node?.type ?? nodeId, service: '', serviceId: null, kind: null }
+    }
     return {
       name: label(entry.node.nameKey, entry.node.type),
       service: label(entry.service.nameKey, entry.service.id),
+      serviceId: entry.service.id,
       kind: entry.node.kind,
     }
   }

@@ -7,7 +7,7 @@ import { workflowQuery } from '@/api/workflows'
 import { DateTime } from '@/components/ui-kit/date-time'
 import { TextSkeleton } from '@/components/ui-kit/skeletons'
 import { RunsHeader } from '@/features/runs/runs-header'
-import type { Language } from '@/i18n'
+import { currentLanguage, type Language } from '@/i18n'
 
 export function useWorkflowName(workflowId: string): string | null {
   const { t } = useTranslation()
@@ -29,16 +29,22 @@ export function RunLink({ run, language }: { run: RunSummary; language: Language
     <Link
       to="/runs/$runId"
       params={{ runId: run.id }}
-      className="font-medium underline underline-offset-4"
+      className="font-semibold underline-offset-4 hover:underline"
     >
       <DateTime date={run.createdAt} language={language} />
     </Link>
   )
 }
 
+// Milliseconds under a second, then seconds with one decimal ("9.1 s").
 export function Duration({ ms }: { ms: number | null }) {
   const { t } = useTranslation()
-  return ms === null ? '—' : t('runs.duration', { ms })
+  if (ms === null) return '—'
+  if (ms < 1000) return t('runs.duration', { ms })
+  const seconds = new Intl.NumberFormat(currentLanguage(), { maximumFractionDigits: 1 }).format(
+    ms / 1000,
+  )
+  return t('runs.durationSeconds', { seconds })
 }
 
 export function ModeLabel({ mode }: { mode: RunSummary['mode'] }) {

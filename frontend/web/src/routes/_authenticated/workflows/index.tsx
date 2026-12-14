@@ -8,11 +8,13 @@ import { Button } from '@/components/ui/button'
 import { DataTable } from '@/components/ui-kit/data-table'
 import { FormAlert } from '@/components/ui-kit/form-alert'
 import { RouteError } from '@/components/ui-kit/route-error'
+import { RunCalendarLegend } from '@/components/ui-kit/run-calendar'
 import { TableSkeleton } from '@/components/ui-kit/skeletons'
 import { EMPTY_ROWS, useDataTable } from '@/components/ui-kit/use-data-table'
 import { createWorkflowColumns, WorkflowMobileCard } from '@/features/workflows/columns'
-import { NoWorkflow, WorkflowsHeader } from '@/features/workflows/workflow-list-parts'
+import { NoWorkflow } from '@/features/workflows/workflow-list-parts'
 import { type WorkflowDeletion, WorkflowModals } from '@/features/workflows/workflow-modals'
+import { WorkflowsHeader } from '@/features/workflows/workflows-header'
 import { useCursorPagination } from '@/hooks/use-cursor-pagination'
 import { useNodeLabelsErrorLog } from '@/hooks/use-node-labels'
 import { currentLanguage } from '@/i18n'
@@ -71,7 +73,7 @@ function WorkflowsPage() {
 
   return (
     <>
-      <WorkflowsHeader ref={headingRef} />
+      <WorkflowsHeader ref={headingRef} workflows={list.data?.items} />
       {list.isError && (
         <div className="flex flex-col items-start gap-4">
           <FormAlert message={apiErrorMessage(t, list.error)} />
@@ -101,6 +103,7 @@ function WorkflowsPage() {
           )}
         />
       )}
+      {list.data && list.data.items.length > 0 && <RunCalendarLegend />}
       <WorkflowModals deletion={deletion} onClose={closeDelete} focusAfterDelete={focusHeading} />
     </>
   )

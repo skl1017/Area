@@ -26,5 +26,7 @@
       "missing_scopes": "Not every requested permission was granted. Try again and accept them.",
       "server_error": "The connection failed. Try again later."
     }
-  }
+  },
+  "accounts_one": "{{count}} account connected",
+  "accounts_other": "{{count}} accounts connected"
 }

@@ -13,7 +13,9 @@
     "logout": "Se déconnecter",
     "connections": "Connexions",
     "workflows": "Workflows",
-    "runs": "Exécutions"
+    "runs": "Exécutions",
+    "services": "Services",
+    "menu": "Menu"
   },
   "language": {
     "label": "Langue",
@@ -22,13 +24,23 @@
   },
   "home": {
     "title": "Automatisez vos services",
-    "intro": "Reliez un déclencheur à des réactions sur vos services préférés.",
     "servicesTitle": "Services disponibles",
-    "empty": "Aucun service disponible pour le moment."
+    "empty": "Aucun service disponible pour le moment.",
+    "start": "Créer mon compte",
+    "introLoggedIn": "Tous les services qu’AREA sait utiliser, ce qu’ils déclenchent et ce qu’ils font.",
+    "service": {
+      "needsAccount": "Connectez votre compte",
+      "builtIn": "Intégré, rien à connecter",
+      "starts": "Lance un workflow quand",
+      "does": "Peut",
+      "checks": "Vérifie",
+      "connect": "Connecter {{name}}"
+    }
   },
   "notFound": {
     "title": "Page introuvable",
-    "back": "Retour à l'accueil"
+    "back": "Retour à l'accueil",
+    "text": "Rien ne pousse à cette adresse. Le lien est peut-être ancien, ou la page a changé de place."
   },
   "actions": {
     "cancel": "Annuler",
@@ -57,5 +69,20 @@
   "command": {
     "title": "Palette de commandes",
     "description": "Cherchez une commande à lancer."
+  },
+  "runCalendar": {
+    "summary_one": "{{count}} exécution sur les {{days}} derniers jours",
+    "summary_other": "{{count}} exécutions sur les {{days}} derniers jours",
+    "summaryFailed_one": "{{count}} exécution sur les {{days}} derniers jours, {{failed}} en échec",
+    "summaryFailed_other": "{{count}} exécutions sur les {{days}} derniers jours, {{failed}} en échec",
+    "day_one": "{{count}} exécution",
+    "day_other": "{{count}} exécutions",
+    "dayFailed_one": "{{count}} en échec",
+    "dayFailed_other": "{{count}} en échec",
+    "legendVolume": "exécutions par jour",
+    "legendFailed": "un jour avec un échec",
+    "legendRunning": "en cours",
+    "window": "{{days}} derniers jours",
+    "unavailable": "Activité indisponible"
   }
 }

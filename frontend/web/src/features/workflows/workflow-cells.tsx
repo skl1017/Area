@@ -1,39 +1,80 @@
 // The parts of a workflow row, shared by the table columns and the mobile card.
 import type { WorkflowSummary } from '@area/shared/api/types'
 import { Link } from '@tanstack/react-router'
+import { cn } from 'cn'
 import { FlaskConicalIcon, HistoryIcon, PencilIcon, Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { PendingIcon } from '@/components/ui-kit/pending-icon'
+import { ServiceChip } from '@/components/ui-kit/service-chip'
 import { TextSkeleton } from '@/components/ui-kit/skeletons'
 import { useSetWorkflowEnabled, useTestWorkflow } from '@/features/workflows/mutations'
-import { useNodeLabel } from '@/hooks/use-node-labels'
+import { useNodeLabel, useNodeService } from '@/hooks/use-node-labels'
 
 export function TriggerName({ type }: { type: string }) {
   const label = useNodeLabel(type)
   return label === null ? <TextSkeleton lines={1} /> : label
 }
 
-// Enables or disables the workflow, and says in which state it is.
+function TriggerChip({ type }: { type: string }) {
+  const service = useNodeService(type)
+  if (service === null) return <Skeleton aria-hidden="true" className="size-10 rounded-xl" />
+  return <ServiceChip serviceId={service.id} name={service.name} />
+}
+
+// The service tile, the name (a way into the builder) and what starts it.
+export function WorkflowIdentity({ workflow }: { workflow: WorkflowSummary }) {
+  const { t } = useTranslation()
+  const paused = !workflow.enabled
+  return (
+    <div className="flex min-w-0 items-center gap-3.5">
+      <span className={cn('transition-[filter] duration-300', paused && 'grayscale')}>
+        <TriggerChip type={workflow.triggerType} />
+      </span>
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <Link
+          to="/workflows/$workflowId"
+          params={{ workflowId: workflow.id }}
+          className={cn(
+            'truncate text-base font-semibold tracking-tight underline-offset-4 hover:underline',
+            paused && 'text-muted-foreground',
+          )}
+        >
+          {workflow.name}
+        </Link>
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+          <span>
+            {t('workflows.startsWhen')}{' '}
+            <span>
+              <TriggerName type={workflow.triggerType} />
+            </span>
+          </span>
+          {workflow.status === 'needs_update' && (
+            <Badge variant="destructive">{t('workflows.state.needsUpdate')}</Badge>
+          )}
+        </span>
+      </div>
+    </div>
+  )
+}
+
+// Enables or disables the workflow; the switch says in which state it is.
 export function WorkflowState({ workflow }: { workflow: WorkflowSummary }) {
   const { t } = useTranslation()
   const setEnabled = useSetWorkflowEnabled()
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex items-center gap-2">
       <Switch
         checked={workflow.enabled}
         disabled={setEnabled.isPending}
         onCheckedChange={(enabled) => setEnabled.mutate({ workflowId: workflow.id, enabled })}
         aria-label={t('workflows.enableSwitch', { name: workflow.name })}
       />
-      <span>{workflow.enabled ? t('workflows.state.enabled') : t('workflows.state.disabled')}</span>
       {setEnabled.isPending && <PendingIcon />}
-      {workflow.status === 'needs_update' && (
-        <Badge variant="destructive">{t('workflows.state.needsUpdate')}</Badge>
-      )}
     </div>
   )
 }
@@ -59,7 +100,13 @@ export function WorkflowActions({ workflow, onDelete, labelled = false }: Workfl
   const deleteLabel = t('workflows.actions.deleteName', { name })
 
   return (
-    <div className="flex flex-wrap gap-2">
+    <div
+      className={cn(
+        'flex flex-wrap gap-1',
+        !labelled &&
+          'justify-end text-muted-foreground transition-colors duration-200 group-hover/row:text-foreground group-focus-within/row:text-foreground',
+      )}
+    >
       <Button
         variant={variant}
         size={size}
@@ -98,6 +145,7 @@ export function WorkflowActions({ workflow, onDelete, labelled = false }: Workfl
         aria-label={deleteLabel}
         title={deleteLabel}
         onClick={() => onDelete(workflow)}
+        className="hover:bg-destructive-soft hover:text-destructive"
       >
         <Trash2Icon data-icon={iconSlot} aria-hidden="true" />
         {labelled && t('actions.delete')}
