@@ -18,5 +18,18 @@
     "save": "Enregistrer",
     "open": "Serveur",
     "openLabel": "Changer l'adresse du serveur"
+  },
+  "auth": {
+    "login": {
+      "title": "Connexion",
+      "submit": "Se connecter",
+      "submitting": "Connexion en cours…",
+      "server": "Adresse du serveur",
+      "serverCurrent": "Serveur : {{url}}"
+    },
+    "logout": {
+      "button": "Se déconnecter",
+      "label": "Se déconnecter d'AREA"
+    }
   }
 }
