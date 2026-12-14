@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next'
 import { useApi } from '@/api/provider'
 import { useSessionStatus } from '@/auth/use-session-status'
 import { CardListSkeleton } from '@/components/ui-kit/skeletons'
-import { LogoutButton } from '@/features/auth/logout-button'
 
 export default function AppLayout() {
   const { t } = useTranslation()
@@ -14,5 +13,5 @@ export default function AppLayout() {
   if (status === 'loading') return <CardListSkeleton label={t('app.loading')} />
   if (status === 'loggedOut') return <Redirect href="/login" />
 
-  return <Stack screenOptions={{ headerLeft: () => <LogoutButton /> }} />
+  return <Stack />
 }
