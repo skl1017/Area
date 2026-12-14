@@ -1,5 +1,5 @@
 // Calls to run-service: the run history and the live tracking of a run.
-import { queryOptions } from '@tanstack/react-query'
+import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
 import type { ApiClients } from './client'
 import { ApiError, send } from './problem'
 import type { Run, RunStatus } from './types'
@@ -10,6 +10,10 @@ export const runKeys = {
   all: ['runs'] as const,
   lists: () => [...runKeys.all, 'list'] as const,
   list: (params: RunListParams) => [...runKeys.lists(), params] as const,
+  // Paginated lists keep their own key: a cache entry holds either one page or
+  // all pages read so far, never both. Under lists(), so one invalidation
+  // refreshes both.
+  infiniteList: (params: RunListParams) => [...runKeys.lists(), 'infinite', params] as const,
   details: () => [...runKeys.all, 'detail'] as const,
   detail: (runId: string) => [...runKeys.details(), runId] as const,
 }
@@ -34,6 +38,27 @@ export function runListQueryOptions(api: ApiClients, params: RunListParams = {})
     queryKey: runKeys.list(params),
     queryFn: ({ signal }) =>
       send(() => api.run.GET('/api/v1/runs', { params: { query: params }, signal })),
+  })
+}
+
+// Run history, newest first, one page at a time: `fetchNextPage` follows
+// `nextCursor` (`cursor` is the page to start from). The same run can show
+// again on a later page (a late run.queued), so deduplicate on `id` when
+// displaying.
+export function runInfiniteListQueryOptions(api: ApiClients, params: RunListParams = {}) {
+  return infiniteQueryOptions({
+    queryKey: runKeys.infiniteList(params),
+    queryFn: ({ pageParam, signal }) =>
+      send(() =>
+        api.run.GET('/api/v1/runs', {
+          params: {
+            query: { workflowId: params.workflowId, limit: params.limit, cursor: pageParam },
+          },
+          signal,
+        }),
+      ),
+    initialPageParam: params.cursor,
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
   })
 }
 
