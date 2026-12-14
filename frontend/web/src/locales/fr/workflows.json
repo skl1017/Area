@@ -5,19 +5,22 @@
   "createFirst": "Créer votre premier workflow",
   "empty": {
     "title": "Aucun workflow pour l'instant",
-    "description": "Un workflow exécute ses réactions à chaque fois que son déclencheur se produit."
+    "description": "Un workflow exécute ses réactions à chaque fois que son déclencheur se produit.",
+    "example": {
+      "label": "Un exemple de workflow",
+      "when": "Quand une issue est ouverte sur GitHub",
+      "if": "Seulement si elle porte « bug »",
+      "then": "La publier sur Discord"
+    }
   },
   "columns": {
-    "name": "Nom",
-    "trigger": "Déclencheur",
-    "state": "État",
-    "version": "Version",
-    "updated": "Mis à jour",
-    "actions": "Actions"
+    "name": "Workflow",
+    "state": "Actif",
+    "actions": "Actions",
+    "activity": "14 derniers jours",
+    "lastRun": "Dernière exécution"
   },
   "state": {
-    "enabled": "Activé",
-    "disabled": "Désactivé",
     "needsUpdate": "À mettre à jour"
   },
   "enableSwitch": "Activer {{name}}",
@@ -44,5 +47,10 @@
     "deleted": "Workflow supprimé.",
     "testQueued": "Exécution de test mise en file.",
     "runId": "Identifiant de l'exécution : {{runId}}"
-  }
+  },
+  "lastRun": {
+    "never": "Jamais exécuté"
+  },
+  "attention": "doit être mis à jour avant de pouvoir repartir.",
+  "startsWhen": "Démarre quand :"
 }

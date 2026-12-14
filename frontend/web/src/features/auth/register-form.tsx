@@ -48,7 +48,7 @@ export function RegisterForm() {
 
   if (signUp.isSuccess) {
     return (
-      <div className="flex max-w-form flex-col gap-4">
+      <div className="flex flex-col gap-5">
         <PageHeader title={t('auth.register.doneTitle')} focusOnMount />
         <p>{t('auth.register.doneText', { email: signUp.data.email })}</p>
         <ResendButton email={signUp.data.email} />
@@ -62,7 +62,7 @@ export function RegisterForm() {
     signUp.error && isApiError(signUp.error) ? invalidFields(signUp.error) : NO_FIELDS
 
   return (
-    <div className="flex max-w-form flex-col gap-6">
+    <div className="flex flex-col gap-8">
       <PageHeader title={t('auth.register.title')} />
       <FormAlert
         ref={alertRef}

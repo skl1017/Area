@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
@@ -57,8 +57,11 @@ describe('web app', () => {
 
     // A service without a translation is shown by its id.
     expect(await screen.findByText('GitHub (fr)')).toBeInTheDocument()
-    const items = screen.getAllByRole('listitem')
-    expect(items.map((item) => item.textContent)).toEqual(['GitHub (fr)', 'discord'])
+    const services = within(screen.getByRole('list', { name: 'Services disponibles' }))
+    expect(services.getAllByRole('heading', { level: 3 }).map((item) => item.textContent)).toEqual([
+      'GitHub (fr)',
+      'discord',
+    ])
     const urls = fetch.mock.calls.map(([request]) => request.url)
     expect(urls).toContain('http://gateway.test/api/v1/catalog')
     expect(urls).toContain('http://gateway.test/api/v1/catalog/i18n/fr')

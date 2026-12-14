@@ -44,5 +44,9 @@
     "items_one": "{{count}} élément",
     "items_other": "{{count}} éléments",
     "polling": "Le suivi en direct est indisponible : l'état est relu chaque seconde."
-  }
+  },
+  "overview": {
+    "allGood": "Aucun échec"
+  },
+  "durationSeconds": "{{seconds}} s"
 }

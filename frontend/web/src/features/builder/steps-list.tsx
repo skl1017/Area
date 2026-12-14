@@ -8,6 +8,8 @@ import {
 } from '@area/shared/workflow'
 import { cn } from 'cn'
 import { ArrowDownIcon, ArrowUpIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react'
+import { AnimatePresence } from 'motion/react'
+import * as m from 'motion/react-m'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
@@ -20,6 +22,7 @@ import {
 } from '@/components/ui/empty'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { ServiceChip } from '@/components/ui-kit/service-chip'
 import { StatusBadge } from '@/components/ui-kit/status-badge'
 import { useBuilder, useStepNames } from '@/features/builder/builder-context'
 import { STEPS_HEADING_ID, stepControlId } from '@/features/builder/dom-ids'
@@ -37,33 +40,43 @@ export function StepsList() {
 
   return (
     <section aria-labelledby={STEPS_HEADING_ID} className="flex flex-col gap-4">
-      <h2 id={STEPS_HEADING_ID} tabIndex={-1} className="font-heading text-xl font-bold">
+      <h2
+        id={STEPS_HEADING_ID}
+        tabIndex={-1}
+        className="font-heading text-2xl font-extrabold tracking-tight"
+      >
         {t('builder.list.title')}
       </h2>
 
       {main.length === 0 ? (
-        <Empty className="border">
+        <Empty className="border-2 bg-card">
           <EmptyHeader>
             <EmptyTitle>{t('builder.list.noTrigger')}</EmptyTitle>
             <EmptyDescription>{t('builder.list.noTriggerHint')}</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <Button onClick={() => openPicker({ kind: 'trigger' })}>
+            <Button variant="action" onClick={() => openPicker({ kind: 'trigger' })}>
               {t('builder.actions.chooseTrigger')}
             </Button>
           </EmptyContent>
         </Empty>
       ) : (
-        <ol className="flex flex-col gap-3">
-          {main.map((step) => (
-            <StepItem key={step.id} step={step} />
-          ))}
+        <ol className="flex flex-col">
+          <AnimatePresence initial={false}>
+            {main.map((step, index) => (
+              <StepItem key={step.id} step={step} number={index + 1} />
+            ))}
+          </AnimatePresence>
         </ol>
       )}
 
       {last && !last.branches && (
-        <div>
-          <Button variant="outline" onClick={() => openPicker({ kind: 'step', after: last.id })}>
+        <div className="pl-10 sm:pl-14">
+          <Button
+            variant="outline"
+            className="w-full border-2 border-dashed"
+            onClick={() => openPicker({ kind: 'step', after: last.id })}
+          >
             <PlusIcon data-icon="inline-start" aria-hidden="true" />
             {t('builder.actions.addStep')}
           </Button>
@@ -91,16 +104,19 @@ export function StepsList() {
 
 type StepItemProps = {
   step: OutlineStep
+  // Position on the main line, drawn big in the gutter; steps in a branch
+  // have none.
+  number?: number
   // The first step of a loose chain: it can be attached somewhere.
   looseHead?: boolean
 }
 
-function StepItem({ step, looseHead = false }: StepItemProps) {
+function StepItem({ step, number, looseHead = false }: StepItemProps) {
   const { t } = useTranslation()
   const { issues, selectedId, select, stepStatus, openPicker } = useBuilder()
   const names = useStepNames()
   const actions = useStepActions()
-  const { name, service, kind } = names(step.id)
+  const { name, service, serviceId, kind } = names(step.id)
   const isTrigger = step.id === TRIGGER_ID
   const isCondition = kind === 'condition'
   const status = stepStatus(step.id)
@@ -111,98 +127,125 @@ function StepItem({ step, looseHead = false }: StepItemProps) {
   const fullName = t('builder.list.stepName', { name, id: step.id })
 
   return (
-    <li
+    <m.li
+      layout="position"
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.96, transition: { duration: 0.15 } }}
       aria-label={fullName}
       className={cn(
-        'flex flex-col gap-3 rounded-lg border bg-card p-3',
-        selected && 'ring-2 ring-ring',
-        issueCount > 0 && 'border-destructive',
+        number !== undefined &&
+          'grid grid-cols-[2rem_minmax(0,1fr)] gap-x-2 sm:grid-cols-[2.75rem_minmax(0,1fr)] sm:gap-x-3',
       )}
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex min-w-0 flex-1 flex-col">
-          <h3 id={headingId} className="truncate font-medium">
-            {name}
-          </h3>
-          <p className="truncate text-sm text-muted-foreground">
-            {service} <span className="font-mono text-xs">{step.id}</span>
-          </p>
-        </div>
-        {kind && <KindLabel kind={kind} />}
-        <IssueBadge count={issueCount} />
-        {status && <StatusBadge status={status} />}
-      </div>
-
-      <div className="flex flex-wrap gap-1">
-        <Button
-          id={stepControlId(step.id, 'edit')}
-          variant={selected ? 'secondary' : 'outline'}
-          size="sm"
-          aria-pressed={selected}
-          aria-label={t('builder.list.editStep', { name: fullName })}
-          onClick={() => select(step.id)}
-        >
-          <PencilIcon data-icon="inline-start" aria-hidden="true" />
-          {t('builder.list.edit')}
-        </Button>
-        {!isTrigger && !isCondition && (
-          <>
-            <Button
-              id={stepControlId(step.id, 'up')}
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t('builder.list.moveUp', { name: fullName })}
-              disabled={!actions.canMove(step.id, 'up')}
-              onClick={() => actions.move(step.id, 'up')}
-            >
-              <ArrowUpIcon aria-hidden="true" />
-            </Button>
-            <Button
-              id={stepControlId(step.id, 'down')}
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t('builder.list.moveDown', { name: fullName })}
-              disabled={!actions.canMove(step.id, 'down')}
-              onClick={() => actions.move(step.id, 'down')}
-            >
-              <ArrowDownIcon aria-hidden="true" />
-            </Button>
-          </>
-        )}
-        {!isCondition && (
-          <Button
-            id={stepControlId(step.id, 'add')}
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t('builder.list.addAfter', { name: fullName })}
-            onClick={() => openPicker({ kind: 'step', after: step.id })}
-          >
-            <PlusIcon aria-hidden="true" />
-          </Button>
-        )}
-        {!isTrigger && (
-          <Button
-            id={stepControlId(step.id, 'remove')}
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t('builder.list.remove', { name: fullName })}
-            onClick={() => actions.remove(step.id)}
-          >
-            <Trash2Icon aria-hidden="true" />
-          </Button>
-        )}
-      </div>
-
-      {step.branches && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {step.branches.map((branch) => (
-            <BranchSection key={branch.branch} conditionId={step.id} branch={branch} />
-          ))}
-        </div>
+      {number !== undefined && (
+        <span aria-hidden="true" className="flex flex-col items-center">
+          <span className="text-3xl leading-none font-extrabold tracking-tighter text-primary tabular-nums sm:text-4xl">
+            {number}
+          </span>
+          <span className="my-2 w-0.5 flex-1 rounded-full bg-border" />
+        </span>
       )}
+      <div
+        className={cn(
+          'flex flex-col gap-3 rounded-2xl border-2 border-transparent bg-card p-3 shadow-sheet sm:p-4 transition-[border-color,background-color,box-shadow] duration-200',
+          number !== undefined && 'mb-4',
+          selected && 'border-primary bg-primary-soft/40',
+          issueCount > 0 && 'border-destructive',
+        )}
+      >
+        <div className="flex flex-wrap items-center gap-3">
+          {serviceId && (
+            <ServiceChip
+              serviceId={serviceId}
+              name={service}
+              className={cn(number === undefined && 'hidden sm:grid')}
+            />
+          )}
+          <div className="flex min-w-0 flex-1 flex-col">
+            <h3 id={headingId} className="text-base font-bold tracking-tight break-words">
+              {name}
+            </h3>
+            <p className="text-sm break-words text-muted-foreground">
+              {service} <span className="font-mono text-xs">{step.id}</span>
+            </p>
+          </div>
+          {kind && <KindLabel kind={kind} />}
+          <IssueBadge count={issueCount} />
+          {status && <StatusBadge status={status} />}
+        </div>
 
-      {looseHead && <AttachControl nodeId={step.id} />}
-    </li>
+        <div className="flex flex-wrap gap-1">
+          <Button
+            id={stepControlId(step.id, 'edit')}
+            variant={selected ? 'secondary' : 'outline'}
+            size="sm"
+            aria-pressed={selected}
+            aria-label={t('builder.list.editStep', { name: fullName })}
+            onClick={() => select(step.id)}
+          >
+            <PencilIcon data-icon="inline-start" aria-hidden="true" />
+            {t('builder.list.edit')}
+          </Button>
+          {!isTrigger && !isCondition && (
+            <>
+              <Button
+                id={stepControlId(step.id, 'up')}
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t('builder.list.moveUp', { name: fullName })}
+                disabled={!actions.canMove(step.id, 'up')}
+                onClick={() => actions.move(step.id, 'up')}
+              >
+                <ArrowUpIcon aria-hidden="true" />
+              </Button>
+              <Button
+                id={stepControlId(step.id, 'down')}
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t('builder.list.moveDown', { name: fullName })}
+                disabled={!actions.canMove(step.id, 'down')}
+                onClick={() => actions.move(step.id, 'down')}
+              >
+                <ArrowDownIcon aria-hidden="true" />
+              </Button>
+            </>
+          )}
+          {!isCondition && (
+            <Button
+              id={stepControlId(step.id, 'add')}
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t('builder.list.addAfter', { name: fullName })}
+              onClick={() => openPicker({ kind: 'step', after: step.id })}
+            >
+              <PlusIcon aria-hidden="true" />
+            </Button>
+          )}
+          {!isTrigger && (
+            <Button
+              id={stepControlId(step.id, 'remove')}
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t('builder.list.remove', { name: fullName })}
+              onClick={() => actions.remove(step.id)}
+            >
+              <Trash2Icon aria-hidden="true" />
+            </Button>
+          )}
+        </div>
+
+        {step.branches && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {step.branches.map((branch) => (
+              <BranchSection key={branch.branch} conditionId={step.id} branch={branch} />
+            ))}
+          </div>
+        )}
+
+        {looseHead && <AttachControl nodeId={step.id} />}
+      </div>
+    </m.li>
   )
 }
 
@@ -214,17 +257,22 @@ function BranchSection({ conditionId, branch }: { conditionId: string; branch: O
   const label = t(BRANCH_LABEL[branch.branch])
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-2 rounded-md bg-muted/50 p-2">
-      <h4 id={headingId} className="text-sm font-medium">
+    <section
+      aria-labelledby={headingId}
+      className="flex flex-col gap-2.5 rounded-xl bg-secondary p-3"
+    >
+      <h4 id={headingId} className="text-sm font-bold">
         {label}
       </h4>
       {branch.steps.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t('builder.list.emptyBranch')}</p>
       ) : (
-        <ol className="flex flex-col gap-2">
-          {branch.steps.map((step) => (
-            <StepItem key={step.id} step={step} />
-          ))}
+        <ol className="flex flex-col gap-2.5">
+          <AnimatePresence initial={false}>
+            {branch.steps.map((step) => (
+              <StepItem key={step.id} step={step} />
+            ))}
+          </AnimatePresence>
         </ol>
       )}
       <div>

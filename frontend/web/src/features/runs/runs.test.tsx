@@ -127,7 +127,7 @@ describe('runs list', () => {
     expect(await within(latest).findByText('Issues to Discord')).toBeInTheDocument()
     expect(within(latest).getByText('Succeeded')).toBeInTheDocument()
     expect(within(latest).getByText('Live')).toBeInTheDocument()
-    expect(within(latest).getByText('1200 ms')).toBeInTheDocument()
+    expect(within(latest).getByText('1.2 s')).toBeInTheDocument()
     expect(within(latest).getByRole('link', { name: /Dec 10, 2026/ })).toHaveAttribute(
       'href',
       `/runs/${RUN_ID}`,
@@ -168,7 +168,7 @@ describe('run details', () => {
       'The run stopped: MISSING_VALUE, input "content" is required',
     )
 
-    const steps = within(screen.getByRole('list'))
+    const steps = within(within(screen.getByRole('region', { name: 'Steps' })).getByRole('list'))
     const [trigger, send] = steps.getAllByRole('listitem')
     if (!trigger || !send) throw new Error('expected two steps')
     expect(within(trigger).getByRole('heading', { name: 'github.issue_opened' })).toBeVisible()

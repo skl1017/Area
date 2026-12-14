@@ -74,10 +74,36 @@ beforeEach(async () => {
 
 describe('workflows list', () => {
   it('shows each workflow with its trigger label, state, version and date', async () => {
-    mockWorkflows([
-      summary({ enabled: true }),
-      summary({ id: DIGEST, name: 'Digest', status: 'needs_update', triggerType: 'core.gone' }),
-    ])
+    const failedNow = new Date().toISOString()
+    mockWorkflows(
+      [
+        summary({ enabled: true }),
+        summary({ id: DIGEST, name: 'Digest', status: 'needs_update', triggerType: 'core.gone' }),
+      ],
+      {
+        'GET /api/v1/runs': (request) => {
+          const workflowId = new URL(request.url).searchParams.get('workflowId')
+          const items =
+            workflowId === ISSUES
+              ? [
+                  {
+                    id: '0193a6c4-0000-7000-8000-0000000000aa',
+                    workflowId: ISSUES,
+                    workflowVersion: 3,
+                    mode: 'live',
+                    status: 'failed',
+                    triggerEventKey: '1:opened',
+                    createdAt: failedNow,
+                    startedAt: failedNow,
+                    finishedAt: failedNow,
+                    durationMs: 800,
+                  },
+                ]
+              : []
+          return json({ items, nextCursor: null })
+        },
+      },
+    )
     await renderApp('/workflows')
 
     const table = await screen.findByRole('table', { name: 'Workflows' })
@@ -86,11 +112,15 @@ describe('workflows list', () => {
 
     expect(await within(issues).findByText('Issue opened')).toBeInTheDocument()
     expect(within(issues).getByRole('switch', { name: 'Enable Issues to Discord' })).toBeChecked()
-    expect(within(issues).getByRole('cell', { name: '3' })).toBeInTheDocument()
-    expect(within(issues).getByText(/Dec 10, 2026/)).toHaveAttribute(
-      'datetime',
-      '2026-12-10T12:00:00Z',
+    // The last 14 days of runs, read as one sentence, and the last run.
+    expect(
+      await within(issues).findByRole('img', { name: '1 run over the last 14 days, 1 failed' }),
+    ).toBeInTheDocument()
+    expect(within(issues).getByRole('link', { name: /Failed/ })).toHaveAttribute(
+      'href',
+      '/runs/0193a6c4-0000-7000-8000-0000000000aa',
     )
+    expect(await within(digest).findByText('Never ran')).toBeInTheDocument()
     expect(within(issues).queryByText('Needs update')).not.toBeInTheDocument()
     expect(within(issues).getByRole('link', { name: 'Edit Issues to Discord' })).toHaveAttribute(
       'href',
@@ -118,8 +148,7 @@ describe('workflows list', () => {
     await renderApp('/workflows')
 
     expect(await screen.findByText('Issue ouverte')).toBeInTheDocument()
-    expect(screen.getByRole('columnheader', { name: 'Déclencheur' })).toBeInTheDocument()
-    expect(screen.getByText(/10 déc\. 2026/)).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Dernière exécution' })).toBeInTheDocument()
     expect(screen.getByRole('switch', { name: 'Activer Issues to Discord' })).not.toBeChecked()
   })
 

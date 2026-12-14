@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
+import { AuthLayout } from '@/components/ui-kit/auth-layout'
 import { PageHeader } from '@/components/ui-kit/page-header'
 import { VerifyEmail } from '@/features/auth/verify-email'
 import { optionalString, type SearchParams } from '@/lib/search'
@@ -16,9 +17,11 @@ function VerifyEmailPage() {
   const { t } = useTranslation()
   const { token } = Route.useSearch()
   return (
-    <div className="flex max-w-form flex-col gap-4">
-      <PageHeader title={t('auth.verify.title')} />
-      <VerifyEmail token={token} />
-    </div>
+    <AuthLayout>
+      <div className="flex flex-col gap-6">
+        <PageHeader title={t('auth.verify.title')} />
+        <VerifyEmail token={token} />
+      </div>
+    </AuthLayout>
   )
 }

@@ -731,13 +731,16 @@ describe('saved workflow', () => {
     const u = user()
 
     await u.type(screen.getByLabelText(/Name of the workflow/), ' v2')
-    fireEvent.click(screen.getByRole('link', { name: 'Connections' }))
+    // On a small screen the navigation sits in the menu sheet.
+    await u.click(await screen.findByRole('button', { name: 'Menu' }))
+    fireEvent.click(await screen.findByRole('link', { name: 'Connections' }))
 
     const dialog = await screen.findByRole('alertdialog', { name: 'Leave without saving?' })
     await u.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     expect(router.state.location.pathname).toBe(`/workflows/${WORKFLOW_ID}`)
 
-    fireEvent.click(screen.getByRole('link', { name: 'Connections' }))
+    await u.click(await screen.findByRole('button', { name: 'Menu' }))
+    fireEvent.click(await screen.findByRole('link', { name: 'Connections' }))
     await u.click(await screen.findByRole('button', { name: 'Leave' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/connections'))
   })

@@ -158,7 +158,7 @@ describe('login', () => {
     expect(router.state.location.searchStr).toBe('?a=1')
     expect(requests[0]).toMatchObject({ body: { email: EMAIL, password: PASSWORD } })
     expect(localStorage.getItem('area.refreshToken')).toBe('refresh-1')
-    expect(screen.getByRole('button', { name: 'Se déconnecter' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Se déconnecter' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Se connecter' })).not.toBeInTheDocument()
   })
 
@@ -233,8 +233,10 @@ describe('logout', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
     expect(localStorage.getItem('area.refreshToken')).toBeNull()
+    // The public catalog may be read again once logged out: the logout request
+    // is the one that matters.
     await waitFor(() =>
-      expect(requests.at(-1)).toMatchObject({
+      expect(requests.find((request) => request.path === '/api/v1/auth/logout')).toMatchObject({
         path: '/api/v1/auth/logout',
         body: { refreshToken: 'refresh-1' },
       }),

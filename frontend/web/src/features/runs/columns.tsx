@@ -53,8 +53,9 @@ export function RunMobileCard({ run, language }: { run: RunSummary; language: La
       </CardHeader>
       <CardContent className="flex flex-wrap items-center gap-3 text-muted-foreground">
         <StatusBadge status={run.status} />
-        <ModeLabel mode={run.mode} />
-        <Duration ms={run.durationMs} />
+        <span>
+          <ModeLabel mode={run.mode} /> · <Duration ms={run.durationMs} />
+        </span>
       </CardContent>
     </Card>
   )

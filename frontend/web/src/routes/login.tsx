@@ -1,5 +1,6 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
+import { AuthLayout } from '@/components/ui-kit/auth-layout'
 import { PageHeader } from '@/components/ui-kit/page-header'
 import { LoginForm } from '@/features/auth/login-form'
 import { safeNext } from '@/lib/safe-next'
@@ -21,9 +22,11 @@ function LoginPage() {
   const { t } = useTranslation()
   const { next } = Route.useSearch()
   return (
-    <div className="flex max-w-form flex-col gap-6">
-      <PageHeader title={t('auth.login.title')} />
-      <LoginForm next={safeNext(next)} />
-    </div>
+    <AuthLayout>
+      <div className="flex flex-col gap-8">
+        <PageHeader title={t('auth.login.title')} />
+        <LoginForm next={safeNext(next)} />
+      </div>
+    </AuthLayout>
   )
 }

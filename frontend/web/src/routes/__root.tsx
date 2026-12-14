@@ -1,9 +1,15 @@
 import type { Session } from '@area/shared/session'
 import type { QueryClient } from '@tanstack/react-query'
-import { createRootRouteWithContext, Outlet, useRouter } from '@tanstack/react-router'
+import {
+  createRootRouteWithContext,
+  Outlet,
+  useRouter,
+  useRouterState,
+} from '@tanstack/react-router'
+import { cn } from 'cn'
 import { lazy, Suspense, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AppHeader } from '@/components/app-header'
+import { AppHeader, useRailOffset } from '@/components/app-header'
 import { NotFoundPage } from '@/components/not-found-page'
 
 // What every route's beforeLoad and loader receive (router.tsx).
@@ -27,6 +33,10 @@ function RootLayout() {
   const { t } = useTranslation()
   const router = useRouter()
   const { session, queryClient } = Route.useRouteContext()
+  const railOffset = useRailOffset()
+  // Each page rises in once when the path changes; search changes (a filter,
+  // a page of a list) keep it still.
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
 
   // A login, a logout (here or in another tab) or a rejected token re-runs
   // the guards: a protected page never stays on screen without a session.
@@ -48,20 +58,24 @@ function RootLayout() {
     <>
       <a
         href="#main"
-        className="absolute -top-12 left-4 rounded-md bg-primary px-4 py-2 text-primary-foreground focus:top-4"
+        className="absolute -top-12 left-4 z-50 rounded-full bg-primary px-5 py-2.5 font-semibold text-primary-foreground focus:top-4"
       >
         {t('app.skipToContent')}
       </a>
       <AppHeader />
-      <main
-        id="main"
-        tabIndex={-1}
-        className="mx-auto flex w-full max-w-content flex-col gap-6 p-6"
-      >
-        <Outlet />
-      </main>
+      <div className={cn('min-h-dvh', railOffset)}>
+        <main
+          id="main"
+          tabIndex={-1}
+          className="mx-auto flex w-full max-w-content flex-col gap-8 px-5 py-8 md:px-10 md:py-12"
+        >
+          <div key={pathname} className="flex animate-rise flex-col gap-8">
+            <Outlet />
+          </div>
+        </main>
+      </div>
       <Suspense>
-        <Toaster containerAriaLabel={t('app.notifications')} />
+        <Toaster containerAriaLabel={t('app.notifications')} position="bottom-right" />
       </Suspense>
     </>
   )

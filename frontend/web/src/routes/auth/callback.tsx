@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import type { OidcCallbackSearch } from '@/api/auth'
+import { AuthLayout } from '@/components/ui-kit/auth-layout'
 import { OidcCallback } from '@/features/auth/oidc-callback'
 import { optionalString, type SearchParams } from '@/lib/search'
 
@@ -15,5 +16,9 @@ export const Route = createFileRoute('/auth/callback')({
 })
 
 function OidcCallbackPage() {
-  return <OidcCallback {...Route.useSearch()} />
+  return (
+    <AuthLayout>
+      <OidcCallback {...Route.useSearch()} />
+    </AuthLayout>
+  )
 }

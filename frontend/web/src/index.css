@@ -1,26 +1,89 @@
 /*
  * Single source of truth for the design tokens of the web client.
  * Components use Tailwind utilities on the semantic tokens below only
- * (`bg-primary`, `text-muted-foreground`…): no other CSS file, no custom class,
- * no literal value (hex, px…) or arbitrary value (`bg-[#…]`) in a component.
- * A new visual value is a new token here.
+ * (`bg-primary`, `text-muted-foreground`…): no other CSS file, no custom class
+ * beyond the few motion helpers at the end, no literal value (hex, px…) or
+ * arbitrary value (`bg-[#…]`) in a component. A new visual value is a new
+ * token here.
+ *
+ * The world: a French seed catalogue. Leaf green owns the shell and every
+ * selected state, tomato is kept for the one main action of a screen and for
+ * problems, sprout green marks what went well, sun yellow what is running.
  *
  * Light and dark follow the system setting (`prefers-color-scheme`), which is
  * also Tailwind's default `dark:` variant. Every text / background pair below
- * meets WCAG AA (4.5:1), and input borders and the focus ring meet 3:1
- * against the page (WCAG 1.4.11).
+ * meets WCAG AA (4.5:1), and input borders, status dots and the focus ring
+ * meet 3:1 against the page (WCAG 1.4.11).
  */
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "@fontsource-variable/bricolage-grotesque/opsz.css";
 
 @theme {
-  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans:
+    "Bricolage Grotesque Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 
   /* Width of the page content. */
-  --container-content: 72rem;
+  --container-content: 76rem;
   /* Width of a single form (login, registration). */
-  --container-form: 28rem;
+  --container-form: 26rem;
+  /* Width of the app's side rail. */
+  --spacing-rail: 15rem;
+
+  /* Motion: one curve for arrivals, a quicker one for exits. */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-quick: cubic-bezier(0.4, 0, 1, 1);
+  --animate-rise: rise 420ms var(--ease-out-expo) both;
+  --animate-sprout: sprout 520ms var(--ease-out-expo) both;
+  --animate-pulse-ring: pulse-ring 1.8s var(--ease-out-expo) infinite;
+  --animate-flip: flip 380ms var(--ease-out-expo) both;
+  --animate-relay: relay 4.8s var(--ease-out-expo) infinite both;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(0.5rem);
+    }
+  }
+  @keyframes sprout {
+    from {
+      opacity: 0;
+      transform: scale(0.2);
+    }
+  }
+  /* A status label turning over, like a split-flap board. */
+  @keyframes flip {
+    from {
+      opacity: 0;
+      transform: perspective(12rem) rotateX(-80deg);
+    }
+  }
+  /* A step of the demo chain lighting up as the run reaches it, then resting. */
+  @keyframes relay {
+    0%,
+    41%,
+    100% {
+      background-color: var(--sidebar-accent);
+      color: var(--sidebar-accent-foreground);
+      transform: scale(1);
+    }
+    3%,
+    37% {
+      background-color: var(--sidebar-primary);
+      color: var(--sidebar-primary-foreground);
+      transform: scale(1.03);
+    }
+  }
+  @keyframes pulse-ring {
+    0% {
+      box-shadow: 0 0 0 0 var(--running);
+    }
+    70%,
+    100% {
+      box-shadow: 0 0 0 0.45rem transparent;
+    }
+  }
 }
 
 @theme inline {
@@ -32,6 +95,7 @@
   --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
   --color-sidebar: var(--sidebar);
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
@@ -42,6 +106,7 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-destructive-soft: var(--destructive-soft);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -50,12 +115,30 @@
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
+  --color-primary-soft: var(--primary-soft);
+  --color-action: var(--action);
+  --color-action-foreground: var(--action-foreground);
+  --color-action-lip: var(--action-lip);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-success-foreground: var(--success-foreground);
+  --color-running: var(--running);
+  --color-running-soft: var(--running-soft);
+  --color-running-foreground: var(--running-foreground);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
+  /* Seed-packet inks: service chips pick one from the service's id. */
+  --color-packet-1: var(--packet-1);
+  --color-packet-2: var(--packet-2);
+  --color-packet-3: var(--packet-3);
+  --color-packet-4: var(--packet-4);
+  --color-packet-5: var(--packet-5);
+  --color-packet-6: var(--packet-6);
+  --color-packet-foreground: var(--packet-foreground);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -63,97 +146,154 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+  --shadow-sheet: 0 1px 2px var(--shadow-color), 0 10px 28px -14px var(--shadow-color);
+  --shadow-lift: 0 2px 4px var(--shadow-color), 0 18px 40px -18px var(--shadow-color);
+  --shadow-lip: 0 2px 0 var(--action-lip);
+  --shadow-lip-primary: 0 2px 0 var(--primary-lip);
 }
 
 :root {
   color-scheme: light dark;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  /* Blue 700: 6.7:1 under white text. */
-  --primary: oklch(0.488 0.217 264.4);
-  --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  /* Darker than the shadcn default so it stays AA on `muted` too. */
-  --muted-foreground: oklch(0.48 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  /* Red 800: AA as text on the page and on its own 10% and 20% (hover) tints. */
-  --destructive: oklch(0.48 0.2 27.5);
+  /* Faintly green paper. */
+  --background: #f4f5ef;
+  --foreground: #17211b;
+  --card: #ffffff;
+  --card-foreground: #17211b;
+  --popover: #ffffff;
+  --popover-foreground: #17211b;
+  /* Leaf green: 8.1:1 under white text. */
+  --primary: #1f5a3a;
+  --primary-foreground: #ffffff;
+  --primary-lip: #133b25;
+  /* Leaf tint for selected rows, chips, references. */
+  --primary-soft: #e3eee0;
+  --secondary: #e8ece2;
+  --secondary-foreground: #17211b;
+  --muted: #eceee6;
+  /* 5.7:1 on the page, 6.2:1 on white. */
+  --muted-foreground: #56645a;
+  --accent: #e6efe2;
+  --accent-foreground: #17211b;
+  /* Tomato: the one main action of a screen. 5.2:1 under white text. */
+  --action: #c7381f;
+  --action-foreground: #ffffff;
+  --action-lip: #8f2714;
+  /* Deeper tomato for problems: AA as text on the page and on its tint. */
+  --destructive: #b3321b;
+  --destructive-soft: #fbe9e5;
+  /* Sprout: what went well. Dots 3.5:1 against white. */
+  --success: #4f9a37;
+  --success-soft: #e5f2dc;
+  --success-foreground: #2c6420;
+  /* Sun: what is running now. Always drawn with an ink outline. */
+  --running: #f2b631;
+  --running-soft: #fdf1d0;
+  --running-foreground: #7a5500;
   /* Decorative separators (cards, rows). */
-  --border: oklch(0.922 0 0);
-  /* Boundaries of form controls: 3:1 against the page. */
-  --input: oklch(0.62 0 0);
-  /* Focus ring, blue 600. */
-  --ring: oklch(0.546 0.215 262.9);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.488 0.217 264.4);
-  --sidebar-primary-foreground: oklch(1 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.546 0.215 262.9);
+  --border: #dde2d6;
+  /* Boundaries of form controls: 3.3:1 against the page. */
+  --input: #7d8a80;
+  /* Focus ring: leaf, 8:1. */
+  --ring: #1f5a3a;
+  --shadow-color: rgb(23 33 27 / 0.1);
+  --chart-1: #4f9a37;
+  --chart-2: #c7381f;
+  --chart-3: #f2b631;
+  --chart-4: #1f5a3a;
+  --chart-5: #3f7fc4;
+  --packet-1: #1f5a3a;
+  --packet-2: #1d6f6a;
+  --packet-3: #b85d0c;
+  --packet-4: #8a2b52;
+  --packet-5: #2e67a6;
+  --packet-6: #24292f;
+  --packet-foreground: #ffffff;
+  --radius: 0.75rem;
+  /* The rail: leaf green, its text 6.8:1, its quiet text 4.8:1. */
+  --sidebar: #1f5a3a;
+  --sidebar-foreground: #e3eee0;
+  --sidebar-muted: #b6ccb4;
+  --sidebar-primary: #f6c445;
+  --sidebar-primary-foreground: #17211b;
+  --sidebar-accent: #ffffff;
+  --sidebar-accent-foreground: #1f5a3a;
+  --sidebar-border: rgb(255 255 255 / 0.14);
+  --sidebar-ring: #f6c445;
   /*
-   * React Flow (builder canvas). Its default links are 2:1 against the page;
-   * they carry the order of the steps, so they take the 3:1 of form controls
-   * (WCAG 1.4.11). Defined once here: both schemes follow `--input`.
+   * React Flow (builder canvas). Its links carry the order of the steps, so
+   * they take the 3:1 of form controls (WCAG 1.4.11).
    */
-  --xy-background-color: var(--background);
+  --xy-background-color: var(--secondary);
+  --xy-background-pattern-color: var(--input);
   --xy-edge-stroke: var(--input);
   --xy-edge-stroke-width: 2;
-  --xy-edge-stroke-selected: var(--foreground);
-  --xy-connectionline-stroke: var(--input);
+  --xy-edge-stroke-selected: var(--primary);
+  --xy-connectionline-stroke: var(--primary);
   --xy-connectionline-stroke-width: 2;
+  --xy-controls-button-background-color: var(--card);
+  --xy-controls-button-background-color-hover: var(--accent);
+  --xy-controls-button-color: var(--foreground);
+  --xy-controls-button-border-color: var(--border);
+  --xy-handle-background-color: var(--card);
+  --xy-handle-border-color: var(--primary);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    /* Blue 300 under near-black text: 9:1. */
-    --primary: oklch(0.809 0.105 251.8);
-    --primary-foreground: oklch(0.145 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.75 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    /* Red 300. */
-    --destructive: oklch(0.808 0.114 19.6);
-    --border: oklch(1 0 0 / 12%);
-    --input: oklch(0.58 0 0);
-    /* Blue 400. */
-    --ring: oklch(0.707 0.165 254.6);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.809 0.105 251.8);
-    --sidebar-primary-foreground: oklch(0.145 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 12%);
-    --sidebar-ring: oklch(0.707 0.165 254.6);
+    /* Night in the greenhouse: deep leaf instead of grey-black. */
+    --background: #101b16;
+    --foreground: #eef3ea;
+    --card: #182620;
+    --card-foreground: #eef3ea;
+    --popover: #1c2b24;
+    --popover-foreground: #eef3ea;
+    --primary: #9fd67a;
+    --primary-foreground: #101b16;
+    --primary-lip: #5f9a3e;
+    --primary-soft: #23382b;
+    --secondary: #22322a;
+    --secondary-foreground: #eef3ea;
+    --muted: #1f2e27;
+    --muted-foreground: #a3b3a6;
+    --accent: #243a2e;
+    --accent-foreground: #eef3ea;
+    --action: #ff7a5c;
+    --action-foreground: #101b16;
+    --action-lip: #c24a31;
+    --destructive: #ff8a70;
+    --destructive-soft: #3a211b;
+    --success: #7fc45a;
+    --success-soft: #1f3521;
+    --success-foreground: #a6dc86;
+    --running: #f6c445;
+    --running-soft: #3a3016;
+    --running-foreground: #f6d27a;
+    --border: rgb(238 243 234 / 0.1);
+    --input: #6f8577;
+    --ring: #9fd67a;
+    --shadow-color: rgb(0 0 0 / 0.45);
+    --chart-1: #7fc45a;
+    --chart-2: #ff7a5c;
+    --chart-3: #f6c445;
+    --chart-4: #9fd67a;
+    --chart-5: #7fb0e6;
+    --packet-1: #2f7a50;
+    --packet-2: #1d6f6a;
+    --packet-3: #b85d0c;
+    --packet-4: #9c3a63;
+    --packet-5: #2e67a6;
+    --packet-6: #3a414a;
+    --packet-foreground: #ffffff;
+    /* Deep leaf, lighter and greener than the page: the rail stays leaf at night. */
+    --sidebar: #173f2b;
+    --sidebar-foreground: #d8e6d4;
+    --sidebar-muted: #a9c2ad;
+    --sidebar-primary: #f6c445;
+    --sidebar-primary-foreground: #101b16;
+    --sidebar-accent: #9fd67a;
+    --sidebar-accent-foreground: #101b16;
+    --sidebar-border: rgb(238 243 234 / 0.12);
+    --sidebar-ring: #f6c445;
   }
 }
 
@@ -161,15 +301,36 @@
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    @apply font-sans;
+    font-optical-sizing: auto;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
   body {
     @apply bg-background text-foreground;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  ::selection {
+    background: var(--running);
+    color: #17211b;
+  }
+  input,
+  textarea {
+    caret-color: var(--primary);
   }
   button:not(:disabled),
   [role="button"]:not(:disabled) {
     cursor: pointer;
   }
-  html {
-    @apply font-sans;
+  * {
+    scrollbar-color: var(--input) transparent;
+    scrollbar-width: thin;
   }
 }
 
@@ -182,7 +343,37 @@
   outline-offset: 2px;
 }
 
+/* The rail is leaf green: its ring turns sun yellow to stay visible. */
+[data-slot="rail"] :focus-visible {
+  outline-color: var(--sidebar-ring);
+}
+
 /* The skip link's target: focused for screen readers, no ring around the page. */
 main:focus-visible {
   outline: none;
+}
+
+/*
+ * Reduced motion: movement goes, the state changes stay. Every animation
+ * token turns into a short fade; loops stop. (Motion components follow the
+ * same setting through MotionConfig.)
+ */
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --animate-rise: fade 160ms ease-out both;
+    --animate-sprout: fade 160ms ease-out both;
+    --animate-flip: fade 160ms ease-out both;
+    --animate-pulse-ring: none;
+    --animate-relay: none;
+    --animate-pulse: none;
+  }
+  html {
+    scroll-behavior: auto;
+  }
 }

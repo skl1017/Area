@@ -18,10 +18,12 @@ import { useTranslation } from 'react-i18next'
 import { catalogQuery, indexCatalog } from '@/api/catalog'
 import { connectionsQuery } from '@/api/connections'
 import { workflowQuery } from '@/api/workflows'
+import { MotionProvider } from '@/components/motion/motion-provider'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PageHeader } from '@/components/ui-kit/page-header'
+import { RunCalendarDays } from '@/components/ui-kit/run-calendar'
 import { CanvasSkeleton } from '@/components/ui-kit/skeletons'
 import {
   type BuilderContextValue,
@@ -46,9 +48,12 @@ import {
   useHasChanges,
   useSaveAttempted,
 } from '@/features/builder/use-builder-form'
+import { CALENDAR_DAYS, WorkflowCalendar } from '@/features/workflows/workflow-activity'
 import { useCatalogLabels } from '@/hooks/use-catalog-labels'
 import { useFollowRun } from '@/hooks/use-follow-run'
 import { useIsDesktop } from '@/hooks/use-media-query'
+import { currentLanguage } from '@/i18n'
+import { runDays } from '@/lib/run-days'
 
 const WorkflowCanvas = lazy(() => import('@/features/builder/workflow-canvas'))
 
@@ -56,6 +61,24 @@ type View = 'graph' | 'list'
 
 function isView(value: string): value is View {
   return value === 'graph' || value === 'list'
+}
+
+// The saved workflow's last 14 days of runs, beside its name.
+function WorkflowActivity({ workflowId }: { workflowId: string }) {
+  const { t } = useTranslation()
+  const language = currentLanguage()
+  return (
+    <section
+      aria-label={t('runCalendar.window', { days: CALENDAR_DAYS })}
+      className="flex flex-col gap-1.5 rounded-2xl bg-card px-5 py-4 shadow-sheet"
+    >
+      <p className="text-sm text-muted-foreground">
+        {t('runCalendar.window', { days: CALENDAR_DAYS })}
+      </p>
+      <RunCalendarDays days={runDays([], new Date(), CALENDAR_DAYS)} language={language} />
+      <WorkflowCalendar workflowId={workflowId} language={language} />
+    </section>
+  )
 }
 
 // /workflows/new: an empty draft, created on the first save.
@@ -230,17 +253,17 @@ function WorkflowBuilder({ workflow }: { workflow: Workflow | undefined }) {
 
   const title = workflow ? workflow.name : t('builder.newTitle')
   const steps = desktop ? (
-    <Tabs value={view} onValueChange={(next) => isView(next) && setView(next)}>
+    <Tabs value={view} onValueChange={(next) => isView(next) && setView(next)} className="gap-5">
       <TabsList aria-label={t('builder.views.label')}>
         <TabsTrigger value="graph">{t('builder.views.graph')}</TabsTrigger>
         <TabsTrigger value="list">{t('builder.views.list')}</TabsTrigger>
       </TabsList>
-      <TabsContent value="graph">
+      <TabsContent value="graph" className="animate-rise">
         <Suspense fallback={<CanvasSkeleton nodes={draft.nodes.length} />}>
           <WorkflowCanvas />
         </Suspense>
       </TabsContent>
-      <TabsContent value="list">
+      <TabsContent value="list" className="animate-rise">
         <StepsList />
       </TabsContent>
     </Tabs>
@@ -249,69 +272,74 @@ function WorkflowBuilder({ workflow }: { workflow: Workflow | undefined }) {
   )
 
   return (
-    <BuilderProvider value={value}>
-      <PageHeader
-        title={title}
-        description={
-          workflow ? t('builder.version', { version: base.version }) : t('builder.intro')
-        }
-        actions={
-          <BuilderToolbar
-            workflow={workflow}
-            hasChanges={hasChanges}
-            saving={save.isPending}
-            onSave={() => void form.handleSubmit()}
-            onTestStarted={(id) => {
-              setRunId(id)
-              setFocusTarget(TEST_HEADING_ID)
-            }}
-          />
-        }
-      />
-      {workflow?.status === 'needs_update' && (
-        <Alert>
-          <CircleAlertIcon aria-hidden="true" />
-          <AlertTitle>{t('builder.needsUpdate.title')}</AlertTitle>
-          <AlertDescription>{t('builder.needsUpdate.description')}</AlertDescription>
-        </Alert>
-      )}
-      {newer && hasChanges && (
-        <Alert>
-          <CircleAlertIcon aria-hidden="true" />
-          <AlertTitle>{t('builder.outdated.title', { version: newer.version })}</AlertTitle>
-          <AlertDescription className="flex flex-col items-start gap-2">
-            <p>
-              {t('builder.outdated.description', { base: base.version, version: newer.version })}
-            </p>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setPickerTarget(null)
-                startFrom(newer)
+    <MotionProvider>
+      <BuilderProvider value={value}>
+        <PageHeader
+          title={title}
+          description={
+            workflow ? t('builder.version', { version: base.version }) : t('builder.intro')
+          }
+          actions={
+            <BuilderToolbar
+              workflow={workflow}
+              hasChanges={hasChanges}
+              saving={save.isPending}
+              onSave={() => void form.handleSubmit()}
+              onTestStarted={(id) => {
+                setRunId(id)
+                setFocusTarget(TEST_HEADING_ID)
               }}
-            >
-              {t('builder.outdated.load', { version: newer.version })}
-            </Button>
-          </AlertDescription>
-        </Alert>
-      )}
-      <IssueSummary ref={summaryRef} />
-      {/* Locked while saving: the saved version replaces the draft, so an edit
+            />
+          }
+        />
+        {workflow?.status === 'needs_update' && (
+          <Alert>
+            <CircleAlertIcon aria-hidden="true" />
+            <AlertTitle>{t('builder.needsUpdate.title')}</AlertTitle>
+            <AlertDescription>{t('builder.needsUpdate.description')}</AlertDescription>
+          </Alert>
+        )}
+        {newer && hasChanges && (
+          <Alert>
+            <CircleAlertIcon aria-hidden="true" />
+            <AlertTitle>{t('builder.outdated.title', { version: newer.version })}</AlertTitle>
+            <AlertDescription className="flex flex-col items-start gap-2">
+              <p>
+                {t('builder.outdated.description', { base: base.version, version: newer.version })}
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setPickerTarget(null)
+                  startFrom(newer)
+                }}
+              >
+                {t('builder.outdated.load', { version: newer.version })}
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
+        <IssueSummary ref={summaryRef} />
+        {/* Locked while saving: the saved version replaces the draft, so an edit
           made meanwhile would be lost. `inert` also covers the canvas. */}
-      <fieldset disabled={save.isPending} inert={save.isPending} className="contents">
-        <NameField />
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
-          <div className="min-w-0">{steps}</div>
-          {/* Remounted on a new base: inputs that keep their own text reread it. */}
-          <StepPanel key={base.version} />
-        </div>
-      </fieldset>
-      {runId && <TestRunPanel test={test} />}
-      <p role="status" className="sr-only">
-        {announcement}
-      </p>
-      <LeaveGuard hasChanges={() => !form.state.isDefaultValue} />
-    </BuilderProvider>
+        <fieldset disabled={save.isPending} inert={save.isPending} className="contents">
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,34rem)_minmax(0,1fr)] lg:items-start">
+            <NameField />
+            {workflow && <WorkflowActivity workflowId={workflow.id} />}
+          </div>
+          <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_26rem]">
+            <div className="min-w-0">{steps}</div>
+            {/* Remounted on a new base: inputs that keep their own text reread it. */}
+            <StepPanel key={base.version} />
+          </div>
+        </fieldset>
+        {runId && <TestRunPanel test={test} />}
+        <p role="status" className="sr-only">
+          {announcement}
+        </p>
+        <LeaveGuard hasChanges={() => !form.state.isDefaultValue} />
+      </BuilderProvider>
+    </MotionProvider>
   )
 }

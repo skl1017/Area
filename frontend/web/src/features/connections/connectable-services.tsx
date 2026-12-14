@@ -45,7 +45,7 @@ export function ConnectableServices() {
           </EmptyHeader>
         </Empty>
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
           {services.map((service) => {
             const name = label(service.nameKey, service.id)
             const headingId = serviceHeadingId(service.id)
@@ -53,6 +53,7 @@ export function ConnectableServices() {
             return (
               <li key={service.id}>
                 <ServiceCard
+                  serviceId={service.id}
                   name={name}
                   headingId={headingId}
                   connections={connections.items.filter((c) => c.service === service.id)}

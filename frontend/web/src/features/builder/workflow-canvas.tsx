@@ -25,6 +25,7 @@ import { cn } from 'cn'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
+import { ServiceChip } from '@/components/ui-kit/service-chip'
 import { StatusBadge } from '@/components/ui-kit/status-badge'
 import { useBuilder, useStepNames } from '@/features/builder/builder-context'
 import { STEPS_HEADING_ID } from '@/features/builder/dom-ids'
@@ -54,23 +55,29 @@ function isMoveDirection(value: string): value is MoveDirection {
 function StepNodeView({ id, selected }: NodeProps<StepNode>) {
   const { t } = useTranslation()
   const { issues, stepStatus } = useBuilder()
-  const { name, service, kind } = useStepNames()(id)
+  const { name, service, serviceId, kind } = useStepNames()(id)
   const status = stepStatus(id)
   const issueCount = issues.ofNode(id).length
 
   return (
     <div
       className={cn(
-        'flex w-56 flex-col gap-1 rounded-lg border bg-card p-2 text-left text-card-foreground shadow-sm',
-        selected && 'ring-2 ring-ring',
+        'flex w-64 flex-col gap-2 rounded-2xl border-2 border-transparent bg-card p-3 text-left text-card-foreground shadow-sheet transition-[border-color,box-shadow] duration-200 hover:shadow-lift',
+        selected && 'border-primary',
         issueCount > 0 && 'border-destructive',
+        status === 'running' && 'animate-pulse-ring',
       )}
     >
       {id !== TRIGGER_ID && <Handle type="target" position={Position.Top} />}
-      <p className="truncate text-sm font-medium">{name}</p>
-      <p className="truncate text-xs text-muted-foreground">
-        {service} <span className="font-mono">{id}</span>
-      </p>
+      <div className="flex items-center gap-2.5">
+        {serviceId && <ServiceChip serviceId={serviceId} name={service} size="sm" />}
+        <div className="flex min-w-0 flex-col">
+          <p className="truncate text-sm font-bold tracking-tight">{name}</p>
+          <p className="truncate text-xs text-muted-foreground">
+            {service} <span className="font-mono">{id}</span>
+          </p>
+        </div>
+      </div>
       <div className="flex flex-wrap gap-1">
         {kind && <KindLabel kind={kind} />}
         <IssueBadge count={issueCount} />
@@ -238,11 +245,15 @@ export default function WorkflowCanvas() {
 
   return (
     <section aria-labelledby={STEPS_HEADING_ID} className="flex flex-col gap-2">
-      <h2 id={STEPS_HEADING_ID} tabIndex={-1} className="font-heading text-xl font-bold">
+      <h2
+        id={STEPS_HEADING_ID}
+        tabIndex={-1}
+        className="font-heading text-2xl font-extrabold tracking-tight"
+      >
         {t('builder.list.title')}
       </h2>
       <p className="text-sm text-muted-foreground">{t('builder.canvas.hint')}</p>
-      <div className="h-[32rem] rounded-lg border">
+      <div className="h-[36rem] overflow-hidden rounded-2xl bg-secondary shadow-sheet">
         <ReactFlow<StepNode, FlowEdge>
           nodes={nodes}
           edges={edges}
@@ -265,10 +276,15 @@ export default function WorkflowCanvas() {
           ariaLabelConfig={ariaLabelConfig}
           fitView
         >
-          <Background />
+          <Background gap={24} size={1.5} />
           <Controls showInteractive={false} />
           <Panel position="top-right">
-            <Button variant="outline" size="sm" onClick={() => edit(withoutPositions(draft))}>
+            <Button
+              variant="outline"
+              size="sm"
+              className="shadow-sheet"
+              onClick={() => edit(withoutPositions(draft))}
+            >
               {t('builder.canvas.tidy')}
             </Button>
           </Panel>

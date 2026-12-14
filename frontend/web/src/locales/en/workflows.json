@@ -5,19 +5,22 @@
   "createFirst": "Create your first workflow",
   "empty": {
     "title": "No workflow yet",
-    "description": "A workflow runs its reactions each time its trigger fires."
+    "description": "A workflow runs its reactions each time its trigger fires.",
+    "example": {
+      "label": "An example workflow",
+      "when": "When an issue is opened on GitHub",
+      "if": "Only if it is labelled “bug”",
+      "then": "Post it in Discord"
+    }
   },
   "columns": {
-    "name": "Name",
-    "trigger": "Trigger",
-    "state": "State",
-    "version": "Version",
-    "updated": "Updated",
-    "actions": "Actions"
+    "name": "Workflow",
+    "state": "On",
+    "actions": "Actions",
+    "activity": "Last 14 days",
+    "lastRun": "Last run"
   },
   "state": {
-    "enabled": "Enabled",
-    "disabled": "Disabled",
     "needsUpdate": "Needs update"
   },
   "enableSwitch": "Enable {{name}}",
@@ -44,5 +47,10 @@
     "deleted": "Workflow deleted.",
     "testQueued": "Test run queued.",
     "runId": "Run ID: {{runId}}"
-  }
+  },
+  "lastRun": {
+    "never": "Never ran"
+  },
+  "attention": "needs an update before it can run again.",
+  "startsWhen": "Starts when:"
 }

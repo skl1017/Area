@@ -26,5 +26,7 @@
       "missing_scopes": "Les autorisations demandées n'ont pas toutes été accordées. Réessayez en les acceptant.",
       "server_error": "La connexion a échoué. Réessayez plus tard."
     }
-  }
+  },
+  "accounts_one": "{{count}} compte connecté",
+  "accounts_other": "{{count}} comptes connectés"
 }

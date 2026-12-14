@@ -16,9 +16,13 @@ export function TestRunPanel({ test }: { test: FollowedRun }) {
   return (
     <section
       aria-labelledby={TEST_HEADING_ID}
-      className="flex flex-col gap-3 rounded-lg border p-4"
+      className="flex animate-rise flex-col gap-4 rounded-2xl bg-card p-6 shadow-sheet"
     >
-      <h2 id={TEST_HEADING_ID} tabIndex={-1} className="font-heading text-xl font-bold">
+      <h2
+        id={TEST_HEADING_ID}
+        tabIndex={-1}
+        className="font-heading text-2xl font-extrabold tracking-tight"
+      >
         {t('builder.test.title')}
       </h2>
       {/* Announces each change of state of the run. */}
@@ -59,9 +63,12 @@ function RunSteps({ run }: { run: Run }) {
       )}
       <ol className="flex flex-col gap-2">
         {run.steps.map((step) => (
-          <li key={step.nodeId} className="flex flex-col gap-1 rounded-md bg-muted/50 p-2">
+          <li
+            key={step.nodeId}
+            className="flex animate-rise flex-col gap-1 rounded-xl bg-secondary px-4 py-3"
+          >
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-medium">{names(step.nodeId).name}</span>
+              <span className="font-semibold">{names(step.nodeId).name}</span>
               <span className="font-mono text-xs text-muted-foreground">{step.nodeId}</span>
               <StatusBadge status={step.status} />
               {step.durationMs !== null && (

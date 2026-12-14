@@ -13,6 +13,7 @@ import { EMPTY_ROWS, useDataTable } from '@/components/ui-kit/use-data-table'
 import { createRunColumns, RunMobileCard } from '@/features/runs/columns'
 import { WorkflowRunsHeader } from '@/features/runs/run-cells'
 import { NoRun, RunsHeader } from '@/features/runs/runs-header'
+import { RunsOverview } from '@/features/runs/runs-overview'
 import { useCursorPagination } from '@/hooks/use-cursor-pagination'
 import { useNodeLabelsErrorLog } from '@/hooks/use-node-labels'
 import { currentLanguage } from '@/i18n'
@@ -62,6 +63,7 @@ function RunsPage() {
   return (
     <>
       {workflowId ? <WorkflowRunsHeader workflowId={workflowId} /> : <RunsHeader />}
+      <RunsOverview workflowId={workflowId} />
       {list.isError && (
         <div className="flex flex-col items-start gap-4">
           <FormAlert message={apiErrorMessage(t, list.error)} />

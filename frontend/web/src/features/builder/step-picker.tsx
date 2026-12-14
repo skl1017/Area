@@ -9,6 +9,7 @@ import {
 import { XIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
+import { ServiceChip } from '@/components/ui-kit/service-chip'
 import { type PickerTarget, useBuilder } from '@/features/builder/builder-context'
 import { PICKER_HEADING_ID } from '@/features/builder/dom-ids'
 import { useStepActions } from '@/features/builder/use-step-actions'
@@ -54,7 +55,11 @@ export function StepPicker({ target }: { target: PickerTarget }) {
   return (
     <section aria-labelledby={PICKER_HEADING_ID} className="flex flex-col gap-4">
       <div className="flex items-start justify-between gap-2">
-        <h2 id={PICKER_HEADING_ID} tabIndex={-1} className="font-heading text-xl font-bold">
+        <h2
+          id={PICKER_HEADING_ID}
+          tabIndex={-1}
+          className="font-heading text-2xl font-extrabold tracking-tight"
+        >
           {target.kind === 'trigger'
             ? t('builder.picker.triggerTitle')
             : t('builder.picker.stepTitle')}
@@ -72,8 +77,13 @@ export function StepPicker({ target }: { target: PickerTarget }) {
       {services.map(({ service, nodes }) => {
         const headingId = `picker-service-${service.id}`
         return (
-          <section key={service.id} aria-labelledby={headingId} className="flex flex-col gap-2">
-            <h3 id={headingId} className="font-medium">
+          <section key={service.id} aria-labelledby={headingId} className="flex flex-col gap-2.5">
+            <h3 id={headingId} className="flex items-center gap-2.5 font-bold">
+              <ServiceChip
+                serviceId={service.id}
+                name={label(service.nameKey, service.id)}
+                size="sm"
+              />
               {label(service.nameKey, service.id)}
             </h3>
             <ul className="flex flex-col gap-2">
@@ -84,14 +94,14 @@ export function StepPicker({ target }: { target: PickerTarget }) {
                   <li key={node.type} className="flex flex-col gap-1">
                     <Button
                       variant="outline"
-                      className="justify-start"
+                      className="h-auto justify-start rounded-xl py-2.5 text-left whitespace-normal"
                       disabled={blocked}
                       aria-describedby={descriptionId}
                       onClick={() => actions.add(target, node.type)}
                     >
                       {label(node.nameKey, node.type)}
                     </Button>
-                    <p id={descriptionId} className="text-xs text-muted-foreground">
+                    <p id={descriptionId} className="px-1 text-sm text-muted-foreground">
                       {blocked
                         ? t('builder.picker.conditionBlocked')
                         : label(node.descriptionKey, '')}

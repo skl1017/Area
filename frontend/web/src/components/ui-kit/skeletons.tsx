@@ -61,7 +61,7 @@ export function TableSkeleton({ rows, cols }: TableShape) {
   const desktop = useIsDesktop()
   if (!desktop) return <CardListSkeleton rows={rows} />
   return (
-    <LoadingRegion>
+    <LoadingRegion className="overflow-hidden rounded-2xl bg-card shadow-sheet">
       <Table>
         <TableHeader>
           <TableRow>
@@ -170,14 +170,27 @@ export function CanvasSkeleton({ nodes }: { nodes: number }) {
     <LoadingRegion className="flex flex-col gap-2">
       <Skeleton className="h-7 w-32" />
       <Skeleton className="h-4 w-3/4" />
-      <div className="flex h-[32rem] flex-col items-center gap-12 overflow-hidden rounded-lg border p-8">
+      <div className="flex h-[36rem] flex-col items-center gap-12 overflow-hidden rounded-2xl bg-secondary p-8">
         {indexes(Math.max(nodes, 1)).map((node) => (
-          <div key={node} className="flex w-56 flex-col gap-2 rounded-lg border p-2">
+          <div key={node} className="flex w-64 flex-col gap-2 rounded-2xl bg-card p-3">
             <Skeleton className={cn('h-4', width(node))} />
             <Skeleton className={cn('h-3', width(node + 2))} />
           </div>
         ))}
       </div>
+    </LoadingRegion>
+  )
+}
+
+// A dot calendar whose runs are loading: the same columns, every dot small.
+export function CalendarSkeleton({ days }: { days: number }) {
+  return (
+    <LoadingRegion className="grid h-7 grid-flow-col auto-cols-fr items-center">
+      {indexes(days).map((day) => (
+        <span key={day} className="grid place-items-center">
+          <Skeleton className="size-2 rounded-full" />
+        </span>
+      ))}
     </LoadingRegion>
   )
 }
