@@ -30,8 +30,6 @@ const (
 	// abandonTimeout bounds the wait for cancelled jobs to return, so the
 	// next session does not run them a second time alongside.
 	abandonTimeout = 10 * time.Second
-	// errorHeader carries, on a message sent to q.dead, why it was.
-	errorHeader = "x-area-error"
 )
 
 // WorkflowRun is the data of a workflow.run job.
