@@ -1,0 +1,48 @@
+{
+  "title": "Runs",
+  "intro": "Each execution of your workflows, step by step.",
+  "workflowIntro": "Runs of “{{name}}”.",
+  "all": "All runs",
+  "empty": {
+    "title": "No run yet",
+    "description": "A run appears here each time a workflow fires or is tested."
+  },
+  "columns": {
+    "date": "Date",
+    "workflow": "Workflow",
+    "status": "Status",
+    "mode": "Mode",
+    "duration": "Duration"
+  },
+  "mode": {
+    "live": "Live",
+    "test": "Test"
+  },
+  "duration": "{{ms}} ms",
+  "deletedWorkflow": "Deleted workflow",
+  "detail": {
+    "title": "Run details",
+    "back": "Back to runs",
+    "id": "Run ID",
+    "status": "Status",
+    "workflow": "Workflow",
+    "version": "Version",
+    "mode": "Mode",
+    "event": "Event",
+    "created": "Queued",
+    "started": "Started",
+    "finished": "Finished",
+    "duration": "Duration",
+    "error": "The run stopped: {{code}}, {{message}}",
+    "steps": "Steps",
+    "noSteps": "No step has started yet.",
+    "attempt": "Attempt {{attempt}}",
+    "stepError": "{{code}}: {{message}}",
+    "truncated": "Some inputs or outputs were cut: they exceeded the stored size limit.",
+    "inputs": "Inputs",
+    "outputs": "Outputs",
+    "items_one": "{{count}} item",
+    "items_other": "{{count}} items",
+    "polling": "Live updates are unavailable: the state is read every second."
+  }
+}

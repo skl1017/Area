@@ -47,6 +47,7 @@ export function AppHeader() {
         {loggedIn ? (
           <>
             <NavLink to="/workflows">{t('nav.workflows')}</NavLink>
+            <NavLink to="/runs">{t('nav.runs')}</NavLink>
             <NavLink to="/connections">{t('nav.connections')}</NavLink>
           </>
         ) : (

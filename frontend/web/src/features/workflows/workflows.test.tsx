@@ -96,6 +96,10 @@ describe('workflows list', () => {
       'href',
       `/workflows/${ISSUES}`,
     )
+    expect(within(issues).getByRole('link', { name: 'Runs of Issues to Discord' })).toHaveAttribute(
+      'href',
+      `/runs?workflowId=${ISSUES}`,
+    )
 
     // A type the catalog does not know is shown as is.
     expect(within(digest).getByText('core.gone')).toBeInTheDocument()
@@ -127,7 +131,7 @@ describe('workflows list', () => {
     await renderApp('/workflows')
 
     expect(await screen.findByText('github.issue_opened')).toBeInTheDocument()
-    expect(log).toHaveBeenCalledWith('Failed to load the trigger names', expect.anything())
+    expect(log).toHaveBeenCalledWith('Failed to load the node names', expect.anything())
     log.mockRestore()
   })
 

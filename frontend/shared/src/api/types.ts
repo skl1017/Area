@@ -55,6 +55,7 @@ export type TestOutput = WorkflowSchemas['TestOutput']
 
 export type Run = RunSchemas['Run']
 export type RunSummary = RunSchemas['RunSummary']
+export type RunPage = RunSchemas['RunPage']
 export type RunStep = RunSchemas['RunStep']
 export type RunStatus = RunSchemas['RunStatus']
 export type RunMode = RunSchemas['RunMode']

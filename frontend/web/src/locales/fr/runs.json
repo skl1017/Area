@@ -1,0 +1,48 @@
+{
+  "title": "Exécutions",
+  "intro": "Chaque exécution de vos workflows, étape par étape.",
+  "workflowIntro": "Exécutions de « {{name}} ».",
+  "all": "Toutes les exécutions",
+  "empty": {
+    "title": "Aucune exécution",
+    "description": "Une exécution apparaît ici chaque fois qu'un workflow se déclenche ou est testé."
+  },
+  "columns": {
+    "date": "Date",
+    "workflow": "Workflow",
+    "status": "Statut",
+    "mode": "Mode",
+    "duration": "Durée"
+  },
+  "mode": {
+    "live": "Réel",
+    "test": "Test"
+  },
+  "duration": "{{ms}} ms",
+  "deletedWorkflow": "Workflow supprimé",
+  "detail": {
+    "title": "Détail de l'exécution",
+    "back": "Retour aux exécutions",
+    "id": "ID de l'exécution",
+    "status": "Statut",
+    "workflow": "Workflow",
+    "version": "Version",
+    "mode": "Mode",
+    "event": "Événement",
+    "created": "Mise en file",
+    "started": "Début",
+    "finished": "Fin",
+    "duration": "Durée",
+    "error": "L'exécution s'est arrêtée : {{code}}, {{message}}",
+    "steps": "Étapes",
+    "noSteps": "Aucune étape n'a encore démarré.",
+    "attempt": "Tentative {{attempt}}",
+    "stepError": "{{code}} : {{message}}",
+    "truncated": "Des entrées ou sorties ont été coupées : elles dépassaient la taille stockée.",
+    "inputs": "Entrées",
+    "outputs": "Sorties",
+    "items_one": "{{count}} élément",
+    "items_other": "{{count}} éléments",
+    "polling": "Le suivi en direct est indisponible : l'état est relu chaque seconde."
+  }
+}

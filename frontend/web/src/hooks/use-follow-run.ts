@@ -4,17 +4,17 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { runEventsQuery, runQuery } from '@/api/runs'
 
-export type TestRun = {
+export type FollowedRun = {
   run: Run | undefined
   error: unknown
   // False once the event stream failed: the run is polled instead.
   live: boolean
 }
 
-// Follows a test run: the event stream fills the cache of runQuery; if it
+// Follows a run: the event stream fills the cache of runQuery; if it
 // cannot be read, runQuery polls until the run is finished. Either way, the
 // run is read from TanStack Query.
-export function useTestRun(runId: string | null): TestRun {
+export function useFollowRun(runId: string | null): FollowedRun {
   const id = runId ?? ''
   const stream = useQuery({ ...runEventsQuery(id), enabled: runId !== null })
   const live = !stream.isError

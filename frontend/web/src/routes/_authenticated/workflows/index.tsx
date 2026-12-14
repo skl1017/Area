@@ -11,10 +11,10 @@ import { RouteError } from '@/components/ui-kit/route-error'
 import { TableSkeleton } from '@/components/ui-kit/skeletons'
 import { EMPTY_ROWS, useDataTable } from '@/components/ui-kit/use-data-table'
 import { createWorkflowColumns, WorkflowMobileCard } from '@/features/workflows/columns'
-import { useTriggerLabelsErrorLog } from '@/features/workflows/use-trigger-labels'
 import { NoWorkflow, WorkflowsHeader } from '@/features/workflows/workflow-list-parts'
 import { type WorkflowDeletion, WorkflowModals } from '@/features/workflows/workflow-modals'
 import { useCursorPagination } from '@/hooks/use-cursor-pagination'
+import { useNodeLabelsErrorLog } from '@/hooks/use-node-labels'
 import { currentLanguage } from '@/i18n'
 import { apiErrorMessage } from '@/lib/api-error'
 import { type CursorSearch, validateCursorSearch } from '@/lib/search'
@@ -49,7 +49,7 @@ function WorkflowsPage() {
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
   const list = useQuery(pageQuery(search.cursor))
-  useTriggerLabelsErrorLog()
+  useNodeLabelsErrorLog()
 
   const [deletion, setDeletion] = useState<WorkflowDeletion>({ open: false })
   const askDelete = useCallback(

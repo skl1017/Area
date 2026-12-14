@@ -10,6 +10,8 @@ import {
   createSseParser,
   isRunFinished,
   pollUntilFinished,
+  runKeys,
+  runListQueryOptions,
   runQueryOptions,
   type SseEvent,
   StreamUnsupportedError,
@@ -39,6 +41,23 @@ function stream(chunks: string[]): ReadableStream<Uint8Array> {
     },
   })
 }
+
+describe('runListQueryOptions', () => {
+  it('lists the runs of a workflow, one page at a time', async () => {
+    const { api, requests } = await setup({
+      'GET /api/v1/runs': () => json({ items: [], nextCursor: null }),
+    })
+    const params = { workflowId: run().workflowId, limit: 20, cursor: 'abc' }
+
+    const page = await new QueryClient().fetchQuery(runListQueryOptions(api, params))
+
+    expect(page).toEqual({ items: [], nextCursor: null })
+    expect(requests.map((r) => r.path)).toEqual([
+      `/api/v1/runs?workflowId=${params.workflowId}&limit=20&cursor=abc`,
+    ])
+    expect(runKeys.list(params)).toEqual(['runs', 'list', params])
+  })
+})
 
 describe('isRunFinished', () => {
   it('waits for a terminal status and for every step to settle', () => {

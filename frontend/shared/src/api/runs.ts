@@ -1,12 +1,15 @@
-// Calls to run-service needed to follow a test run. The run history pages
-// (GET /api/v1/runs) are not part of this module.
+// Calls to run-service: the run history and the live tracking of a run.
 import { queryOptions } from '@tanstack/react-query'
 import type { ApiClients } from './client'
 import { ApiError, send } from './problem'
 import type { Run, RunStatus } from './types'
 
+export type RunListParams = { workflowId?: string; limit?: number; cursor?: string }
+
 export const runKeys = {
   all: ['runs'] as const,
+  lists: () => [...runKeys.all, 'list'] as const,
+  list: (params: RunListParams) => [...runKeys.lists(), params] as const,
   details: () => [...runKeys.all, 'detail'] as const,
   detail: (runId: string) => [...runKeys.details(), runId] as const,
 }
@@ -24,6 +27,14 @@ export function isRunFinished(run: Run): boolean {
     isRunTerminal(run.status) &&
     run.steps.every((step) => step.status !== 'pending' && step.status !== 'running')
   )
+}
+
+export function runListQueryOptions(api: ApiClients, params: RunListParams = {}) {
+  return queryOptions({
+    queryKey: runKeys.list(params),
+    queryFn: ({ signal }) =>
+      send(() => api.run.GET('/api/v1/runs', { params: { query: params }, signal })),
+  })
 }
 
 // Right after `POST /workflows/{id}/test`, the run answers 404 for a short

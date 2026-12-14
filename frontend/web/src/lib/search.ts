@@ -25,3 +25,9 @@ export type CursorSearch = { cursor?: string; back?: string[] }
 export function validateCursorSearch(search: SearchParams): CursorSearch {
   return { cursor: optionalString(search.cursor), back: optionalStringArray(search.back) }
 }
+
+export type RunsSearch = CursorSearch & { workflowId?: string }
+
+export function validateRunsSearch(search: SearchParams): RunsSearch {
+  return { ...validateCursorSearch(search), workflowId: optionalString(search.workflowId) }
+}

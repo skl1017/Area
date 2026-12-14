@@ -46,8 +46,8 @@ import {
   useHasChanges,
   useSaveAttempted,
 } from '@/features/builder/use-builder-form'
-import { useTestRun } from '@/features/builder/use-test-run'
 import { useCatalogLabels } from '@/hooks/use-catalog-labels'
+import { useFollowRun } from '@/hooks/use-follow-run'
 import { useIsDesktop } from '@/hooks/use-media-query'
 
 const WorkflowCanvas = lazy(() => import('@/features/builder/workflow-canvas'))
@@ -171,7 +171,7 @@ function WorkflowBuilder({ workflow }: { workflow: Workflow | undefined }) {
   const clientList = validateDraft(draft, rules)
   const clientIssues = indexIssues(clientList)
   const issues = attempted ? indexIssues(clientList, serverIssues) : indexIssues(serverIssues)
-  const test = useTestRun(runId)
+  const test = useFollowRun(runId)
   const stepStatuses = new Map<string, StepStatus>(
     (test.run?.steps ?? []).map((step) => [step.nodeId, step.status]),
   )
