@@ -11,6 +11,7 @@ import (
 const (
 	ExchangeJobs   = "area.jobs"
 	ExchangeEvents = "area.events"
+	ExchangeRetry  = "area.retry"
 	ExchangeDLX    = "area.dlx"
 
 	QueueWorkflowRun = "q.workflow.run"
@@ -22,7 +23,31 @@ const (
 	// starts is kept instead of dropped (doc/api/v0/catalog.asyncapi.yaml).
 	QueueWorkflowCatalog = "q.workflow.catalog"
 	KeyCatalogAnnounced  = "catalog.announced"
+
+	// QueueRunEvents is consumed by run-service, declared here for the same
+	// reason as QueueWorkflowCatalog (doc/api/v0/run.asyncapi.yaml).
+	QueueRunEvents = "q.run.events"
+	KeyRunEvents   = "run.#"
 )
+
+// retryQueues are the delays of the retry ladder, by envelope attempt.
+var retryQueues = []struct {
+	name string
+	ttl  int
+}{
+	{"q.retry.5s", 5_000},
+	{"q.retry.30s", 30_000},
+	{"q.retry.5m", 300_000},
+}
+
+// RetryQueue gives the delay queue of a message that failed on its attempt-th
+// delivery, or false once the retries are exhausted: it goes to q.dead.
+func RetryQueue(attempt int) (string, bool) {
+	if attempt < 1 || attempt > len(retryQueues) {
+		return "", false
+	}
+	return retryQueues[attempt-1].name, true
+}
 
 type exchange struct{ name, kind string }
 
@@ -56,23 +81,46 @@ func jobQueue() amqp.Table {
 	}
 }
 
+// retryQueue holds a message for ttl milliseconds, then dead-letters it on
+// area.dlx with its own routing keys: the CC of the retry is the queue it
+// returns to. Same arguments as run-service (app/topology.py).
+func retryQueue(ttl int) amqp.Table {
+	return amqp.Table{
+		"x-queue-type":           "quorum",
+		"x-message-ttl":          ttl,
+		"x-dead-letter-exchange": ExchangeDLX,
+		"x-dead-letter-strategy": "at-least-once",
+		"x-overflow":             "reject-publish",
+	}
+}
+
 var exchanges = []exchange{
 	{ExchangeJobs, amqp.ExchangeDirect},
 	{ExchangeEvents, amqp.ExchangeTopic},
+	{ExchangeRetry, amqp.ExchangeDirect},
 	{ExchangeDLX, amqp.ExchangeDirect},
 }
 
-var queues = []queue{
-	{QueueDead, quorum(), []binding{{ExchangeDLX, QueueDead}}},
-	{QueueWorkflowRun, jobQueue(), []binding{
-		{ExchangeJobs, KeyWorkflowRun},
-		// Return from the retry queues (T057), which dead-letter on area.dlx
-		// with the original queue as routing key.
-		{ExchangeDLX, QueueWorkflowRun},
-	}},
-	// Same arguments as workflow-service (app/services/catalog_consumer.rb).
-	{QueueWorkflowCatalog, quorum(), []binding{{ExchangeEvents, KeyCatalogAnnounced}}},
-}
+var queues = func() []queue {
+	qs := []queue{
+		{QueueDead, quorum(), []binding{{ExchangeDLX, QueueDead}}},
+		{QueueWorkflowRun, jobQueue(), []binding{
+			{ExchangeJobs, KeyWorkflowRun},
+			{ExchangeDLX, QueueWorkflowRun},
+		}},
+		// Same arguments as workflow-service (app/services/catalog_consumer.rb).
+		{QueueWorkflowCatalog, quorum(), []binding{{ExchangeEvents, KeyCatalogAnnounced}}},
+		// Same arguments as run-service (app/topology.py).
+		{QueueRunEvents, quorum(), []binding{
+			{ExchangeEvents, KeyRunEvents},
+			{ExchangeDLX, QueueRunEvents},
+		}},
+	}
+	for _, r := range retryQueues {
+		qs = append(qs, queue{r.name, retryQueue(r.ttl), []binding{{ExchangeRetry, r.name}}})
+	}
+	return qs
+}()
 
 // declarer is the part of *amqp.Channel that Declare uses.
 type declarer interface {

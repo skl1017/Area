@@ -17,6 +17,8 @@ info:
       queues), with manual ack and a prefetch of 10. Retries go through
       `q.retry.5s` / `q.retry.30s` / `q.retry.5m`, then `q.dead`; an invalid message
       goes straight to `q.dead` (ARCHITECTURE.md, "Retries et q.dead").
+    - The Worker declares `q.run.events` too, with the same arguments: events published
+      before run-service first starts are kept.
     - Delivery is at-least-once and order is not guaranteed (redelivery, retries).
 
     ## Producer rules
@@ -478,5 +480,11 @@ components:
       required: [nodeId, code, message]
       properties:
         nodeId: { type: [string, 'null'], description: '`null` for a run-level error (run timeout).' }
-        code: { type: string, example: TIMEOUT }
+        code:
+          type: string
+          example: TIMEOUT
+          description: |
+            Code of the failed node, or for a run-level error: `TIMEOUT` (run timeout),
+            `INVALID_WORKFLOW`, `WORKFLOW_NOT_FOUND`, `RETRIES_EXHAUSTED` (last retry failed
+            outside a node).
         message: { type: string }

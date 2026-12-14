@@ -42,7 +42,7 @@ func TestDeclare(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	wantExchanges := map[string]string{"area.jobs": "direct", "area.events": "topic", "area.dlx": "direct"}
+	wantExchanges := map[string]string{"area.jobs": "direct", "area.events": "topic", "area.retry": "direct", "area.dlx": "direct"}
 	if !reflect.DeepEqual(r.exchanges, wantExchanges) {
 		t.Errorf("exchanges = %v, want %v", r.exchanges, wantExchanges)
 	}
@@ -69,17 +69,48 @@ func TestDeclare(t *testing.T) {
 	if !reflect.DeepEqual(r.queues["q.workflow.catalog"], quorumOnly) {
 		t.Errorf("q.workflow.catalog args = %v, want %v", r.queues["q.workflow.catalog"], quorumOnly)
 	}
-	if len(r.queues) != 3 {
-		t.Errorf("queues = %v: the retry queues belong to T057", r.queues)
+	// The same arguments as run-service (app/topology.py).
+	if !reflect.DeepEqual(r.queues["q.run.events"], quorumOnly) {
+		t.Errorf("q.run.events args = %v, want %v", r.queues["q.run.events"], quorumOnly)
+	}
+	for name, ttl := range map[string]int{"q.retry.5s": 5000, "q.retry.30s": 30000, "q.retry.5m": 300000} {
+		want := amqp.Table{
+			"x-queue-type":           "quorum",
+			"x-message-ttl":          ttl,
+			"x-dead-letter-exchange": "area.dlx",
+			"x-dead-letter-strategy": "at-least-once",
+			"x-overflow":             "reject-publish",
+		}
+		if !reflect.DeepEqual(r.queues[name], want) {
+			t.Errorf("%s args = %v, want %v", name, r.queues[name], want)
+		}
+	}
+	if len(r.queues) != 7 {
+		t.Errorf("queues = %v", r.queues)
 	}
 	wantBindings := []string{
 		"area.dlx/q.dead -> q.dead",
+		"area.dlx/q.run.events -> q.run.events",
 		"area.dlx/q.workflow.run -> q.workflow.run",
 		"area.events/catalog.announced -> q.workflow.catalog",
+		"area.events/run.# -> q.run.events",
 		"area.jobs/workflow.run -> q.workflow.run",
+		"area.retry/q.retry.30s -> q.retry.30s",
+		"area.retry/q.retry.5m -> q.retry.5m",
+		"area.retry/q.retry.5s -> q.retry.5s",
 	}
 	slices.Sort(r.bindings)
 	if !slices.Equal(r.bindings, wantBindings) {
 		t.Errorf("bindings = %v, want %v", r.bindings, wantBindings)
+	}
+}
+
+func TestRetryQueue(t *testing.T) {
+	want := map[int]string{1: "q.retry.5s", 2: "q.retry.30s", 3: "q.retry.5m"}
+	for attempt := 0; attempt <= 5; attempt++ {
+		got, ok := RetryQueue(attempt)
+		if got != want[attempt] || ok != (want[attempt] != "") {
+			t.Errorf("RetryQueue(%d) = %q, %v", attempt, got, ok)
+		}
 	}
 }

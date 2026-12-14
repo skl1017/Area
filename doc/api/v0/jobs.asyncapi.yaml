@@ -30,11 +30,19 @@ info:
       contract) is published on `area.dlx` with the key `q.dead` (publisher confirm,
       `mandatory`: a message no queue receives counts as a failure), then acked. It is never nacked with requeue, which would loop without delay.
     - If that publication fails, the job is nacked with requeue: it is never lost.
-    - The job is run as in ARCHITECTURE.md ("Exécution dans le Worker"): a run that
-      ends, succeeded or failed on a non-retryable error, a version not found or the
-      run timeout (5 min), is acked. Until the retry queues of T057, a job whose
-      handling fails on a transient error (node timeout of 30 s included) or panics goes
-      to `q.dead`.
+    - The job is run as in ARCHITECTURE.md ("Exécution dans le Worker") and its
+      `run.*` events are published (`run.asyncapi.yaml`). A run that ends, succeeded or
+      failed on a non-retryable error, a version not found (`WORKFLOW_NOT_FOUND`) or
+      the run timeout (5 min), is acked once its `run.finished` is confirmed.
+    - A job whose handling fails on a transient error (retryable node error, node
+      timeout of 30 s, workflow-service unreachable, an event not confirmed) is retried
+      as in ARCHITECTURE.md ("Retries et q.dead"): republished with `attempt + 1` on
+      `area.retry`, key `q.retry.5s` / `q.retry.30s` / `q.retry.5m` by the attempt
+      received (1 / 2 / 3), header `CC: ["q.workflow.run"]`, then acked. The Worker
+      declares these queues with the same arguments as run-service. On the 4th
+      attempt, the run is published as `failed` (`run.finished`, error of the failed
+      node, or `RETRIES_EXHAUSTED`) and the job goes to `q.dead`.
+    - A job that panics goes to `q.dead` without retry.
     - A job cancelled because its Worker lost the broker is never settled: the broker
       redelivers it.
 

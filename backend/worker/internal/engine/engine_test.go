@@ -16,7 +16,8 @@ import (
 )
 
 type textIn struct {
-	Text string `json:"text" area:"required,templatable,label=t.text"`
+	Text  string `json:"text" area:"required,templatable,label=t.text"`
+	Token string `json:"token" area:"templatable,secret,label=t.token"`
 }
 
 type textOut struct {
@@ -332,6 +333,14 @@ func TestNonRetryableErrorFailsTheRun(t *testing.T) {
 	}
 }
 
+func TestUnresolvedItemIsNotPublished(t *testing.T) {
+	e, _ := newEngine(t)
+	res := execute(t, e, chain(node("a", "t.split", "x y"), node("b", "t.upper", "{{ a.text }}{{ trigger.absent }}")), map[string]any{})
+	if res.Status != StatusFailed || len(res.Steps[2].ItemsIn) != 0 {
+		t.Errorf("status = %q, itemsIn = %v", res.Status, res.Steps[2].ItemsIn)
+	}
+}
+
 func TestRetryableErrorIsReturned(t *testing.T) {
 	e, _ := newEngine(t)
 	res, err := e.Execute(context.Background(), chain(node("a", "t.flaky", "x"), node("b", "t.upper", "x")), Run{TriggerData: map[string]any{}})
@@ -445,5 +454,93 @@ func TestTriggerAlone(t *testing.T) {
 	res := execute(t, e, chain(), map[string]any{"a": 1})
 	if res.Status != StatusSucceeded || len(res.Steps) != 1 {
 		t.Fatalf("result = %+v", res)
+	}
+}
+
+func TestStepsKnowTheirSecrets(t *testing.T) {
+	e, _ := newEngine(t)
+	res := execute(t, e, chain(node("a", "t.upper", "x")), map[string]any{})
+	if res.Steps[0].Secrets != nil || !slices.Equal(res.Steps[1].Secrets, []string{"token"}) {
+		t.Errorf("secrets = %v, %v", res.Steps[0].Secrets, res.Steps[1].Secrets)
+	}
+}
+
+type observed struct {
+	events []string
+	steps  []Step
+	failOn string
+}
+
+func (o *observed) record(event string) error {
+	o.events = append(o.events, event)
+	if event == o.failOn {
+		return errors.New("broker down")
+	}
+	return nil
+}
+
+func (o *observed) RunStarted(_ context.Context, steps []Step) error {
+	o.steps = steps
+	return o.record("run.started")
+}
+
+func (o *observed) StepStarted(_ context.Context, s Step) error {
+	return o.record("started " + s.NodeID)
+}
+
+func (o *observed) StepCompleted(_ context.Context, s Step) error {
+	return o.record(string(s.Status) + " " + s.NodeID)
+}
+
+func TestObserverSeesEveryExecutedStep(t *testing.T) {
+	e, _ := newEngine(t)
+	obs := &observed{}
+	def := chain(condition("{{ trigger.k }}", "yes"), node("a", "t.upper", "x"))
+	def.Edges[1].Branch = "true"
+	res, err := e.Execute(context.Background(), def, Run{TriggerData: map[string]any{"k": "no"}, Observer: obs})
+	if err != nil || res.Status != StatusSucceeded {
+		t.Fatalf("status = %q, err = %v", res.Status, err)
+	}
+
+	want := []string{"run.started", "succeeded trigger", "started cond", "succeeded cond"}
+	if !slices.Equal(obs.events, want) {
+		t.Errorf("events = %v, want %v", obs.events, want)
+	}
+	if len(obs.steps) != 3 || obs.steps[1].Status != StatusPending || obs.steps[2].NodeID != "a" {
+		t.Errorf("planned steps = %+v", obs.steps)
+	}
+}
+
+func TestObserverSeesTheFailedStep(t *testing.T) {
+	e, _ := newEngine(t)
+	obs := &observed{}
+	_, err := e.Execute(context.Background(), chain(node("a", "t.flaky", "x"), node("b", "t.upper", "x")),
+		Run{TriggerData: map[string]any{}, Observer: obs})
+	if !sharednode.IsRetryable(err) {
+		t.Fatalf("err = %v", err)
+	}
+	want := []string{"run.started", "succeeded trigger", "started a", "failed a"}
+	if !slices.Equal(obs.events, want) {
+		t.Errorf("events = %v, want %v", obs.events, want)
+	}
+}
+
+func TestObserverErrorStopsTheRun(t *testing.T) {
+	for _, failOn := range []string{"run.started", "started a", "succeeded a"} {
+		t.Run(failOn, func(t *testing.T) {
+			e, rec := newEngine(t)
+			obs := &observed{failOn: failOn}
+			res, err := e.Execute(context.Background(), chain(node("a", "t.upper", "x"), node("b", "t.upper", "x")),
+				Run{TriggerData: map[string]any{}, Observer: obs})
+
+			if err == nil || res.Status != "" {
+				t.Fatalf("status = %q, err = %v: want the run not over", res.Status, err)
+			}
+			for _, c := range rec.calls {
+				if c.node == "b" || (c.node == "a" && failOn != "succeeded a") {
+					t.Errorf("node %s ran after the observer failed", c.node)
+				}
+			}
+		})
 	}
 }

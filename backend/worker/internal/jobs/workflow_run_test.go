@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"strings"
@@ -24,12 +25,19 @@ func (a *ack) Nack(_ uint64, _ bool, requeue bool) error {
 
 func (a *ack) Reject(_ uint64, requeue bool) error { return a.Nack(0, false, requeue) }
 
+type sent struct {
+	exchange, key string
+	msg           amqp.Publishing
+}
+
+// fakePublisher keeps every publish; its fields are those of the last one.
 type fakePublisher struct {
 	err           error
 	exchange, key string
 	mandatory     bool
 	msg           amqp.Publishing
 	published     bool
+	all           []sent
 }
 
 func (p *fakePublisher) Publish(_ context.Context, exchange, key string, mandatory bool, msg amqp.Publishing) error {
@@ -37,6 +45,7 @@ func (p *fakePublisher) Publish(_ context.Context, exchange, key string, mandato
 		return p.err
 	}
 	p.exchange, p.key, p.mandatory, p.msg, p.published = exchange, key, mandatory, msg, true
+	p.all = append(p.all, sent{exchange, key, msg})
 	return nil
 }
 
@@ -82,11 +91,11 @@ func deliverCtx(ctx context.Context, t *testing.T, handler Handler, pub *fakePub
 	return a
 }
 
-func ok(context.Context, Job) error { return nil }
+func ok(context.Context, Publisher, Job) error { return nil }
 
 func TestValidJobIsAcked(t *testing.T) {
 	var got Job
-	handler := func(_ context.Context, j Job) error { got = j; return nil }
+	handler := func(_ context.Context, _ Publisher, j Job) error { got = j; return nil }
 	pub := &fakePublisher{}
 	a := deliver(t, handler, pub, validJob)
 
@@ -117,7 +126,7 @@ func TestInvalidJobGoesToDead(t *testing.T) {
 				t.Fatal("the replacement did not apply")
 			}
 			called := false
-			handler := func(context.Context, Job) error { called = true; return nil }
+			handler := func(context.Context, Publisher, Job) error { called = true; return nil }
 			pub := &fakePublisher{}
 			a := deliver(t, handler, pub, body)
 
@@ -137,22 +146,75 @@ func TestInvalidJobGoesToDead(t *testing.T) {
 	}
 }
 
-func TestFailedJobGoesToDead(t *testing.T) {
-	handler := func(context.Context, Job) error { return errors.New("boom") }
-	pub := &fakePublisher{}
-	a := deliver(t, handler, pub, validJob)
+func fail(context.Context, Publisher, Job) error { return errors.New("boom") }
 
-	if !a.acked || a.nacked || pub.key != "q.dead" {
-		t.Errorf("settled %+v, published to %q", a, pub.key)
+func onAttempt(n int) string {
+	return strings.Replace(validJob, `"attempt": 1`, fmt.Sprintf(`"attempt": %d`, n), 1)
+}
+
+// A failed job waits 5 s, 30 s, then 5 min, and comes back to q.workflow.run
+// through its CC (ARCHITECTURE.md, "Retries et q.dead").
+func TestFailedJobIsRetried(t *testing.T) {
+	for attempt, queue := range map[int]string{1: "q.retry.5s", 2: "q.retry.30s", 3: "q.retry.5m"} {
+		t.Run(queue, func(t *testing.T) {
+			pub := &fakePublisher{}
+			a := deliver(t, fail, pub, onAttempt(attempt))
+
+			if !a.acked || a.nacked || pub.exchange != "area.retry" || pub.key != queue || !pub.mandatory {
+				t.Fatalf("settled %+v, published to %s/%s", a, pub.exchange, pub.key)
+			}
+			if cc, _ := pub.msg.Headers["CC"].([]any); len(cc) != 1 || cc[0] != "q.workflow.run" {
+				t.Errorf("CC = %v", pub.msg.Headers["CC"])
+			}
+			if pub.msg.Headers["x-area-error"] != "boom" || pub.msg.Headers["x-other"] != nil || pub.msg.MessageId != "m1" {
+				t.Errorf("headers %v, message id %q", pub.msg.Headers, pub.msg.MessageId)
+			}
+			job, err := Decode(pub.msg.Body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if job.Envelope.Attempt != attempt+1 || job.Envelope.MessageID != "0193a6f0-7c1e-7a11-9d0e-6f1c2b3a4d5f" ||
+				job.Run.RunID != "0193a6f0-7c1e-7a11-9d0e-000000000001" || string(job.Run.TriggerEvent.Data) != `{"title":"Login broken"}` {
+				t.Errorf("retried job = %+v", job)
+			}
+		})
 	}
-	if pub.msg.Headers["x-area-error"] != "boom" {
-		t.Errorf("x-area-error = %v", pub.msg.Headers["x-area-error"])
+}
+
+func TestFailedJobGoesToDeadAfterTheLastRetry(t *testing.T) {
+	body := onAttempt(4)
+	pub := &fakePublisher{}
+	a := &ack{}
+	NewConsumer(fail, 1, slog.New(slog.NewTextHandler(io.Discard, nil))).handle(context.Background(), pub, amqp.Delivery{
+		Acknowledger: a,
+		MessageId:    "m1",
+		Headers:      amqp.Table{"CC": []any{"q.workflow.run"}, "x-other": "kept"},
+		Body:         []byte(body),
+	})
+
+	if !a.acked || a.nacked || pub.exchange != "area.dlx" || pub.key != "q.dead" || string(pub.msg.Body) != body {
+		t.Errorf("settled %+v, published to %s/%s", a, pub.exchange, pub.key)
+	}
+	if pub.msg.Headers["x-area-error"] != "boom" || pub.msg.Headers["x-other"] != "kept" {
+		t.Errorf("headers = %v", pub.msg.Headers)
+	}
+	if _, cc := pub.msg.Headers["CC"]; cc {
+		t.Error("the CC of the retry would send the job back to q.workflow.run")
+	}
+}
+
+func TestUnconfirmedRetryIsRequeued(t *testing.T) {
+	pub := &fakePublisher{err: errors.New("nacked")}
+	a := deliver(t, fail, pub, validJob)
+
+	if a.acked || !a.nacked || !a.requeued {
+		t.Errorf("settled %+v: want nack with requeue", a)
 	}
 }
 
 // One bad job never takes the Worker down: a panic sends it to q.dead.
 func TestPanickingJobGoesToDead(t *testing.T) {
-	handler := func(context.Context, Job) error { panic("nil map") }
+	handler := func(context.Context, Publisher, Job) error { panic("nil map") }
 	pub := &fakePublisher{}
 	a := deliver(t, handler, pub, validJob)
 
@@ -168,7 +230,7 @@ func TestPanickingJobGoesToDead(t *testing.T) {
 // sent to q.dead.
 func TestCancelledJobIsNotSettled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	handler := func(ctx context.Context, _ Job) error { cancel(); return ctx.Err() }
+	handler := func(ctx context.Context, _ Publisher, _ Job) error { cancel(); return ctx.Err() }
 	pub := &fakePublisher{}
 	a := deliverCtx(ctx, t, handler, pub, validJob)
 

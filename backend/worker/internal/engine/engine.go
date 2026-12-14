@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"maps"
 	"runtime/debug"
+	"slices"
 	"time"
 
 	sharednode "github.com/rayan-ouer/Area/backend/shared-node"
@@ -43,7 +44,24 @@ type Run struct {
 	UserID      string
 	DryRun      bool
 	TriggerData map[string]any
+	// Observer, when set, is told of the run as it goes.
+	Observer Observer
 }
+
+// Observer receives the progress of a run. An error stops the run, which
+// Execute returns as not over.
+type Observer interface {
+	// RunStarted receives every step, in execution order, trigger first.
+	RunStarted(ctx context.Context, steps []Step) error
+	StepStarted(ctx context.Context, step Step) error
+	StepCompleted(ctx context.Context, step Step) error
+}
+
+type noObserver struct{}
+
+func (noObserver) RunStarted(context.Context, []Step) error  { return nil }
+func (noObserver) StepStarted(context.Context, Step) error   { return nil }
+func (noObserver) StepCompleted(context.Context, Step) error { return nil }
 
 // RunError says why a run failed; NodeID is empty for a run-level error.
 type RunError struct {
@@ -55,10 +73,12 @@ type RunError struct {
 func (e *RunError) Error() string { return e.Code + ": " + e.Message }
 
 type Step struct {
-	NodeID     string
-	Type       string
-	Position   int
-	Status     Status
+	NodeID   string
+	Type     string
+	Position int
+	Status   Status
+	// Secrets are the keys of the inputs declared secret.
+	Secrets    []string
 	ItemsIn    []map[string]any
 	ItemsOut   []map[string]any
 	Error      *sharednode.NodeError
@@ -102,13 +122,24 @@ func (e *Engine) Execute(ctx context.Context, def Definition, run Run) (Result, 
 		return Result{Status: StatusFailed, Error: perr}, nil
 	}
 
+	obs := run.Observer
+	if obs == nil {
+		obs = noObserver{}
+	}
+
 	now := time.Now()
 	res := Result{Status: StatusSucceeded, Steps: make([]Step, len(order))}
 	for i, n := range order {
-		res.Steps[i] = Step{NodeID: n.ID, Type: n.Type, Position: i, Status: StatusPending}
+		res.Steps[i] = Step{NodeID: n.ID, Type: n.Type, Position: i, Status: StatusPending, Secrets: secrets(n.runner.Inputs)}
 	}
 	res.Steps[0] = Step{NodeID: TriggerID, Type: def.Trigger.Type, Status: StatusSucceeded,
 		ItemsOut: []map[string]any{run.TriggerData}, StartedAt: now, FinishedAt: now}
+	if err := obs.RunStarted(ctx, slices.Clone(res.Steps)); err != nil {
+		return notOver(res, err)
+	}
+	if err := obs.StepCompleted(ctx, res.Steps[0]); err != nil {
+		return notOver(res, err)
+	}
 
 	runCtx, cancel := context.WithTimeoutCause(ctx, e.RunTimeout, errRunTimeout)
 	defer cancel()
@@ -122,28 +153,40 @@ func (e *Engine) Execute(ctx context.Context, def Definition, run Run) (Result, 
 			continue
 		}
 
+		step.StartedAt = time.Now()
+		if err := obs.StepStarted(ctx, *step); err != nil {
+			return notOver(res, err)
+		}
 		children, err := e.step(runCtx, n, items, run, step)
 		step.FinishedAt = time.Now()
 		if err != nil {
 			if ctx.Err() != nil {
-				return res, context.Cause(ctx)
+				return notOver(res, context.Cause(ctx))
 			}
 			step.Status = StatusFailed
-			if errors.Is(context.Cause(runCtx), errRunTimeout) {
+			switch {
+			case errors.Is(context.Cause(runCtx), errRunTimeout):
 				step.Error = sharednode.NewError(CodeTimeout, "run exceeded "+e.RunTimeout.String(), false)
 				res.Status, res.Error = StatusFailed, &RunError{Code: CodeTimeout, Message: step.Error.Message}
-				continue
+			default:
+				step.Error = nodeError(err)
+				if !step.Error.Retryable {
+					res.Status = StatusFailed
+					res.Error = &RunError{NodeID: n.ID, Code: step.Error.Code, Message: step.Error.Message}
+				}
 			}
-			step.Error = nodeError(err)
+			if err := obs.StepCompleted(ctx, *step); err != nil {
+				return notOver(res, err)
+			}
 			if step.Error.Retryable {
-				res.Status = ""
-				return res, step.Error
+				return notOver(res, step.Error)
 			}
-			res.Status = StatusFailed
-			res.Error = &RunError{NodeID: n.ID, Code: step.Error.Code, Message: step.Error.Message}
 			continue
 		}
 		step.Status = StatusSucceeded
+		if err := obs.StepCompleted(ctx, *step); err != nil {
+			return notOver(res, err)
+		}
 
 		for _, c := range children {
 			next := n.next
@@ -161,20 +204,34 @@ func (e *Engine) Execute(ctx context.Context, def Definition, run Run) (Result, 
 	return res, nil
 }
 
+func notOver(res Result, err error) (Result, error) {
+	res.Status = ""
+	return res, err
+}
+
+func secrets(inputs []sharednode.Input) []string {
+	var keys []string
+	for _, in := range inputs {
+		if in.Secret {
+			keys = append(keys, in.Key)
+		}
+	}
+	return keys
+}
+
 type child struct {
 	parent    int
 	published map[string]any
 }
 
 func (e *Engine) step(ctx context.Context, n planned, items []scope, run Run, st *Step) ([]child, error) {
-	st.StartedAt = time.Now()
-	st.ItemsIn = make([]map[string]any, len(items))
-	for i, sc := range items {
+	st.ItemsIn = make([]map[string]any, 0, len(items))
+	for _, sc := range items {
 		in, err := template.ResolveInputs(n.Config, n.runner.Inputs, sc)
 		if err != nil {
 			return nil, sharednode.NewError(nodeError(err).Code, err.Error(), false)
 		}
-		st.ItemsIn[i] = in
+		st.ItemsIn = append(st.ItemsIn, in)
 	}
 
 	ctx, cancel := context.WithTimeoutCause(ctx, e.NodeTimeout, errNodeTimeout)

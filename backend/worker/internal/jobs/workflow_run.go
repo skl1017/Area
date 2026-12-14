@@ -57,10 +57,11 @@ type Job struct {
 	Redelivered bool
 }
 
-// Handler handles one job. The job is acked once it returns nil.
-type Handler func(ctx context.Context, job Job) error
+// Handler handles one job, publishing on pub. The job is acked once it
+// returns nil, and retried otherwise.
+type Handler func(ctx context.Context, pub Publisher, job Job) error
 
-type publisher interface {
+type Publisher interface {
 	Publish(ctx context.Context, exchange, key string, mandatory bool, msg amqp.Publishing) error
 	// Done is closed once the publisher can no longer publish.
 	Done() <-chan struct{}
@@ -82,7 +83,7 @@ func NewConsumer(handler Handler, prefetch int, logger *slog.Logger) *Consumer {
 // jobs in progress are over) or the consume channel or pub is lost (error,
 // after the jobs in progress are cancelled). It never returns while its jobs
 // run, unless they ignore their cancellation.
-func (c *Consumer) Run(ctx context.Context, conn *amqp.Connection, pub publisher) error {
+func (c *Consumer) Run(ctx context.Context, conn *amqp.Connection, pub Publisher) error {
 	ch, err := conn.Channel()
 	if err != nil {
 		return fmt.Errorf("open consume channel: %w", err)
@@ -153,11 +154,10 @@ func wait(inFlight *sync.WaitGroup, timeout time.Duration) bool {
 	}
 }
 
-// handle settles one delivery: ack once handled, q.dead when it is invalid or
-// its handling failed or panicked (no retry queue before T057), never a
-// requeue loop. A job cancelled with ctx is not settled: the broker
-// redelivers it.
-func (c *Consumer) handle(ctx context.Context, pub publisher, d amqp.Delivery) {
+// handle settles one delivery: ack once handled, the retry ladder when its
+// handling failed, q.dead when it is invalid or panicked, never a requeue
+// loop. A job cancelled with ctx is not settled: the broker redelivers it.
+func (c *Consumer) handle(ctx context.Context, pub Publisher, d amqp.Delivery) {
 	defer func() {
 		if r := recover(); r != nil {
 			c.logger.Error("job panicked", "panic", r, "message_id", d.MessageId, "stack", string(debug.Stack()))
@@ -173,13 +173,12 @@ func (c *Consumer) handle(ctx context.Context, pub publisher, d amqp.Delivery) {
 	job.Redelivered = d.Redelivered
 	log := c.logger.With("run_id", job.Run.RunID, "message_id", job.Envelope.MessageID)
 
-	if err := c.handler(ctx, job); err != nil {
+	if err := c.handler(ctx, pub, job); err != nil {
 		if ctx.Err() != nil {
 			log.Warn("job cancelled, left to redelivery", "error", err)
 			return
 		}
-		log.Error("job failed", "error", err)
-		c.deadLetter(ctx, pub, d, err)
+		c.retry(ctx, pub, d, job, err)
 		return
 	}
 	if err := d.Ack(false); err != nil {
@@ -188,24 +187,60 @@ func (c *Consumer) handle(ctx context.Context, pub publisher, d amqp.Delivery) {
 	}
 }
 
-// deadLetter moves the message to q.dead, then acks it. If the move is not
-// confirmed, or no queue received it (mandatory publish), the message goes
-// back to its queue instead of being lost.
-func (c *Consumer) deadLetter(ctx context.Context, pub publisher, d amqp.Delivery, cause error) {
+// retry sends the job, attempt + 1, to the delay queue of its attempt, whose
+// TTL routes it back to q.workflow.run through its CC; past the last delay,
+// to q.dead (ARCHITECTURE.md, "Retries et q.dead").
+func (c *Consumer) retry(ctx context.Context, pub Publisher, d amqp.Delivery, job Job, cause error) {
+	log := c.logger.With("run_id", job.Run.RunID, "message_id", d.MessageId, "attempt", job.Envelope.Attempt)
+	queue, ok := broker.RetryQueue(job.Envelope.Attempt)
+	if !ok {
+		log.Error("job failed, retries exhausted", "error", cause)
+		c.deadLetter(ctx, pub, d, cause)
+		return
+	}
+	env := job.Envelope
+	env.Attempt++
+	body, err := json.Marshal(env)
+	if err != nil {
+		c.deadLetter(ctx, pub, d, err)
+		return
+	}
+	log.Warn("job failed, retrying", "error", cause, "queue", queue)
+	c.forward(ctx, pub, d, broker.ExchangeRetry, queue, amqp.Publishing{
+		ContentType: d.ContentType,
+		MessageId:   d.MessageId,
+		Type:        d.Type,
+		Headers:     amqp.Table{"CC": []any{broker.QueueWorkflowRun}, errorHeader: cause.Error()},
+		Body:        body,
+	})
+}
+
+// deadLetter moves the message to q.dead. A job back from a retry queue
+// still carries the CC of its retry, which would route it to q.workflow.run
+// too.
+func (c *Consumer) deadLetter(ctx context.Context, pub Publisher, d amqp.Delivery, cause error) {
 	headers := maps.Clone(d.Headers)
 	if headers == nil {
 		headers = amqp.Table{}
 	}
+	delete(headers, "CC")
+	delete(headers, "BCC")
 	headers[errorHeader] = cause.Error()
-	err := pub.Publish(ctx, broker.ExchangeDLX, broker.QueueDead, true, amqp.Publishing{
+	c.forward(ctx, pub, d, broker.ExchangeDLX, broker.QueueDead, amqp.Publishing{
 		ContentType: d.ContentType,
 		MessageId:   d.MessageId,
 		Type:        d.Type,
 		Headers:     headers,
 		Body:        d.Body,
 	})
-	if err != nil {
-		c.logger.Error("send to q.dead failed, requeueing", "error", err, "message_id", d.MessageId)
+}
+
+// forward publishes msg, then acks d. If the publish is not confirmed, or no
+// queue received it (mandatory publish), d goes back to its queue instead of
+// being lost.
+func (c *Consumer) forward(ctx context.Context, pub Publisher, d amqp.Delivery, exchange, key string, msg amqp.Publishing) {
+	if err := pub.Publish(ctx, exchange, key, true, msg); err != nil {
+		c.logger.Error("forward failed, requeueing", "error", err, "queue", key, "message_id", d.MessageId)
 		if err := d.Nack(false, true); err != nil {
 			c.logger.Warn("nack failed", "error", err, "message_id", d.MessageId)
 		}
