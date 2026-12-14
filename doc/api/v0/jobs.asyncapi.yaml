@@ -33,11 +33,38 @@ info:
       contract) is published on `area.dlx` with the key `q.dead` (publisher confirm,
       `mandatory`: a message no queue receives counts as a failure), then acked. It is never nacked with requeue, which would loop without delay.
     - If that publication fails, the job is nacked with requeue: it is never lost.
-    - The job is run as in ARCHITECTURE.md ("Exécution dans le Worker"): a run that
-      ends, succeeded or failed on a non-retryable error, a version not found or the
-      run timeout (5 min), is acked. Until the retry queues of T057, a job whose
-      handling fails on a transient error (node timeout of 30 s included) or panics goes
-      to `q.dead`.
+    - The job is run as in ARCHITECTURE.md ("Exécution dans le Worker") and every
+      step is published as `run.*` events (`run.asyncapi.yaml`). A run that ends,
+      succeeded or failed on a non-retryable error or the run timeout (5 min), is
+      acked after its `run.finished`. A version that no longer exists ends the run
+      `failed` with the code `VERSION_NOT_FOUND` (`nodeId: null`), then the job is acked.
+    - A job whose handling fails on a transient error (retryable node error, node
+      timeout of 30 s, workflow-service unreachable, event not confirmed) goes
+      through the retry queues (ARCHITECTURE.md, "Retries et q.dead"): the Worker
+      publishes the envelope with `attempt + 1` on `area.retry`, key
+      `q.retry.5s` / `q.retry.30s` / `q.retry.5m` for a received `attempt` of 1 / 2 / 3,
+      header `CC: ["q.workflow.run"]`, `mandatory`, waits for the confirm, then acks.
+      The job comes back to `q.workflow.run` once the delay is over, and the whole
+      version runs again. If the retry publication is not confirmed, the job goes
+      to `q.dead` instead: a requeue would run it again at once, and the retry may
+      have been routed all the same.
+    - Every message the Worker forwards (retry, `q.dead`) drops the `CC`, `BCC` and
+      `x-death*` headers it came back with: on `area.dlx`, a kept `CC` would also
+      route the copy back to `q.workflow.run`.
+    - Until the checkpoint of T132 (#212) skips the nodes that already succeeded, a
+      `live` job is never retried once a reaction succeeded in this delivery: running
+      it again would repeat that side effect. It is given up at once (next rule).
+    - Past the third retry (received `attempt` of 4 or more), the Worker gives up:
+      it publishes `run.finished` `failed` (the error of the failing node;
+      `RETRIES_EXHAUSTED` when there is none), then moves the job to `q.dead`. A job
+      whose handling panics is given up at once, with the code `WORKER_PANIC`. The
+      job goes to `q.dead` even if `run.finished` is not confirmed (the run then
+      stays `running`): a requeue would run it again at once.
+    - A run that is over but whose `run.finished` is not confirmed is retried like
+      any failure when nothing acted; otherwise the job goes to `q.dead`, without a
+      `run.finished` `failed`.
+    - The Worker declares `area.retry` and the three `q.retry.*` queues with exactly
+      the arguments of ARCHITECTURE.md, like every consumer of the retry ladder.
     - A job cancelled because its Worker lost the broker is never settled: the broker
       redelivers it.
 

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -95,4 +96,24 @@ func Decode(body []byte, typ string) (Envelope, error) {
 // IsObject reports whether raw is a JSON object.
 func IsObject(raw json.RawMessage) bool {
 	return bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{"))
+}
+
+// NextAttempt returns body, an envelope, with its attempt raised by one, and
+// that new attempt. Every other field is kept as received.
+func NextAttempt(body []byte) ([]byte, int, error) {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(body, &fields); err != nil {
+		return nil, 0, fmt.Errorf("invalid envelope: %w", err)
+	}
+	var attempt int
+	if err := json.Unmarshal(fields["attempt"], &attempt); err != nil || attempt < 1 {
+		return nil, 0, fmt.Errorf("invalid attempt %s", fields["attempt"])
+	}
+	attempt++
+	fields["attempt"] = json.RawMessage(strconv.Itoa(attempt))
+	out, err := json.Marshal(fields)
+	if err != nil {
+		return nil, 0, err
+	}
+	return out, attempt, nil
 }
