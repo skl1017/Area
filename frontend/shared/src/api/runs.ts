@@ -1,14 +1,40 @@
-// Calls to run-service needed to follow a test run. The run history pages
-// (GET /api/v1/runs) are not part of this module.
-import { queryOptions } from '@tanstack/react-query'
+// Calls to run-service: the run history (GET /api/v1/runs), and the calls
+// needed to follow a run (GET /api/v1/runs/{runId}, live events).
+import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
 import type { ApiClients } from './client'
 import { ApiError, send } from './problem'
 import type { Run, RunStatus } from './types'
 
 export const runKeys = {
   all: ['runs'] as const,
+  lists: () => [...runKeys.all, 'list'] as const,
+  list: (params: RunListParams) => [...runKeys.lists(), params] as const,
   details: () => [...runKeys.all, 'detail'] as const,
   detail: (runId: string) => [...runKeys.details(), runId] as const,
+}
+
+// `cursor` is the `nextCursor` to start from; the pages that follow are read by
+// runListQueryOptions itself.
+export type RunListParams = { workflowId?: string; limit?: number; cursor?: string }
+
+// Run history, newest first, one page at a time: `fetchNextPage` follows
+// `nextCursor`. The same run can show again on a later page (a late run.queued),
+// so deduplicate on `id` when displaying.
+export function runListQueryOptions(api: ApiClients, params: RunListParams = {}) {
+  return infiniteQueryOptions({
+    queryKey: runKeys.list(params),
+    queryFn: ({ pageParam, signal }) =>
+      send(() =>
+        api.run.GET('/api/v1/runs', {
+          params: {
+            query: { workflowId: params.workflowId, limit: params.limit, cursor: pageParam },
+          },
+          signal,
+        }),
+      ),
+    initialPageParam: params.cursor,
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+  })
 }
 
 const TERMINAL: readonly RunStatus[] = ['succeeded', 'failed', 'cancelled']

@@ -10,6 +10,7 @@ import {
   createSseParser,
   isRunFinished,
   pollUntilFinished,
+  runListQueryOptions,
   runQueryOptions,
   type SseEvent,
   StreamUnsupportedError,
@@ -89,6 +90,41 @@ describe('runQueryOptions', () => {
 
     expect(data.id).toBe(RUN_ID)
     expect(calls).toBe(2)
+  })
+})
+
+describe('runListQueryOptions', () => {
+  it('reads the pages in order, following nextCursor until the last one', async () => {
+    const { api, requests } = await setup({
+      'GET /api/v1/runs': ({ url }) => {
+        const cursor = new URL(url).searchParams.get('cursor')
+        return json(
+          cursor === null
+            ? { items: [run({ id: 'a' })], nextCursor: 'c2' }
+            : { items: [run({ id: 'b' })], nextCursor: null },
+        )
+      },
+    })
+    const queryClient = new QueryClient()
+
+    const data = await queryClient.fetchInfiniteQuery({
+      ...runListQueryOptions(api, { workflowId: RUN_ID, limit: 1 }),
+      pages: 3,
+    })
+
+    expect(data.pages.flatMap((page) => page.items.map((item) => item.id))).toEqual(['a', 'b'])
+    expect(requests.map((r) => r.path)).toEqual([
+      `/api/v1/runs?workflowId=${RUN_ID}&limit=1`,
+      `/api/v1/runs?workflowId=${RUN_ID}&limit=1&cursor=c2`,
+    ])
+  })
+
+  it('keys each filter apart', () => {
+    const api = {} as never
+    expect(runListQueryOptions(api, { workflowId: 'w1' }).queryKey).not.toEqual(
+      runListQueryOptions(api, { workflowId: 'w2' }).queryKey,
+    )
+    expect(runListQueryOptions(api).queryKey.slice(0, 2)).toEqual(['runs', 'list'])
   })
 })
 
