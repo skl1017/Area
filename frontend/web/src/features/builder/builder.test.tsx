@@ -628,7 +628,7 @@ describe('saved workflow', () => {
 
     const panel = await screen.findByRole('region', { name: 'Test run' })
     await waitFor(() => expect(within(panel).getByRole('status')).toHaveTextContent('Failed'))
-    expect(within(panel).getByText(/read every second/)).toBeInTheDocument()
+    expect(within(panel).getByText(/refreshes every second/)).toBeInTheDocument()
   })
 
   it('locks the editor while a save is in flight', async () => {

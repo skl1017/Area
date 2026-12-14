@@ -6,6 +6,8 @@ type PageHeaderProps = {
   title: string
   // A sentence about the page's state; may highlight a name.
   description?: ReactNode
+  // Facts about the page's subject (recent activity…), under the description.
+  meta?: ReactNode
   // Page-level buttons (create…), aligned to the end.
   actions?: ReactNode
   // Moves the focus to the title when it appears, so screen readers announce
@@ -26,6 +28,7 @@ function focusElement(element: HTMLElement | null): void {
 export function PageHeader({
   title,
   description,
+  meta,
   actions,
   focusOnMount,
   size = 'default',
@@ -61,6 +64,7 @@ export function PageHeader({
             {description}
           </p>
         )}
+        {meta}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-3">{actions}</div>}
     </header>

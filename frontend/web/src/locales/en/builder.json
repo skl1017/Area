@@ -136,12 +136,20 @@
   },
   "test": {
     "title": "Test run",
-    "runStatus": "Run:",
-    "waiting": "The test is queued…",
-    "duration": "{{ms}} ms",
-    "polling": "Live updates are unavailable: the state is read every second.",
-    "runError": "The run stopped: {{code}}, {{message}}",
-    "stepError": "{{code}}: {{message}}"
+    "intro": "Actions are simulated: nothing is sent or changed in your connected services. Each step returns example results so the next steps can run.",
+    "summary": {
+      "queued": "Waiting for the test to start.",
+      "running": "Steps update as they finish.",
+      "finished": "in {{duration}}"
+    },
+    "polling": "Live updates are unavailable: the progress refreshes every second.",
+    "stepFailed": "The test stopped at “{{step}}”. Fix this step, save, then test again.",
+    "runFailed": "The test stopped: {{message}}",
+    "skipped": {
+      "stopped": "Not run: the test stopped before this step.",
+      "noData": "Not run: no data reached this step, for example because the condition took the other branch."
+    },
+    "details": "See the inputs and outputs of each step"
   },
   "leave": {
     "title": "Leave without saving?",
