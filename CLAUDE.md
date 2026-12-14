@@ -41,7 +41,7 @@ Projet Epitech de 4 personnes : une suite d'automatisation inspirée d'IFTTT / Z
 |---|---|---|
 | `hook-service`, Worker, `area-nodes` | Go | ADR 0005 (PR #16) |
 | Client web | React + Vite + TypeScript, React Flow, TanStack Query, i18next, client généré depuis OpenAPI | ADR 0007, proposé (PR #19) |
-| Client Android | Kotlin Multiplatform + Compose, Ktor, client généré depuis OpenAPI | ADR 0006, proposé (PR #19) |
+| Client Android | Expo (React Native + TypeScript), mêmes outils que le web (openapi-fetch, TanStack Query, i18next) | ADR 0010, proposé (remplace ADR 0006) |
 | `auth`, `connector`, `workflow`, `run` | **Non décidé** (Auth évoqué en JS) | Rapport back-end à faire |
 | Persistance | PostgreSQL, une base par service | Proposé, rapport à faire |
 

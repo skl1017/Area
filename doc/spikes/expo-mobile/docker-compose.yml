@@ -1,0 +1,15 @@
+services:
+  apk-builder:
+    build: .
+    environment:
+      LOCAL_UID: ${LOCAL_UID:-1000}
+      LOCAL_GID: ${LOCAL_GID:-1000}
+      ABI: ${ABI:-arm64-v8a}
+    volumes:
+      - ./out:/out
+      - android-sdk:/opt/android-sdk
+      - gradle-cache:/cache/gradle
+
+volumes:
+  android-sdk:
+  gradle-cache:
