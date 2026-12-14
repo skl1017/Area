@@ -25,6 +25,7 @@ const STATE_TTL: Duration = Duration::from_secs(600);
 // produces a handled error. A refresh still survives that timeout: it runs in
 // its own task (see `usable_tokens`).
 const PROVIDER_TIMEOUT: Duration = Duration::from_secs(8);
+const ACCOUNT_LABEL_TIMEOUT: Duration = Duration::from_secs(2);
 
 #[derive(Clone)]
 pub struct OAuth2Service {
@@ -346,6 +347,7 @@ impl OAuth2Service {
             _ => return None,
         };
         let response = request
+            .timeout(ACCOUNT_LABEL_TIMEOUT)
             .bearer_auth(access_token)
             .header(USER_AGENT, "AREA-connector")
             .send()
