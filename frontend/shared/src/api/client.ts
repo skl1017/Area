@@ -60,7 +60,8 @@ export function bearerMiddleware(session: Session): Middleware {
       if (response.status === 401 && request.headers.has('Authorization')) {
         await session.clear()
       }
-      return response
+      // Returns nothing on purpose: openapi-fetch rejects any returned value that is not
+      // `instanceof` its own Response, which a React Native fetch response never is.
     },
   }
 }
