@@ -31,5 +31,6 @@ One file per shared resource in `src/lib/`, instantiated once: `env.ts`, `drizzl
 | `GOOGLE_CLIENT_SECRET`        | No, but both Google credentials or none                                |
 | `OIDC_REDIRECT_URIS`          | No (default `${WEB_URL}/auth/callback,area://auth/callback`)           |
 | `WORKER_CLIENT_SECRET_SHA256` | No (empty: worker service client disabled; else 64 hex chars)          |
+| `AMQP_URL`                    | No (empty: outbox events are not published)                            |
 
 Add every new variable to `env.ts`, to `.env.example` and to this table. Never hardcode secrets, never commit `.env`.

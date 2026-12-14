@@ -12,6 +12,7 @@ services:
       JWT_AUDIENCE: ${JWT_AUDIENCE:-area-api}
       OUTBOX_RELAY: ${WORKFLOW_OUTBOX_RELAY:-true}
       CATALOG_CONSUMER: ${WORKFLOW_CATALOG_CONSUMER:-true}
+      USER_CONSUMER: ${WORKFLOW_USER_CONSUMER:-true}
     depends_on:
       postgres:
         condition: service_healthy

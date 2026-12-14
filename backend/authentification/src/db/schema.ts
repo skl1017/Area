@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   check,
   index,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -148,3 +149,22 @@ export const serviceClients = pgTable("service_clients", {
     .default(sql`'{}'::text[]`),
   createdAt: createdAt(),
 });
+
+// Transactional outbox: an event is written in the same transaction as the
+// state it announces, then published by the relay (src/lib/outbox-relay.ts).
+export const outbox = pgTable(
+  "outbox",
+  {
+    id: id(),
+    exchange: text().notNull(),
+    routingKey: text().notNull(),
+    payload: jsonb().notNull(),
+    createdAt: createdAt(),
+    sentAt: tstz(),
+  },
+  (t) => [
+    index("outbox_pending_idx")
+      .on(t.createdAt)
+      .where(sql`${t.sentAt} is null`),
+  ],
+);

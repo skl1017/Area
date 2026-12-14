@@ -302,7 +302,8 @@ Le Worker est stateless et se réplique à volonté : il consomme des jobs, exé
 | `area.events` | topic | `run.queued`, `run.started`, `run.step.started`, `run.step.completed`, `run.finished` (contrat : `doc/api/v0/run.asyncapi.yaml`) | producteur du `workflow.run` (`run.queued`), worker → run-service | runId, mode, nodeId, status, items publiés, erreur, horodatages |
 | `area.events` | topic | `workflow.activated`, `workflow.deactivated` | workflow-service → hook-service | workflowId, version, trigger |
 | `area.events` | topic | `catalog.announced` → `q.workflow.catalog` (quorum ; contrat : `doc/api/v0/catalog.asyncapi.yaml`) | worker → workflow-service | catalogue JSON, hash, traductions |
-| `area.events` | topic | `connection.revoked`, `user.deleted` | connector, auth → tous | ids concernés |
+| `area.events` | topic | `connection.revoked` | connector → tous | ids concernés |
+| `area.events` | topic | `user.deleted` → `q.connector.users`, `q.workflow.users`, `q.run.users` (quorum ; contrat : `doc/api/v0/user.asyncapi.yaml`) | auth → connector, workflow, run | userId |
 | `area.retry`, `area.dlx` | direct | `q.retry.5s`, `q.retry.30s`, `q.retry.5m` sur `area.retry` ; `q.dead` et le retour vers chaque queue consommatrice sur `area.dlx` (voir « Retries et q.dead ») | tout consommateur → broker → consommateur d'origine | messages en attente ou abandonnés |
 
 Enveloppe commune, décrite par un JSON Schema versionné dans `area-messaging` :
@@ -399,7 +400,7 @@ PostgreSQL, une base et un utilisateur SQL par service sur la même instance. JS
 
 - Les tokens délégués sont chiffrés en AES-256-GCM avec une clé de données par enregistrement, elle-même chiffrée par une clé maître hors base (envelope encryption).
 - Les champs déclarés `secret` dans les `Input<T>` sont masqués avant d'entrer dans run\_steps ; les items stockés sont tronqués au-delà d'une taille fixée par l'équipe.
-- Suppression de compte : `user.deleted` est publié et chaque service purge ses propres données.
+- Suppression de compte (`DELETE /api/v1/auth/me`, login de moins de 5 min) : auth-service supprime le compte et publie `user.deleted` par son outbox ; chaque service purge ses propres données et garde l'id dans `deleted_users` pour refuser les jetons encore valides et ignorer les événements tardifs (`doc/api/v0/user.asyncapi.yaml`).
 - Durée de rétention des runs et des seen\_events à fixer et documenter (30 jours proposés pour seen\_events).
 - Migrations versionnées dans chaque service, exécutées au démarrage du conteneur.
 

@@ -142,13 +142,23 @@ httpClient := cfg.Client(ctx) // ajoute Authorization: Bearer <jeton de service>
 
 Un `Config` par audience : un jeton ne vaut que pour un service.
 
+## Suppression de compte
+
+`DELETE /api/v1/auth/me` supprime le compte tout de suite, sans délai de grâce. Le jeton d'accès doit dater d'un login de moins de 5 minutes (`iat`), sinon `403 REAUTH_REQUIRED` : le client refait se connecter l'utilisateur, en local ou via Google, puis rappelle la route.
+
+- **Dans auth-service** : la ligne `users` est supprimée ; `accounts`, `refresh_tokens` et les jetons d'e-mail et OIDC suivent par cascade. Plus aucune session ne peut se rafraîchir.
+- **Dans les autres services** : la même transaction écrit `user.deleted` dans la table `outbox`. Le relais (`src/lib/outbox-relay.ts`) le publie sur `area.events` avec confirmation du broker, puis marque la ligne envoyée (at-least-once). Chaque service purge ses données et garde l'id dans `deleted_users`. Contrat : [`doc/api/v0/user.asyncapi.yaml`](../../doc/api/v0/user.asyncapi.yaml).
+- **Jetons déjà émis** : ils restent valides jusqu'à leur expiration (15 min). Les autres services les refusent une fois l'utilisateur purgé ; auth-service répond `401` sur une seconde suppression.
+- **RabbitMQ en panne** : la suppression réussit quand même, l'événement attend dans `outbox` et part au retour du broker.
+
 ## Configuration
 
-| Variable (`.env` racine / Dokploy)                   | Dans le conteneur                          | Rôle                                                                                                                                               |
-| ---------------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AUTH_WORKER_CLIENT_SECRET_SHA256`                   | `WORKER_CLIENT_SECRET_SHA256`              | empreinte SHA-256 (hex) du secret du Worker. Vide : client désactivé (warning au démarrage). Mal formée : le service refuse de démarrer            |
-| `AUTH_GOOGLE_CLIENT_ID`, `AUTH_GOOGLE_CLIENT_SECRET` | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | les deux ou aucun. Aucun : login Google désactivé (warning au démarrage). Un seul : le service refuse de démarrer                                  |
-| `AUTH_OIDC_REDIRECT_URIS`                            | `OIDC_REDIRECT_URIS`                       | liste blanche des `redirectUri` clients, séparées par des virgules, comparées exactement. Défaut : `${WEB_URL}/auth/callback,area://auth/callback` |
+| Variable (`.env` racine / Dokploy)                        | Dans le conteneur                          | Rôle                                                                                                                                               |
+| --------------------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AUTH_WORKER_CLIENT_SECRET_SHA256`                        | `WORKER_CLIENT_SECRET_SHA256`              | empreinte SHA-256 (hex) du secret du Worker. Vide : client désactivé (warning au démarrage). Mal formée : le service refuse de démarrer            |
+| (construite depuis `RABBITMQ_USER` / `RABBITMQ_PASSWORD`) | `AMQP_URL`                                 | broker du relais d'outbox. Vide : les événements restent dans `outbox` (warning au démarrage)                                                      |
+| `AUTH_GOOGLE_CLIENT_ID`, `AUTH_GOOGLE_CLIENT_SECRET`      | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | les deux ou aucun. Aucun : login Google désactivé (warning au démarrage). Un seul : le service refuse de démarrer                                  |
+| `AUTH_OIDC_REDIRECT_URIS`                                 | `OIDC_REDIRECT_URIS`                       | liste blanche des `redirectUri` clients, séparées par des virgules, comparées exactement. Défaut : `${WEB_URL}/auth/callback,area://auth/callback` |
 
 Dans la console Google (client OAuth « Application Web »), **Authorized redirect URIs** = le callback d'auth-service, c'est-à-dire `PUBLIC_URL` suivi de `/oidc/google/callback` :
 

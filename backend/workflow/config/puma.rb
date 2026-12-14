@@ -11,3 +11,9 @@ if ENV["CATALOG_CONSUMER"] == "true"
   after_booted { CatalogConsumer.start! }
   after_stopped { CatalogConsumer.stop! }
 end
+
+# Purges the data of deleted accounts (user.deleted). Same rule as above.
+if ENV["USER_CONSUMER"] == "true"
+  after_booted { UserConsumer.start! }
+  after_stopped { UserConsumer.stop! }
+end

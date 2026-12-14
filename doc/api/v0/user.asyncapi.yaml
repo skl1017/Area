@@ -1,0 +1,163 @@
+asyncapi: 3.1.0
+info:
+  title: AREA account deletion
+  version: 0.1.0
+  description: |
+    Contract v0 of the `user.deleted` event (T112, #183). Producer: auth-service, when a
+    user deletes their account (`DELETE /api/v1/auth/me`, `auth.openapi.yaml`).
+    Consumers: every service that stores data of a user, each purging its own data
+    (ARCHITECTURE.md, "Suppression de compte"): connector-service, workflow-service,
+    run-service. hook-service subscribes when it stores subscriptions.
+
+    ## Topology
+
+    - Exchange `area.events`, type `topic`, durable. Routing key `user.deleted`.
+    - One quorum queue per consumer, durable, arguments `{"x-queue-type": "quorum"}`,
+      bound to `area.events` with `user.deleted`. run-service also binds its queue to
+      `area.dlx` with its own name (return from the retry queues, ARCHITECTURE.md
+      "Retries et q.dead"):
+
+      | Consumer | Queue |
+      | --- | --- |
+      | connector-service | `q.connector.users` |
+      | workflow-service | `q.workflow.users` |
+      | run-service | `q.run.users` |
+      | hook-service (later) | `q.hook.users` |
+
+    - auth-service declares these queues too, with exactly these arguments, before it
+      publishes: a deletion made while a consumer has never started waits in its queue
+      instead of being dropped.
+
+    ## Producer rules (auth-service)
+
+    - The user rows (`users`, and by cascade `accounts`, `refresh_tokens`, e-mail and
+      OIDC tokens) are deleted in the same transaction as the outbox row of the event
+      (transactional outbox). A relay publishes it with persistent delivery and
+      publisher confirms, then marks it sent: at-least-once.
+    - The message carries only `userId`: no e-mail, no name.
+    - Access tokens already issued stay valid until they expire (15 min): consumers do
+      not rely on their absence.
+
+    ## Consumer rules
+
+    - Manual ack. The purge is a hard delete of every row of the user, in one
+      transaction, then ack. Soft-deleted rows are deleted too.
+    - Idempotent: a user with no data, or already purged, is a success. A redelivered
+      event has no further effect.
+    - Each consumer keeps the id in a `deleted_users (user_id, deleted_at)` table, in
+      the purge transaction. It is the only trace left, a random UUID that no longer
+      designates anyone, and it lets the service:
+      - discard a late event about this user (a `run.*` of a run that was in flight);
+      - refuse with `401` a request that still carries one of their access tokens, so
+        that no data is created again after the purge.
+    - Purge failed (database down): the event is never dropped. run-service retries
+      through `q.retry.5s` / `q.retry.30s` / `q.retry.5m`, then `q.dead`;
+      workflow-service and connector-service keep it unacked and retry in place with
+      a backoff (1 s to 30 s), like `catalog.announced`. Logged at error level.
+    - Invalid message (JSON, envelope, `data`, extra field): logged at error level,
+      then `q.dead` (run-service) or rejected without requeue.
+
+servers:
+  rabbitmq:
+    host: rabbitmq:5672
+    protocol: amqp
+    protocolVersion: 0-9-1
+    description: RabbitMQ of the Compose stack (never exposed by the gateway).
+
+defaultContentType: application/json
+
+channels:
+  userDeleted:
+    address: user.deleted
+    title: user.deleted
+    messages:
+      userDeleted: { $ref: '#/components/messages/UserDeleted' }
+    bindings: { $ref: '#/components/channelBindings/AreaEvents' }
+
+operations:
+  sendUserDeleted:
+    action: send
+    summary: auth-service announces that an account was deleted.
+    channel: { $ref: '#/channels/userDeleted' }
+    messages:
+      - $ref: '#/channels/userDeleted/messages/userDeleted'
+  receiveUserDeleted:
+    action: receive
+    summary: Each consumer purges the data of the user from its own queue.
+    channel: { $ref: '#/channels/userDeleted' }
+    messages:
+      - $ref: '#/channels/userDeleted/messages/userDeleted'
+    bindings:
+      amqp:
+        ack: true
+        bindingVersion: 0.3.0
+
+components:
+  channelBindings:
+    AreaEvents:
+      amqp:
+        is: routingKey
+        exchange:
+          name: area.events
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: 0.3.0
+
+  messages:
+    UserDeleted:
+      name: user.deleted
+      title: User deleted
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/Envelope'
+          - type: object
+            required: [type, data]
+            properties:
+              type: { const: user.deleted }
+              data: { $ref: '#/components/schemas/UserDeletedData' }
+      examples:
+        - name: account deleted
+          payload:
+            messageId: 0193a6f0-7c1e-7a11-9d0e-6f1c2b3a4d91
+            type: user.deleted
+            schemaVersion: 1
+            occurredAt: '2026-12-13T16:00:00.000Z'
+            attempt: 1
+            data:
+              userId: 8a2d4e6f-0b1c-4d3e-8f5a-6b7c8d9e0f1a
+              deletedAt: '2026-12-13T16:00:00.000Z'
+
+  schemas:
+    Envelope:
+      type: object
+      description: Common envelope of every AREA message, as in `run.asyncapi.yaml`.
+      required: [messageId, type, schemaVersion, occurredAt, attempt, data]
+      properties:
+        messageId:
+          type: string
+          format: uuid
+          description: UUID v7, unique per message.
+        type:
+          type: string
+          description: Equal to the routing key.
+        schemaVersion: { const: 1 }
+        occurredAt: { type: string, format: date-time }
+        traceparent: { type: string }
+        attempt: { type: integer, minimum: 1 }
+        data: { type: object }
+
+    UserDeletedData:
+      type: object
+      additionalProperties: false
+      required: [userId, deletedAt]
+      properties:
+        userId:
+          type: string
+          format: uuid
+          description: The `sub` of the user's access tokens.
+        deletedAt:
+          type: string
+          format: date-time
+          description: When auth-service deleted the account.

@@ -22,6 +22,13 @@
       "when": 1796999481982,
       "tag": "0002_user_role",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797179401441,
+      "tag": "0003_outbox",
+      "breakpoints": true
     }
   ]
 }

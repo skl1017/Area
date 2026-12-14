@@ -193,6 +193,29 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/User' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      tags: [account]
+      operationId: deleteMe
+      summary: Delete the current account and all its data
+      description: |
+        Deletes the account at once (no grace period): its identities, sessions and
+        pending tokens in auth-service, then, through the `user.deleted` event
+        (`user.asyncapi.yaml`), the data of every other service (connections, workflows,
+        runs). Irreversible.
+
+        The access token must come from a recent login: issued (`iat`) less than
+        5 minutes ago. Otherwise `403 REAUTH_REQUIRED`, and the client asks the user to
+        sign in again (local or OIDC) before retrying. Access tokens already issued stay
+        valid until they expire, but the other services refuse them once purged.
+      responses:
+        '204':
+          description: Account deleted. The client drops its tokens.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: '`REAUTH_REQUIRED`: the access token was issued more than 5 minutes ago.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
 
   /api/v1/auth/oidc/{provider}/start:
     get:

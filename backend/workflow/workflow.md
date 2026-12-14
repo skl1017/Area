@@ -128,3 +128,11 @@ Quand `record!` stocke un nouveau hash **et** que ce catalogue devient celui ser
 - `enabled` ne change pas : désactiver demande de publier `workflow.deactivated` (T045). Un workflow `needs_update` répond 409 à `POST /test`.
 - Limite assumée : un workflow reste `needs_update` tant qu'une nouvelle version n'est pas enregistrée, même si un catalogue suivant redevient compatible.
 - Chaque workflow marqué est loggé (`workflow <id> v<n> needs_update: <type> <raison>`), avec un total par catalogue.
+
+## Suppression de compte
+
+`UserConsumer` consomme `user.deleted` sur `q.workflow.users` (contrat : `doc/api/v0/user.asyncapi.yaml`). Il partage avec `CatalogConsumer` la supervision, l'ack et les relances de `EventConsumer` ; il démarre dans Puma si `USER_CONSUMER=true`.
+
+- **Purge**, en une transaction : suppression définitive de tous les workflows de l'utilisateur, soft-deleted compris (les versions suivent par cascade), et des lignes d'`outbox` qui le nomment (`data.userId`). L'id est gardé dans `deleted_users`. Rejouer l'événement ne change rien.
+- **Jetons encore valides** : `Authentication` répond `401` à un `sub` présent dans `deleted_users`. Un utilisateur supprimé ne peut donc rien recréer pendant les 15 minutes de vie de son dernier jeton.
+- **Message invalide** (JSON, `type`, `userId` qui n'est pas un UUID, champ en trop) : rejeté sans requeue et loggé. **Base indisponible** : le message reste non acquitté et la purge est retentée (1 s → 30 s).

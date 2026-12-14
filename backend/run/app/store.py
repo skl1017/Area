@@ -12,6 +12,7 @@ from sqlalchemy import update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import users
 from app.events import (
     Event,
     PoisonMessageError,
@@ -55,6 +56,9 @@ async def _apply_run_event(
     session: AsyncSession, event: RunQueued | RunStarted | RunFinished
 ) -> None:
     data = event.data
+    # A run still in flight when its user deleted their account: never recreated.
+    if await users.is_deleted(session, data.userId):
+        return
     match event:
         case RunQueued():
             status, at = RunStatus.QUEUED, event.data.queuedAt

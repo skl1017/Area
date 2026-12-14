@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app import db, openapi
-from app.consumer import RunEventConsumer
+from app.consumer import run_event_consumer, user_event_consumer
 from app.logging import setup_logging
 from app.middlewares import problems
 from app.middlewares.auth import JwksCache, TokenVerifier, http_fetcher
@@ -31,13 +31,23 @@ def create_app() -> FastAPI:
             JwksCache(http_fetcher(settings.jwks_url)), settings.jwt_issuer, settings.jwt_audience
         )
         app.state.rabbitmq = RabbitMQ(settings.amqp_url)
-        consumer = RunEventConsumer(app.state.rabbitmq, app.state.sessions)
-        consuming = asyncio.create_task(consumer.run(), name="run-event-consumer")
+        consuming = [
+            asyncio.create_task(
+                run_event_consumer(app.state.rabbitmq, app.state.sessions).run(),
+                name="run-event-consumer",
+            ),
+            asyncio.create_task(
+                user_event_consumer(app.state.rabbitmq, app.state.sessions).run(),
+                name="user-event-consumer",
+            ),
+        ]
         log.info("run-service started on port %d", settings.port)
         yield
-        consuming.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await consuming
+        for task in consuming:
+            task.cancel()
+        for task in consuming:
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
         await app.state.rabbitmq.close()
         await app.state.engine.dispose()
         log.info("run-service stopped")

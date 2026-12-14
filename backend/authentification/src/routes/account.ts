@@ -1,5 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { toUserDTO } from "../dto/UserDTO.js";
+import { RECENT_LOGIN_S, deleteAccount } from "../lib/account-deletion.js";
 import { createLocalUser, findUserByEmail } from "../lib/accounts.js";
 import { PUBLIC_BASE_PATH } from "../lib/env.js";
 import { createRouter } from "../lib/openapi.js";
@@ -9,6 +10,8 @@ import {
   consumeVerificationToken,
   sendVerification,
 } from "../lib/verification.js";
+import { requireUser } from "../middleware/require-user.js";
+import type { AppEnv } from "../types.js";
 
 // ── Schemas ─────────────────────────────────────────────────────────────
 
@@ -134,9 +137,27 @@ const resendRoute = createRoute({
   },
 });
 
+const deleteMeRoute = createRoute({
+  method: "delete",
+  path: "/me",
+  tags: ["account"],
+  operationId: "deleteMe",
+  middleware: [requireUser] as const,
+  summary: "Delete the current account and all its data",
+  description:
+    "Deletes the account at once and publishes `user.deleted`: every other service purges the user's data. Needs an access token issued less than 5 minutes ago.",
+  responses: {
+    204: { description: "Account deleted. The client drops its tokens." },
+    401: problemResponse("`UNAUTHORIZED`"),
+    403: problemResponse(
+      "`REAUTH_REQUIRED`: the access token was issued more than 5 minutes ago.",
+    ),
+  },
+});
+
 // ── Router ──────────────────────────────────────────────────────────────
 
-export const account = createRouter()
+export const account = createRouter<AppEnv>()
   // [POST] /register
   .openapi(registerRoute, async (c) => {
     const { email, password, locale } = c.req.valid("json");
@@ -171,4 +192,20 @@ export const account = createRouter()
     const user = await findUserByEmail(email);
     if (user && user.emailVerifiedAt === null) await sendVerification(user);
     return c.body(null, 202);
+  })
+
+  // [DELETE] /me
+  .openapi(deleteMeRoute, async (c) => {
+    const claims = c.var.user;
+    if (Date.now() / 1000 - claims.issuedAt > RECENT_LOGIN_S) {
+      return problem(c, 403, {
+        title: "Recent login required",
+        code: "REAUTH_REQUIRED",
+      });
+    }
+    // Already deleted: its tokens no longer authenticate anyone.
+    if (!(await deleteAccount(claims.userId))) {
+      return problem(c, 401, { title: "Unauthorized", code: "UNAUTHORIZED" });
+    }
+    return c.body(null, 204);
   });

@@ -24,6 +24,6 @@ await migrate(db, {
 
 export async function resetDatabase(): Promise<void> {
   await db.execute(
-    sql`truncate users, accounts, refresh_tokens, email_verification_tokens, oidc_login_requests, oidc_authorization_codes, service_clients cascade`,
+    sql`truncate users, accounts, refresh_tokens, email_verification_tokens, oidc_login_requests, oidc_authorization_codes, service_clients, outbox cascade`,
   );
 }

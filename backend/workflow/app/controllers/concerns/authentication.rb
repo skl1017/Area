@@ -31,6 +31,9 @@ module Authentication
     payload = JwtVerifier.verify!(token)
     sub = payload["sub"]
     raise JwtVerifier::Error, "missing sub" if sub.blank?
+    # Account deleted: the token is still valid until it expires, but nothing
+    # may be created again for this user.
+    raise JwtVerifier::Error, "deleted user" if DeletedUser.exists?(user_id: sub)
 
     sub
   end

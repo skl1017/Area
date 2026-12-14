@@ -15,6 +15,9 @@ DLX = "area.dlx"
 
 QUEUE = "q.run.events"
 BINDING = "run.#"
+# user.deleted (user.asyncapi.yaml): purge of a deleted user's runs.
+USERS_QUEUE = "q.run.users"
+USERS_BINDING = "user.deleted"
 DEAD = "q.dead"
 # Delay queue for each delivery attempt (envelope `attempt`); beyond: q.dead.
 RETRY_QUEUES = {1: "q.retry.5s", 2: "q.retry.30s", 3: "q.retry.5m"}
@@ -29,7 +32,9 @@ class Topology(NamedTuple):
     dlx: AbstractExchange
 
 
-async def declare(channel: AbstractChannel) -> Topology:
+async def declare(
+    channel: AbstractChannel, queue_name: str = QUEUE, binding: str = BINDING
+) -> Topology:
     """Idempotent: safe at every start, from every replica."""
     events = await channel.declare_exchange(EVENTS, ExchangeType.TOPIC, durable=True)
     retry = await channel.declare_exchange(RETRY, ExchangeType.DIRECT, durable=True)
@@ -53,8 +58,8 @@ async def declare(channel: AbstractChannel) -> Topology:
     dead = await channel.declare_queue(DEAD, durable=True, arguments=_QUORUM)
     await dead.bind(dlx, routing_key=DEAD)
 
-    queue = await channel.declare_queue(QUEUE, durable=True, arguments=_QUORUM)
-    await queue.bind(events, routing_key=BINDING)
-    # Messages coming back from q.retry.* carry QUEUE in their CC header.
-    await queue.bind(dlx, routing_key=QUEUE)
+    queue = await channel.declare_queue(queue_name, durable=True, arguments=_QUORUM)
+    await queue.bind(events, routing_key=binding)
+    # Messages coming back from q.retry.* carry the queue name in their CC header.
+    await queue.bind(dlx, routing_key=queue_name)
     return Topology(queue, retry, dlx)

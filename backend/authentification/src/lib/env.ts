@@ -147,3 +147,13 @@ function parseSecretHash(name: string): string | null {
 export const WORKER_CLIENT_SECRET_SHA256: string | null = parseSecretHash(
   "WORKER_CLIENT_SECRET_SHA256",
 );
+
+// ── RabbitMQ ────────────────────────────────────────────────────────────
+
+// Broker of the outbox relay, e.g. "amqp://area:area@rabbitmq:5672/". Empty:
+// events stay in the outbox until the service runs with a broker (tests,
+// local runs without Compose).
+export const AMQP_URL: string | undefined = optional("AMQP_URL");
+if (!AMQP_URL) {
+  log("AMQP_URL empty: outbox events are not published", {}, "warn");
+}

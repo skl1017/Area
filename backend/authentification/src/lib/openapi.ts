@@ -1,12 +1,13 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
-import type { ErrorHandler, NotFoundHandler } from "hono";
+import type { Env, ErrorHandler, NotFoundHandler } from "hono";
 import { log } from "./logger.js";
 import { problem, toProblemErrors } from "./problem.js";
 
 // Every router of the service is built here so that request validation
 // failures always answer 422 VALIDATION_FAILED in application/problem+json.
-export function createRouter(): OpenAPIHono {
-  return new OpenAPIHono({
+// E: context variables (`AppEnv` for routers that read `c.var`).
+export function createRouter<E extends Env = Env>(): OpenAPIHono<E> {
+  return new OpenAPIHono<E>({
     defaultHook: (result, c) => {
       if (!result.success) {
         return problem(c, 422, {

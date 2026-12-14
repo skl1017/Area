@@ -15,8 +15,12 @@ services:
       # Empty: the worker service client is disabled. `make dev` sets the hash
       # of a development secret (backend/docker-compose.override.yml).
       WORKER_CLIENT_SECRET_SHA256: ${AUTH_WORKER_CLIENT_SECRET_SHA256:-}
+      # Outbox relay (user.deleted).
+      AMQP_URL: amqp://${RABBITMQ_USER:-area}:${RABBITMQ_PASSWORD:-area}@rabbitmq:5672/
     depends_on:
       postgres:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     healthcheck:
       test:
