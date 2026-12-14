@@ -107,10 +107,10 @@ jobs:
       - name: Load service images
         run: for f in "$RUNNER_TEMP"/images/*.tar; do docker load -i "$f"; done
 
-      # The gateway (Traefik plus its config) and the web client (nginx plus
-      # static files) are not built by the service matrix: built here.
-      - name: Build the gateway and web client images
-        run: docker compose build gateway web
+      # The gateway, the web client and Swagger UI are not built by the
+      # service matrix: built here.
+      - name: Build the gateway, web client and Swagger UI images
+        run: docker compose build gateway web swagger
 
       - name: Start the whole stack and wait until every container is healthy
         run: docker compose up --no-build -d --wait --wait-timeout 300
