@@ -20,9 +20,21 @@ pub struct OAuth2ProviderConfig {
     pub token_url: Url,
     pub redirect_uri: Url,
     pub scopes: Vec<String>,
+    pub scope_separator: String,
+    pub authorization_params: Vec<(String, String)>,
     pub pkce_enabled: bool,
     pub client_auth_method: ClientAuthMethod,
 }
+
+const RESERVED_AUTHORIZATION_PARAMS: [&str; 7] = [
+    "response_type",
+    "client_id",
+    "redirect_uri",
+    "state",
+    "scope",
+    "code_challenge",
+    "code_challenge_method",
+];
 
 impl OAuth2ProviderConfig {
     pub fn from_env(service_id: &str) -> Result<Self, OAuth2Error> {
@@ -49,6 +61,16 @@ impl OAuth2ProviderConfig {
             .split_whitespace()
             .map(str::to_owned)
             .collect();
+        let scope_separator = env::var(format!("{prefix}_SCOPE_SEPARATOR"))
+            .ok()
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| " ".into());
+        let authorization_params = parse_authorization_params(
+            &env::var(format!("{prefix}_AUTHORIZATION_PARAMS")).unwrap_or_default(),
+        )
+        .ok_or_else(|| {
+            OAuth2Error::InvalidConfiguration(format!("{prefix}_AUTHORIZATION_PARAMS"))
+        })?;
         let pkce_enabled = env::var(format!("{prefix}_PKCE"))
             .map(|value| value != "false")
             .unwrap_or(true);
@@ -66,10 +88,22 @@ impl OAuth2ProviderConfig {
             token_url,
             redirect_uri,
             scopes,
+            scope_separator,
+            authorization_params,
             pkce_enabled,
             client_auth_method,
         })
     }
+}
+
+fn parse_authorization_params(raw: &str) -> Option<Vec<(String, String)>> {
+    let params: Vec<(String, String)> = url::form_urlencoded::parse(raw.as_bytes())
+        .map(|(key, value)| (key.into_owned(), value.into_owned()))
+        .collect();
+    params
+        .iter()
+        .all(|(key, _)| !key.is_empty() && !RESERVED_AUTHORIZATION_PARAMS.contains(&key.as_str()))
+        .then_some(params)
 }
 
 fn parse_client_auth_method(prefix: &str) -> Result<ClientAuthMethod, OAuth2Error> {
@@ -96,4 +130,23 @@ pub(super) fn required_env(name: &str) -> Result<String, OAuth2Error> {
 fn parse_url(prefix: &str, suffix: &str) -> Result<Url, OAuth2Error> {
     let variable = format!("{prefix}_{suffix}");
     Url::parse(&required_env(&variable)?).map_err(|_| OAuth2Error::InvalidConfiguration(variable))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_authorization_params;
+
+    #[test]
+    fn authorization_params_reject_reserved_keys() {
+        assert_eq!(
+            parse_authorization_params("access_type=offline&prompt=consent").unwrap(),
+            [
+                ("access_type".to_owned(), "offline".to_owned()),
+                ("prompt".to_owned(), "consent".to_owned())
+            ]
+        );
+        assert!(parse_authorization_params("").unwrap().is_empty());
+        assert!(parse_authorization_params("prompt=consent&state=x").is_none());
+        assert!(parse_authorization_params("=x").is_none());
+    }
 }

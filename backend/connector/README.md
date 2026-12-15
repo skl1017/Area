@@ -51,6 +51,8 @@ Configuration fields:
 | `SCOPES` | Space-separated provider permissions requested during authorization. |
 | `PKCE` | Enables PKCE; defaults to `true`. Set `false` only if the provider cannot use it. |
 | `CLIENT_AUTH_METHOD` | `client_secret_post`, `client_secret_basic`, or `none`; defaults to `client_secret_post`. |
+| `SCOPE_SEPARATOR` | Separator of `scope` in the authorization URL; defaults to a space. Linear uses `,`. |
+| `AUTHORIZATION_PARAMS` | Extra authorization URL parameters, URL-encoded (`access_type=offline&prompt=consent`). Parameters set by the connector (`state`, `scope`, PKCE…) are rejected. |
 
 Use the prefix `OAUTH2_<SERVICE-ID-IN-UPPERCASE>_` for each provider. Do not
 commit `backend/connector/.env` or put provider secrets in web or mobile
@@ -65,6 +67,52 @@ export your own key in your shell or the root `.env` (generate it with
 `openssl rand -base64 32`). Do not change it while encrypted connections still
 need to be read.
 
+### Linear
+
+Create an OAuth2 application in Linear (Settings › API › OAuth applications)
+with the callback `<origin>/api/v1/connections/linear/callback`.
+
+```dotenv
+OAUTH2_LINEAR_CLIENT_ID=your-client-id
+OAUTH2_LINEAR_CLIENT_SECRET=your-client-secret
+OAUTH2_LINEAR_AUTHORIZATION_URL=https://linear.app/oauth/authorize
+OAUTH2_LINEAR_TOKEN_URL=https://api.linear.app/oauth/token
+OAUTH2_LINEAR_REDIRECT_URI=http://localhost:8080/api/v1/connections/linear/callback
+OAUTH2_LINEAR_SCOPES=read write
+OAUTH2_LINEAR_SCOPE_SEPARATOR=,
+OAUTH2_LINEAR_PKCE=true
+```
+
+Access tokens last 24 hours. Each refresh returns a new refresh token, which
+the connector stores in place of the old one.
+
+### Gmail
+
+Create an OAuth client of type *Web application* in Google Cloud, enable the
+Gmail API, and add the callback `<origin>/api/v1/connections/gmail/callback`.
+The consent screen stays in **Testing** mode: only the listed test users can
+connect, and Google revokes their refresh token after **7 days**. The next
+refresh then fails with `invalid_grant`, the connection moves to `paused_auth`,
+and the user must connect Gmail again (do it before a demo).
+
+```dotenv
+OAUTH2_GMAIL_CLIENT_ID=your-client-id
+OAUTH2_GMAIL_CLIENT_SECRET=your-client-secret
+OAUTH2_GMAIL_AUTHORIZATION_URL=https://accounts.google.com/o/oauth2/v2/auth
+OAUTH2_GMAIL_TOKEN_URL=https://oauth2.googleapis.com/token
+OAUTH2_GMAIL_REDIRECT_URI=http://localhost:8080/api/v1/connections/gmail/callback
+OAUTH2_GMAIL_SCOPES=https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send
+OAUTH2_GMAIL_AUTHORIZATION_PARAMS=access_type=offline&prompt=consent
+OAUTH2_GMAIL_PKCE=true
+```
+
+`access_type=offline` makes Google return a refresh token, and
+`prompt=consent` makes it return one again when the user reconnects. Google
+does not rotate it: the connector keeps the stored one after a refresh.
+
+The account label shown in the connection list is the GitHub login, the Linear
+e-mail, or the Gmail address.
+
 ## OAuth Connection Flow
 
 The client return URL is different from the provider callback URL. The route
@@ -76,7 +124,7 @@ accepts only the client return URLs listed in `CONNECTOR_ALLOWED_CLIENT_REDIRECT
 - `area://connections/callback` (mobile)
 
 On Dokploy, `deploy/docker-compose.dokploy.yml` builds the allowlist and the
-GitHub callback URL from `PUBLIC_URL`, the origin of the environment (for
+provider callback URLs from `PUBLIC_URL`, the origin of the environment (for
 example `https://area.valty.dev`). Set it in each Dokploy compose.
 
 The flow is:
