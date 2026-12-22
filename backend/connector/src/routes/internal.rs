@@ -25,6 +25,8 @@ pub fn router() -> Router<AppState> {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct AccessTokenInput {
     user_id: Uuid,
+    /// The token the provider answered 401 to: it must be replaced.
+    rejected_access_token: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -62,7 +64,11 @@ async fn access_token(
     };
     match state
         .oauth2
-        .access_token_for_worker(input.user_id, connection_id)
+        .access_token_for_worker(
+            input.user_id,
+            connection_id,
+            input.rejected_access_token.as_deref(),
+        )
         .await
     {
         Ok(token) => Json(AccessTokenOutput {

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	sharednode "github.com/rayan-ouer/Area/backend/shared-node"
+	"github.com/rayan-ouer/Area/backend/worker/internal/authretry"
 	"github.com/rayan-ouer/Area/backend/worker/internal/config"
 )
 
@@ -48,7 +49,8 @@ func newStack(t *testing.T) *stack {
 
 	conn := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
-			UserID string `json:"userId"`
+			UserID   string `json:"userId"`
+			Rejected string `json:"rejectedAccessToken"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		switch {
@@ -58,6 +60,8 @@ func newStack(t *testing.T) *stack {
 			problem(w, http.StatusNotFound, "NOT_FOUND")
 		case s.status != http.StatusOK:
 			problem(w, s.status, "SOME_CODE")
+		case body.Rejected == "gho_provider":
+			_, _ = w.Write([]byte(`{"accessToken":"gho_renewed","tokenType":"Bearer"}`))
 		default:
 			_, _ = w.Write([]byte(`{"accessToken":"gho_provider","tokenType":"Bearer"}`))
 		}
@@ -91,6 +95,20 @@ func TestAccessTokenWithServiceToken(t *testing.T) {
 	}
 	if n := s.tokenCalls.Load(); n != 1 {
 		t.Errorf("service token requested %d times, want 1 (cached)", n)
+	}
+}
+
+func TestRenewSendsTheRejectedToken(t *testing.T) {
+	client, err := New(newStack(t).cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	renewer, ok := client.Credentials(connectionID, userID).(authretry.Renewer)
+	if !ok {
+		t.Fatal("credentials must implement authretry.Renewer")
+	}
+	if token, err := renewer.Renew(context.Background(), "gho_provider"); err != nil || token != "gho_renewed" {
+		t.Fatalf("token = %q, err = %v", token, err)
 	}
 }
 

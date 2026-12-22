@@ -68,7 +68,18 @@ func New(cfg *config.ServiceClient) (*Client, error) {
 // belong to userID. Errors other than ErrNotFound and ErrReauthRequired are
 // transient (network, auth-service or provider unavailable).
 func (c *Client) AccessToken(ctx context.Context, connectionID, userID string) (AccessToken, error) {
-	body, err := json.Marshal(map[string]string{"userId": userID})
+	return c.accessToken(ctx, connectionID, map[string]string{"userId": userID})
+}
+
+// RenewAccessToken is AccessToken after the provider answered 401 to rejected:
+// connector-service refreshes it, or pauses the connection when it cannot and
+// answers ErrReauthRequired.
+func (c *Client) RenewAccessToken(ctx context.Context, connectionID, userID, rejected string) (AccessToken, error) {
+	return c.accessToken(ctx, connectionID, map[string]string{"userId": userID, "rejectedAccessToken": rejected})
+}
+
+func (c *Client) accessToken(ctx context.Context, connectionID string, input map[string]string) (AccessToken, error) {
+	body, err := json.Marshal(input)
 	if err != nil {
 		return AccessToken{}, err
 	}
@@ -122,7 +133,15 @@ type credentials struct {
 }
 
 func (c credentials) AccessToken(ctx context.Context) (string, error) {
-	token, err := c.client.AccessToken(ctx, c.connectionID, c.userID)
+	return c.result(c.client.AccessToken(ctx, c.connectionID, c.userID))
+}
+
+// Renew implements authretry.Renewer.
+func (c credentials) Renew(ctx context.Context, rejected string) (string, error) {
+	return c.result(c.client.RenewAccessToken(ctx, c.connectionID, c.userID, rejected))
+}
+
+func (c credentials) result(token AccessToken, err error) (string, error) {
 	switch {
 	case errors.Is(err, ErrNotFound):
 		return "", &sharednode.NodeError{Code: "CONNECTION_NOT_FOUND", Message: "connection " + c.connectionID, Err: err}
