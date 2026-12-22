@@ -102,6 +102,10 @@ func (f fakeTokens) AccessToken(context.Context, string, string) (connector.Acce
 	return connector.AccessToken{AccessToken: "delegated"}, nil
 }
 
+func (f fakeTokens) RenewAccessToken(ctx context.Context, connectionID, userID, _ string) (connector.AccessToken, error) {
+	return f.AccessToken(ctx, connectionID, userID)
+}
+
 func testRegistry(t *testing.T) *sharednode.Registry {
 	t.Helper()
 	r := sharednode.NewRegistry()
