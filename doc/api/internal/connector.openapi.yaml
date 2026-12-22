@@ -21,6 +21,10 @@ paths:
         belongs to `userId`. If the stored access token expires within 30 seconds,
         the connector refreshes it before responding. Refresh tokens and encrypted
         token material are never returned.
+
+        When the provider answers 401 to a token, the Worker calls this route again
+        with `rejectedAccessToken`: the connector returns another token, or moves
+        the connection to `paused_auth` when it cannot be refreshed.
       security:
         - serviceBearer: []
       parameters:
@@ -48,7 +52,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: '`REAUTH_REQUIRED`: the connection is `paused_auth`, the provider revoked the grant (`invalid_grant`), or no refresh token is available for an expired access token.'
+          description: '`REAUTH_REQUIRED`: the connection is `paused_auth`, the provider revoked the grant (`invalid_grant`), or no refresh token is available for an expired or rejected access token.'
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
@@ -78,6 +82,9 @@ components:
       required: [userId]
       properties:
         userId: { type: string, format: uuid }
+        rejectedAccessToken:
+          type: string
+          description: Access token the provider refused with a 401. Ignored if it was already replaced.
     AccessToken:
       type: object
       additionalProperties: false

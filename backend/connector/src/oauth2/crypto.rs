@@ -31,7 +31,7 @@ impl TokenCipher {
     }
 
     #[cfg(test)]
-    fn new(encryption_key: [u8; 32]) -> Self {
+    pub(super) fn new(encryption_key: [u8; 32]) -> Self {
         Self { encryption_key }
     }
 

@@ -10,6 +10,7 @@ use sea_orm::{DatabaseConnection, DatabaseTransaction, TransactionTrait};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+use tokio::sync::Semaphore;
 use uuid::Uuid;
 
 use super::{
@@ -18,13 +19,17 @@ use super::{
     error::OAuth2Error,
     refresh_locks::RefreshLocks,
 };
-use crate::db::{ConnectionRepo, ConnectionTokens, NewOAuthState, OAuthStateRepo};
+use crate::db::{
+    ConnectionRepo, ConnectionTokens, MAX_CONCURRENT_REFRESHES, NewOAuthState, OAuthStateRepo,
+};
 
 const STATE_TTL: Duration = Duration::from_secs(600);
 // Below the 10 s request timeout of the HTTP server, so a slow provider usually
-// produces a handled error. A refresh still survives that timeout: it runs in
-// its own task (see `usable_tokens`).
+// produces a handled error. Code exchanges and refreshes still survive that
+// timeout: they run in their own task (see `exchange_code`, `usable_tokens`).
 const PROVIDER_TIMEOUT: Duration = Duration::from_secs(8);
+// The label is cosmetic: with PROVIDER_TIMEOUT it must fit in the 10 s above.
+const ACCOUNT_LABEL_TIMEOUT: Duration = Duration::from_millis(1500);
 
 #[derive(Clone)]
 pub struct OAuth2Service {
@@ -32,6 +37,7 @@ pub struct OAuth2Service {
     http: Client,
     cipher: TokenCipher,
     refresh_locks: Arc<RefreshLocks>,
+    refresh_slots: Arc<Semaphore>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -99,6 +105,13 @@ struct StoredConnection {
     tokens: TokenSet,
 }
 
+impl StoredConnection {
+    /// A rejected token that is no longer the stored one was already replaced.
+    fn is_usable(&self, rejected_token: Option<&str>) -> bool {
+        !self.needs_refresh && rejected_token != Some(self.tokens.access_token.as_str())
+    }
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AccessToken {
@@ -117,6 +130,7 @@ impl OAuth2Service {
             http,
             cipher: TokenCipher::from_env()?,
             refresh_locks: Arc::default(),
+            refresh_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_REFRESHES)),
         })
     }
 
@@ -214,7 +228,31 @@ impl OAuth2Service {
             .ok_or(OAuth2Error::InvalidState)
     }
 
+    /// Completes an authorization. It runs in its own task, awaited here: the
+    /// state and the code are single use, so a request cancelled halfway must
+    /// not lose the tokens the provider returned.
     pub async fn exchange_code(
+        &self,
+        provider: &OAuth2ProviderConfig,
+        state: &str,
+        code: &str,
+        browser_nonce: Option<&str>,
+    ) -> Result<CallbackResult, OAuth2Error> {
+        let service = self.clone();
+        let provider = provider.clone();
+        let state = state.to_owned();
+        let code = code.to_owned();
+        let browser_nonce = browser_nonce.map(str::to_owned);
+        tokio::spawn(async move {
+            service
+                .exchange_and_store(&provider, &state, &code, browser_nonce.as_deref())
+                .await
+        })
+        .await
+        .map_err(|_| OAuth2Error::Task)?
+    }
+
+    async fn exchange_and_store(
         &self,
         provider: &OAuth2ProviderConfig,
         state: &str,
@@ -236,11 +274,14 @@ impl OAuth2Service {
             form.push(("code_verifier", verifier));
         }
         let response = self.request_token(provider, form).await?;
+        // No `scope` means "as requested" (RFC 6749, 5.1); an empty one, as
+        // GitHub sends it, means that nothing was granted.
         let scopes = response
             .scope
-            .map(ScopeField::into_scopes)
-            .filter(|values| !values.is_empty())
-            .unwrap_or_else(|| provider.scopes.clone());
+            .map_or_else(|| provider.scopes.clone(), ScopeField::into_scopes);
+        if !grants_all(&scopes, &provider.scopes) {
+            return Err(OAuth2Error::MissingScopes);
+        }
         let token_set = TokenSet {
             access_token: response.access_token,
             refresh_token: response.refresh_token,
@@ -249,7 +290,7 @@ impl OAuth2Service {
             scopes,
         };
         let connection_id = self
-            .store_connection(pending.user_id, &provider.service_id, &token_set)
+            .store_connection(pending.user_id, &provider.service_id, token_set)
             .await?;
         Ok(CallbackResult {
             connection_id,
@@ -298,20 +339,29 @@ impl OAuth2Service {
         &self,
         user_id: Uuid,
         service_id: &str,
-        token_set: &TokenSet,
+        mut token_set: TokenSet,
     ) -> Result<Uuid, OAuth2Error> {
-        let encrypted = self.cipher.seal(
-            &serde_json::to_vec(&token_set).map_err(|_| OAuth2Error::InvalidProviderResponse)?,
-            &token_aad(user_id, service_id),
-        )?;
         let account_label = self
             .resolve_account_label(service_id, &token_set.access_token)
             .await
             .unwrap_or_default();
+        let tx = self.db.begin().await?;
+        let connections = ConnectionRepo::new(&tx);
+        if token_set.refresh_token.is_none() {
+            token_set.refresh_token = connections
+                .lock_for_service(user_id, service_id)
+                .await?
+                .and_then(|previous| {
+                    self.reusable_refresh_token(previous, user_id, &account_label)
+                });
+        }
+        let encrypted = self.cipher.seal(
+            &serde_json::to_vec(&token_set).map_err(|_| OAuth2Error::InvalidProviderResponse)?,
+            &token_aad(user_id, service_id),
+        )?;
         // Reconnecting a service keeps the connection id, so workflows that
         // reference it keep working.
-        let connection_id = self
-            .connections()
+        let connection_id = connections
             .upsert(
                 user_id,
                 service_id,
@@ -321,7 +371,33 @@ impl OAuth2Service {
                 &account_label,
             )
             .await?;
+        tx.commit().await?;
         Ok(connection_id)
+    }
+
+    /// Google omits the refresh token when an account authorizes AREA again: the
+    /// stored one is then still valid. It is only reused when both labels prove
+    /// that it is the same account, otherwise the next refresh would silently
+    /// switch the connection back to the previous account.
+    fn reusable_refresh_token(
+        &self,
+        previous: ConnectionTokens,
+        user_id: Uuid,
+        account_label: &str,
+    ) -> Option<String> {
+        if account_label.is_empty()
+            || previous.account_label != account_label
+            || previous.status != "active"
+        {
+            return None;
+        }
+        let plaintext = self
+            .cipher
+            .unseal(&previous.tokens, &token_aad(user_id, &previous.service_id))
+            .ok()?;
+        serde_json::from_slice::<TokenSet>(&plaintext)
+            .ok()?
+            .refresh_token
     }
 
     async fn resolve_account_label(&self, service_id: &str, access_token: &str) -> Option<String> {
@@ -335,6 +411,7 @@ impl OAuth2Service {
         let response = self
             .http
             .get("https://api.github.com/user")
+            .timeout(ACCOUNT_LABEL_TIMEOUT)
             .header(AUTHORIZATION, format!("Bearer {access_token}"))
             .header(ACCEPT, "application/vnd.github+json")
             .header(USER_AGENT, "AREA-connector")
@@ -352,21 +429,13 @@ impl OAuth2Service {
             .filter(|login| !login.is_empty())
     }
 
-    pub async fn refresh_access_token(
-        &self,
-        user_id: Uuid,
-        connection_id: Uuid,
-        provider: &OAuth2ProviderConfig,
-    ) -> Result<(), OAuth2Error> {
-        self.usable_tokens(user_id, connection_id, provider, true)
-            .await
-            .map(|_| ())
-    }
-
+    /// `rejected_token` is the access token the provider just refused, if any:
+    /// it is never returned again, whatever its expiry.
     pub async fn access_token_for_worker(
         &self,
         user_id: Uuid,
         connection_id: Uuid,
+        rejected_token: Option<&str>,
     ) -> Result<AccessToken, OAuth2Error> {
         let service_id = self
             .connections()
@@ -375,7 +444,7 @@ impl OAuth2Service {
             .ok_or(OAuth2Error::ConnectionNotFound)?;
         let provider = OAuth2ProviderConfig::from_env(&service_id)?;
         let tokens = self
-            .usable_tokens(user_id, connection_id, &provider, false)
+            .usable_tokens(user_id, connection_id, &provider, rejected_token)
             .await?;
         Ok(AccessToken {
             access_token: tokens.access_token,
@@ -395,50 +464,56 @@ impl OAuth2Service {
         user_id: Uuid,
         connection_id: Uuid,
         provider: &OAuth2ProviderConfig,
-        force_refresh: bool,
+        rejected_token: Option<&str>,
     ) -> Result<TokenSet, OAuth2Error> {
-        if !force_refresh {
-            let row = self
-                .connections()
-                .find_tokens(connection_id, user_id)
-                .await?
-                .ok_or(OAuth2Error::ConnectionNotFound)?;
-            let stored = self.decode_connection_tokens(row, user_id, provider)?;
-            if !stored.needs_refresh {
-                return Ok(stored.tokens);
-            }
+        let row = self
+            .connections()
+            .find_tokens(connection_id, user_id)
+            .await?
+            .ok_or(OAuth2Error::ConnectionNotFound)?;
+        let stored = self.decode_connection_tokens(row, user_id, provider)?;
+        if stored.is_usable(rejected_token) {
+            return Ok(stored.tokens);
         }
         let service = self.clone();
         let provider = provider.clone();
+        let rejected_token = rejected_token.map(str::to_owned);
         tokio::spawn(async move {
             service
-                .refresh_under_lock(user_id, connection_id, &provider, force_refresh)
+                .refresh_under_lock(user_id, connection_id, &provider, rejected_token.as_deref())
                 .await
         })
         .await
-        .map_err(|_| OAuth2Error::RefreshTask)?
+        .map_err(|_| OAuth2Error::Task)?
     }
 
     /// Refreshes the tokens of a connection. Callers in this process take turns
     /// on an in-memory lock, so only one of them holds a database connection;
     /// the row lock then covers other replicas. A caller that waited sees the
     /// freshly stored tokens instead of replaying a (possibly rotated) refresh
-    /// token. A revoked grant moves the connection to `paused_auth`.
+    /// token. A slot is taken before the database connection, so refreshes never
+    /// use the whole pool. When no refresh is possible (revoked grant, no refresh
+    /// token), the connection moves to `paused_auth`.
     async fn refresh_under_lock(
         &self,
         user_id: Uuid,
         connection_id: Uuid,
         provider: &OAuth2ProviderConfig,
-        force_refresh: bool,
+        rejected_token: Option<&str>,
     ) -> Result<TokenSet, OAuth2Error> {
         let _turn = self.refresh_locks.lock(connection_id).await;
+        let _slot = self
+            .refresh_slots
+            .acquire()
+            .await
+            .map_err(|_| OAuth2Error::Task)?;
         let tx = self.db.begin().await?;
         let row = ConnectionRepo::new(&tx)
             .lock_tokens(connection_id, user_id)
             .await?
             .ok_or(OAuth2Error::ConnectionNotFound)?;
         let stored = self.decode_connection_tokens(row, user_id, provider)?;
-        if !force_refresh && !stored.needs_refresh {
+        if stored.is_usable(rejected_token) {
             return Ok(stored.tokens);
         }
         match self.refresh_token_set(provider, &stored).await {
@@ -454,7 +529,7 @@ impl OAuth2Service {
                 tx.commit().await?;
                 Ok(refreshed)
             }
-            Err(OAuth2Error::ReauthRequired) => {
+            Err(OAuth2Error::ReauthRequired | OAuth2Error::MissingRefreshToken) => {
                 ConnectionRepo::new(&tx)
                     .pause_auth(connection_id, user_id)
                     .await?;
@@ -645,6 +720,39 @@ fn parse_scopes(value: &str) -> Vec<String> {
         .collect()
 }
 
+fn grants_all(granted: &[String], requested: &[String]) -> bool {
+    requested
+        .iter()
+        .all(|scope| granted.iter().any(|granted| covers(granted, scope)))
+}
+
+/// Providers may answer with another name than the requested one: GitHub drops
+/// the scopes included in a broader one, Google expands its short names.
+fn covers(granted: &str, requested: &str) -> bool {
+    if granted == requested {
+        return true;
+    }
+    match requested {
+        "public_repo" => return granted == "repo",
+        "email" => return granted == "https://www.googleapis.com/auth/userinfo.email",
+        "profile" => return granted == "https://www.googleapis.com/auth/userinfo.profile",
+        _ => {}
+    }
+    let Some((access, resource)) = requested.split_once(':') else {
+        return false;
+    };
+    // `repo` includes `repo:status`; `user` includes `user:email` and `read:user`.
+    if granted == access || (access == "read" && granted == resource) {
+        return true;
+    }
+    // `admin:org` includes `write:org`, which includes `read:org`.
+    match granted.split_once(':') {
+        Some(("admin", granted)) => matches!(access, "read" | "write") && granted == resource,
+        Some(("write", granted)) => access == "read" && granted == resource,
+        _ => false,
+    }
+}
+
 fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
     left.len() == right.len()
         && left
@@ -660,7 +768,95 @@ fn token_aad(user_id: Uuid, service_id: &str) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ScopeField, constant_time_eq, parse_scopes};
+    use std::sync::Arc;
+
+    use reqwest::Client;
+    use sea_orm::DatabaseConnection;
+    use tokio::sync::Semaphore;
+    use uuid::Uuid;
+
+    use super::{
+        ConnectionTokens, OAuth2Service, ScopeField, StoredConnection, TokenCipher, TokenSet,
+        constant_time_eq, grants_all, parse_scopes, token_aad,
+    };
+
+    fn scopes(value: &str) -> Vec<String> {
+        parse_scopes(value)
+    }
+
+    #[test]
+    fn missing_scope_is_detected() {
+        assert!(grants_all(&scopes("repo read:user"), &scopes("repo")));
+        assert!(!grants_all(&scopes("openid"), &scopes("openid gmail.send")));
+        assert!(!grants_all(&[], &scopes("repo")));
+        assert!(grants_all(&[], &[]));
+    }
+
+    #[test]
+    fn provider_scope_aliases_are_accepted() {
+        assert!(grants_all(
+            &scopes("repo user admin:org"),
+            &scopes("public_repo repo:status read:user user:email read:org write:org")
+        ));
+        assert!(grants_all(
+            &scopes("https://www.googleapis.com/auth/userinfo.email"),
+            &scopes("email")
+        ));
+        assert!(!grants_all(&scopes("read:org"), &scopes("write:org")));
+        assert!(!grants_all(&scopes("public_repo"), &scopes("repo")));
+    }
+
+    #[test]
+    fn refresh_token_is_only_reused_for_the_same_active_account() {
+        let service = OAuth2Service {
+            db: DatabaseConnection::Disconnected,
+            http: Client::new(),
+            cipher: TokenCipher::new([0; 32]),
+            refresh_locks: Arc::default(),
+            refresh_slots: Arc::new(Semaphore::new(1)),
+        };
+        let user_id = Uuid::new_v4();
+        let reuse = |stored_label: &str, status: &str, new_label: &str| {
+            let tokens = br#"{"access_token":"a","refresh_token":"r","token_type":"bearer","expires_in":null,"scopes":[]}"#;
+            let previous = ConnectionTokens {
+                service_id: "gmail".into(),
+                status: status.into(),
+                account_label: stored_label.into(),
+                scopes: vec![],
+                needs_refresh: false,
+                tokens: service
+                    .cipher
+                    .seal(tokens, &token_aad(user_id, "gmail"))
+                    .unwrap(),
+            };
+            service.reusable_refresh_token(previous, user_id, new_label)
+        };
+        assert_eq!(reuse("me", "active", "me").as_deref(), Some("r"));
+        assert_eq!(reuse("me", "active", "other"), None);
+        assert_eq!(reuse("", "active", ""), None);
+        assert_eq!(reuse("me", "paused_auth", "me"), None);
+    }
+
+    #[test]
+    fn rejected_token_is_not_usable_unless_already_replaced() {
+        let mut stored = StoredConnection {
+            service_id: "github".into(),
+            scopes: vec![],
+            needs_refresh: false,
+            tokens: TokenSet {
+                access_token: "current".into(),
+                refresh_token: None,
+                token_type: "bearer".into(),
+                expires_in: None,
+                scopes: vec![],
+            },
+        };
+        assert!(stored.is_usable(None));
+        assert!(stored.is_usable(Some("older")));
+        assert!(!stored.is_usable(Some("current")));
+        stored.needs_refresh = true;
+        assert!(!stored.is_usable(Some("older")));
+    }
 
     #[test]
     fn scopes_accept_spaces_and_commas() {

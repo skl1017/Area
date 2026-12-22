@@ -101,17 +101,22 @@ The flow is:
    the connector callback with `code` and `state` (or an OAuth error).
 4. The connector validates and consumes the state, exchanges the code, encrypts
    the token set using AES-256-GCM envelope encryption, and stores the
-   connection in the connector database.
+   connection in the connector database. If the user did not grant every
+   configured scope, nothing is stored and the client gets
+   `error=missing_scopes`.
 5. The connector redirects to the client return URL with
    `?status=connected&connectionId=<uuid>`, or `?status=error&error=<reason>`.
 
 The connector API does not return provider access or refresh tokens. Token
 refresh is performed by the connector service using the provider's token
 endpoint. The connection row is locked during a refresh, so concurrent Workers
-never replay the same (possibly rotated) refresh token. If the provider answers
-`invalid_grant`, the connection moves to `paused_auth` and the internal route
-answers `409 REAUTH_REQUIRED` until the user connects the service again.
-Reconnecting keeps the same connection id.
+never replay the same (possibly rotated) refresh token. At most three refreshes
+run at once, so a slow provider cannot use up the database pool. If the provider
+answers `invalid_grant`, or if a refresh is needed without a refresh token, the
+connection moves to `paused_auth` and the internal route answers
+`409 REAUTH_REQUIRED` until the user connects the service again. Reconnecting
+keeps the same connection id, and the stored refresh token when the provider
+omits it for the same account (same account label).
 
 ### Local OAuth Testing Without an AREA Token
 
@@ -159,9 +164,11 @@ For each provider operation:
    or mobile clients or log them. The Worker should cache the token only until
    its known expiry and request a fresh one when needed.
 4. Use the access token only for the provider API request. When the provider
-   returns an expired-token response, refresh through connector and retry only
-   when the operation is safe to retry. If refresh returns `invalid_grant`,
-   mark the connection `paused_auth` so the user can reconnect.
+   answers 401, the Worker reports the token to connector
+   (`rejectedAccessToken`) and repeats the request once with the new one
+   (`backend/worker/internal/authretry`): nodes have nothing to do, as long as
+   they use the HTTP client of their `NodeContext`. If no refresh is possible,
+   connector marks the connection `paused_auth` so the user can reconnect.
 5. For trigger nodes, implement polling or webhook parsing through the
    `TriggerNode` contract. Persist polling cursors/checkpoints through the
    workflow execution design, deduplicate events, and respect provider rate

@@ -16,6 +16,11 @@ const JWKS_CACHE_TTL: Duration = Duration::from_secs(300);
 // Minimum delay between two JWKS downloads triggered by an unknown `kid`, so a
 // forged token cannot make the connector flood auth-service.
 const JWKS_REFETCH_COOLDOWN: Duration = Duration::from_secs(30);
+// After a failed download, requests do not wait for auth-service again until
+// this delay has passed.
+const JWKS_FAILURE_COOLDOWN: Duration = Duration::from_secs(5);
+// How long expired keys may still be used while auth-service is unreachable.
+const JWKS_MAX_STALE: Duration = Duration::from_secs(3600);
 
 #[derive(Clone)]
 pub struct Authenticator {
@@ -29,7 +34,13 @@ struct JwtVerifier {
     issuer: Option<String>,
     audience: String,
     cached_keys: Arc<RwLock<Option<CachedKeys>>>,
-    last_fetch: Arc<Mutex<Option<Instant>>>,
+    fetches: Arc<Mutex<Fetches>>,
+}
+
+#[derive(Default)]
+struct Fetches {
+    last_success: Option<Instant>,
+    last_failure: Option<Instant>,
 }
 
 #[derive(Clone)]
@@ -102,7 +113,7 @@ impl JwtVerifier {
                 .filter(|value| !value.is_empty()),
             audience: env::var("JWT_AUDIENCE").unwrap_or_else(|_| "area-api".into()),
             cached_keys: Arc::new(RwLock::new(None)),
-            last_fetch: Arc::new(Mutex::new(None)),
+            fetches: Arc::default(),
         })
     }
 
@@ -205,7 +216,7 @@ impl JwtVerifier {
         }
 
         // One download at a time; whoever waited re-checks the cache first.
-        let mut last_fetch = self.last_fetch.lock().await;
+        let mut fetches = self.fetches.lock().await;
         if let Some(keys) = self.fresh_keys_with(kid).await {
             return Ok(keys);
         }
@@ -216,22 +227,26 @@ impl JwtVerifier {
             .as_ref()
             .is_some_and(|cached| cached.expires_at > Instant::now());
         if cache_is_fresh
-            && last_fetch.is_some_and(|fetched_at| fetched_at.elapsed() < JWKS_REFETCH_COOLDOWN)
+            && fetches
+                .last_success
+                .is_some_and(|at| at.elapsed() < JWKS_REFETCH_COOLDOWN)
         {
             return Err(JwtError::Invalid);
         }
-        *last_fetch = Some(Instant::now());
-
-        let response = self
-            .client
-            .get(self.jwks_url.clone())
-            .send()
-            .await
-            .map_err(|_| JwtError::Unavailable)?;
-        if !response.status().is_success() {
-            return Err(JwtError::Unavailable);
+        if fetches
+            .last_failure
+            .is_some_and(|at| at.elapsed() < JWKS_FAILURE_COOLDOWN)
+        {
+            return self.stale_keys_with(kid).await;
         }
-        let jwks: Jwks = response.json().await.map_err(|_| JwtError::Unavailable)?;
+        let Some(jwks) = self.download_jwks().await else {
+            fetches.last_failure = Some(Instant::now());
+            return self.stale_keys_with(kid).await;
+        };
+        *fetches = Fetches {
+            last_success: Some(Instant::now()),
+            last_failure: None,
+        };
         *self.cached_keys.write().await = Some(CachedKeys {
             expires_at: Instant::now() + JWKS_CACHE_TTL,
             keys: jwks.keys.clone(),
@@ -242,13 +257,33 @@ impl JwtVerifier {
         Ok(jwks.keys)
     }
 
+    async fn download_jwks(&self) -> Option<Jwks> {
+        let response = self.client.get(self.jwks_url.clone()).send().await.ok()?;
+        if !response.status().is_success() {
+            return None;
+        }
+        response.json().await.ok()
+    }
+
     async fn fresh_keys_with(&self, kid: &str) -> Option<Vec<Jwk>> {
+        self.keys_expired_for_less_than(Duration::ZERO, kid).await
+    }
+
+    /// auth-service is unreachable: a key it published recently is still trusted.
+    async fn stale_keys_with(&self, kid: &str) -> Result<Vec<Jwk>, JwtError> {
+        self.keys_expired_for_less_than(JWKS_MAX_STALE, kid)
+            .await
+            .ok_or(JwtError::Unavailable)
+    }
+
+    async fn keys_expired_for_less_than(&self, grace: Duration, kid: &str) -> Option<Vec<Jwk>> {
         self.cached_keys
             .read()
             .await
             .as_ref()
             .filter(|cached| {
-                cached.expires_at > Instant::now() && cached.keys.iter().any(|key| key.kid == kid)
+                cached.expires_at + grace > Instant::now()
+                    && cached.keys.iter().any(|key| key.kid == kid)
             })
             .map(|cached| cached.keys.clone())
     }
@@ -329,7 +364,80 @@ fn decode_json<T: for<'de> Deserialize<'de>>(segment: &str) -> Result<T, JwtErro
 
 #[cfg(test)]
 mod tests {
-    use super::{Authenticator, development_bypass_enabled, service_claims_authorize};
+    use std::{
+        sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        },
+        time::{Duration, Instant},
+    };
+
+    use axum::{Router, http::StatusCode, routing::get};
+    use reqwest::Client;
+    use tokio::sync::RwLock;
+
+    use super::{
+        Authenticator, CachedKeys, JWKS_MAX_STALE, Jwk, JwtError, JwtVerifier,
+        development_bypass_enabled, service_claims_authorize,
+    };
+
+    /// A verifier whose cached key `known` expired `expired_for` ago, in front of
+    /// an auth-service that only answers 503. Also returns its request count.
+    async fn verifier_without_auth(expired_for: Duration) -> (JwtVerifier, Arc<AtomicUsize>) {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&calls);
+        let app = Router::new().route(
+            "/jwks",
+            get(move || async move {
+                counter.fetch_add(1, Ordering::SeqCst);
+                StatusCode::SERVICE_UNAVAILABLE
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        let verifier = JwtVerifier {
+            client: Client::new(),
+            jwks_url: format!("http://{address}/jwks").parse().unwrap(),
+            issuer: None,
+            audience: "area-api".into(),
+            cached_keys: Arc::new(RwLock::new(Some(CachedKeys {
+                expires_at: Instant::now().checked_sub(expired_for).unwrap(),
+                keys: vec![Jwk {
+                    kty: "OKP".into(),
+                    crv: "Ed25519".into(),
+                    kid: "known".into(),
+                    x: String::new(),
+                    alg: None,
+                    key_use: None,
+                }],
+            }))),
+            fetches: Arc::default(),
+        };
+        (verifier, calls)
+    }
+
+    #[tokio::test]
+    async fn known_keys_survive_an_auth_outage_without_repeated_downloads() {
+        let (verifier, calls) = verifier_without_auth(Duration::from_secs(1)).await;
+        for _ in 0..3 {
+            assert!(verifier.keys_for("known").await.is_ok());
+        }
+        assert!(matches!(
+            verifier.keys_for("unknown").await,
+            Err(JwtError::Unavailable)
+        ));
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn keys_expired_for_too_long_are_refused() {
+        let (verifier, _) = verifier_without_auth(JWKS_MAX_STALE + Duration::from_secs(1)).await;
+        assert!(matches!(
+            verifier.keys_for("known").await,
+            Err(JwtError::Unavailable)
+        ));
+    }
 
     #[test]
     fn development_bypass_requires_explicit_development_environment() {

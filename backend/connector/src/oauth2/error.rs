@@ -24,8 +24,10 @@ pub enum OAuth2Error {
     Encryption,
     #[error("OAuth2 provider returned an invalid response")]
     InvalidProviderResponse,
-    #[error("token refresh task failed")]
-    RefreshTask,
+    #[error("the user did not grant every requested scope")]
+    MissingScopes,
+    #[error("background OAuth2 task failed")]
+    Task,
     #[error(transparent)]
     Database(#[from] sea_orm::DbErr),
 }
