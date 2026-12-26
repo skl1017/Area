@@ -84,13 +84,13 @@ type WebhookSampleList struct {
 }
 
 // List returns a page of the user's webhooks.
-func (s *WebhookService) List(ctx context.Context, userID uuid.UUID, limit int, cursorRaw *string) (WebhookPage, error) {
+func (s *WebhookService) List(ctx context.Context, userID uuid.UUID, limit int, cursorRaw string) (WebhookPage, error) {
 	if limit < 1 || limit > s.pageSize {
 		return WebhookPage{}, apiproblem.LimitOutOfRange()
 	}
 	var after *cursor.WebhookListAfter
-	if cursorRaw != nil && *cursorRaw != "" {
-		pos, err := cursor.DecodeWebhookList(*cursorRaw)
+	if cursorRaw != "" {
+		pos, err := cursor.DecodeWebhookList(cursorRaw)
 		if err != nil {
 			return WebhookPage{}, apiproblem.InvalidCursor()
 		}

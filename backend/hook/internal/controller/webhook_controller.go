@@ -136,8 +136,8 @@ type authHeader struct {
 
 type listWebhooksInput struct {
 	authHeader
-	Limit  int     `query:"limit" minimum:"1" maximum:"100" default:"20"`
-	Cursor *string `query:"cursor" maxLength:"256"`
+	Limit  int    `query:"limit" minimum:"1" maximum:"100" default:"20"`
+	Cursor string `query:"cursor" maxLength:"256"`
 }
 
 type listWebhooksOutput struct {

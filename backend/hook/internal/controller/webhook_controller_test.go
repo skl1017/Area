@@ -24,6 +24,17 @@ func (s stubAuth) UserID(context.Context, string) (uuid.UUID, error) {
 	return s.user, nil
 }
 
+func TestWebhookRoutesRegister(t *testing.T) {
+	svc := service.NewWebhookService(nil, nil, "http://localhost")
+	h := NewHTTPController("8080", nil, stubAuth{user: uuid.New()}, svc).Handler()
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health/live", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("live status: %d", rec.Code)
+	}
+}
+
 func TestWebhooksAPI(t *testing.T) {
 	pool := hooktest.OpenPool(t)
 	ctx := context.Background()
