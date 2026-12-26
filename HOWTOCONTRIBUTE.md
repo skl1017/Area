@@ -167,7 +167,13 @@ func (t IssueOpened) Poll(ctx context.Context, config IssueOpenedConfig, cursor 
 - **Curseur** : chaîne opaque, propre au trigger (horodatage, dernier id, ETag…). Exemple complet : `backend/shared-node/github/issue_opened.go`.
 - Enregistrement : `sharednode.RegisterTrigger(r, github.NewIssueOpened)`.
 
-hook-service planifie les polls et le Worker les exécute : rien à changer ailleurs. Les jobs `trigger.webhook` et le consumer Worker associé sont en cours (T130) ; le node catalogue est `webhook.received` (`RegisterWebhookTrigger`).
+hook-service planifie les polls et le Worker les exécute : rien à changer ailleurs.
+
+### Trigger alimenté par webhook
+
+Pour un trigger sans `Poll`, implémenter `WebhookTrigger[T, U]` (`ParseWebhook` uniquement) et l'enregistrer avec `sharednode.RegisterWebhookTrigger`. Référence : `backend/shared-node/webhook/received.go`. La vérification HMAC du fournisseur reste dans hook-service (`backend/hook/internal/webhooksource/`) : le node ne voit que des en-têtes déjà normalisés (`X-Area-Event`, `X-Area-Delivery`).
+
+Pour une **nouvelle source** de webhook côté hook-service : ajouter une implémentation `WebhookSource` (`Verify`, `ParseMeta`) et l'entrée dans le registre des sources ; pas de changement dans `shared-node` ni le Worker.
 
 La condition (`core.condition`) est le seul node de `kind: condition` : le moteur route les items selon son `result`. On n'en ajoute pas d'autre.
 

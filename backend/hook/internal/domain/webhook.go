@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -27,4 +28,13 @@ type WebhookSample struct {
 	Event      string
 	Body       []byte
 	ReceivedAt time.Time
+}
+
+// WebhookLinkedSubscription is an active workflow subscription for webhook intake.
+type WebhookLinkedSubscription struct {
+	ID          int64
+	Version     int
+	UserID      uuid.UUID
+	TriggerType string
+	Config      json.RawMessage
 }

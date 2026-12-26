@@ -72,10 +72,11 @@ func run(logger *slog.Logger) error {
 	schedCtrl := controller.NewSchedulerController(subRepo, outboxRepo, tx, logger)
 	relayCtrl := controller.NewRelayController(outboxRepo, tx, publisher, logger)
 	webhookSvc := service.NewWebhookService(webhookRepo, cfg.WebhookSecrets, cfg.GatewayOrigin)
+	receiveSvc := service.NewWebhookReceiveService(webhookRepo, outboxRepo, tx, cfg.WebhookSecrets)
 	httpCtrl := controller.NewHTTPController(cfg.Port, map[string]controller.Check{
 		"postgres": pool.Ping,
 		"rabbitmq": amqpConn.Ping,
-	}, &controller.JWTUserAuth{Verifier: verifier}, webhookSvc)
+	}, &controller.JWTUserAuth{Verifier: verifier}, webhookSvc, receiveSvc)
 
 	var bg sync.WaitGroup
 	bg.Add(3)

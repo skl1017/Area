@@ -20,6 +20,35 @@ const (
 	StatusPausedAuth Status = "paused_auth"
 )
 
+// Mode distinguishes poll-scheduled triggers from webhook-fed ones.
+type Mode string
+
+const (
+	ModePoll    Mode = "poll"
+	ModeWebhook Mode = "webhook"
+)
+
+// webhookTriggerTypes are catalog triggers with no Poll implementation.
+var webhookTriggerTypes = map[string]struct{}{
+	"webhook.received": {},
+}
+
+// SubscriptionMode returns the persistence mode for a catalog trigger type.
+func SubscriptionMode(triggerType string) Mode {
+	if _, ok := webhookTriggerTypes[triggerType]; ok {
+		return ModeWebhook
+	}
+	return ModePoll
+}
+
+// StatusOnActivate is the subscription status right after workflow.activated.
+func StatusOnActivate(triggerType string) Status {
+	if SubscriptionMode(triggerType) == ModeWebhook {
+		return StatusActive
+	}
+	return StatusBaseline
+}
+
 // Subscription is a trigger subscription row used by services.
 type Subscription struct {
 	ID           int64

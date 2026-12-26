@@ -6,7 +6,7 @@ Plans polling triggers, consumes lifecycle events from workflow-service, and rel
 
 | Layer | Package | Role |
 |-------|---------|------|
-| Entrypoints | `internal/controller` | AMQP event consumer, scheduler and outbox loops, HTTP health and `/api/v1/webhooks` |
+| Entrypoints | `internal/controller` | AMQP event consumer, scheduler and outbox loops, HTTP health, `/api/v1/webhooks` and `POST /hooks/{webhookId}` |
 | Application | `internal/service` | Lifecycle, polling schedule, outbox relay orchestration |
 | Domain | `internal/domain` | Subscription rules and activation parsing (no I/O) |
 | Persistence | `internal/repository` | PostgreSQL access and `Transactor` |
@@ -46,7 +46,28 @@ Tables:
 Declares on startup:
 
 - `area.events` (topic) → `q.hook.events` binds `workflow.activated`, `workflow.deactivated`, `trigger.polled`
-- `area.jobs` (direct) → `q.trigger.poll` binds `trigger.poll`
+- `area.jobs` (direct) → `q.trigger.poll` binds `trigger.poll`, `q.trigger.webhook` binds `trigger.webhook`
+
+## Inbound webhooks
+
+GitHub and Linear call `POST /hooks/{webhookId}` on the public gateway (JSON body, max 1 MiB). hook-service verifies HMAC per `webhook.source` (`github`, `linear` in `internal/webhooksource/`) **before** writing samples or outbox rows. A `custom` webhook is a catch-hook: the owner receives `hookUrl` with a secret path token and callers `POST /hooks/{webhookId}/{token}` with no HMAC. GitHub `ping` returns 200 with no side effects.
+
+Active subscriptions with `mode = webhook` and `trigger_type = webhook.received` referencing that `webhookId` receive one `trigger.webhook` job each. The Worker parses JSON only; deduplication uses `X-Area-Delivery` as `event_key`.
+
+User-facing CRUD and samples: `/api/v1/webhooks` (JWT user, audience `area-api`). Contract: `doc/api/v0/hook.openapi.yaml`, ADR 0011.
+
+### Manual acceptance (T130)
+
+Rebuild **`gateway`**, **`hook`** and **`worker`** after pulling (`docker compose up -d --build gateway hook worker`). The gateway image embeds `gateway/dynamic.yml` ; without a rebuild, `/api/v1/webhooks` may hit the web client instead of hook-service.
+
+1. Confirm `GET /api/v1/catalog` lists `webhook.received` and `GET /api/v1/webhooks` without a Bearer token returns **401** (not nginx **404**).
+2. `POST /api/v1/webhooks` with a secret, copy `hookUrl` into GitHub (or Linear) with the same secret. For `custom`, omit `secret` and `POST` JSON to the returned `hookUrl` (`/hooks/{id}/{token}`).
+3. Trigger a real event; `GET /api/v1/webhooks/{id}/samples` shows the payload; enable a workflow with `webhook.received` → a run appears in `GET /api/v1/runs`.
+4. Repeat `POST /hooks/{id}` without a valid signature (or with a wrong custom token) → **401** (`WEBHOOK_UNAUTHORIZED`), no new outbox row.
+
+**Staging** (`https://area-staging.valty.dev`) : repeat the same checks after merging to `staging` and a green deploy. As of Dec 2026 the staging catalog still has no `webhook` service and `/api/v1/webhooks` is not routed through the gateway — deploy T130 before the live GitHub webhook test from the plan.
+
+Locally after `docker compose up -d --build gateway hook worker` : `webhook.received` appears in `/api/v1/catalog`; `POST /hooks/{unknown}` → **404**; signed vs unsigned intake is covered by `TestReceiveWebhookHTTP` and `webhooksource` tests (`make test-go`, `make lint-go GO_MODULES=hook`).
 
 ## Manual acceptance (T058)
 

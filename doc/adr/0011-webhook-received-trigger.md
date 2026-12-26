@@ -31,7 +31,7 @@ Les webhooks entrants touchent `hook-service`, le Worker, le catalogue (`webhook
 
 3. **Souscription en `mode = webhook`** lorsqu'un workflow actif utilise ce trigger ; le scheduler ne claim que `mode = poll'`. Même chaîne ensuite : job `trigger.webhook` → Worker (`WebhookTrigger` / `webhook.received`) → `trigger.polled` → `seen_events` → `workflow.run`.
 
-4. **Vérification HMAC dans hook-service**, sur le corps brut, avant transaction (secret absent, signature absente ou invalide → **401**, rien n'est écrit). GitHub : `X-Hub-Signature-256` ; Linear : `Linear-Signature` + fraîcheur du timestamp ; `custom` : `X-Area-Signature-256`. Le `ping` GitHub est ignoré (200, pas de job ni d'exemple). Le Worker ne reçoit que des requêtes déjà authentifiées, avec `X-Area-Event` et `X-Area-Delivery` normalisés.
+4. **Vérification dans hook-service**, avant transaction (échec → **401**, rien n'est écrit). **GitHub / Linear** : HMAC sur le corps brut via `POST /hooks/{webhookId}` uniquement (refus si un segment `token` est présent dans l'URL). GitHub : `X-Hub-Signature-256` ; Linear : `Linear-Signature` + fraîcheur du timestamp. **`custom`** : token secret dans l'URL (`POST /hooks/{webhookId}/{token}`), généré aléatoirement à la création, stocké chiffré comme les autres secrets ; comparaison en temps constant ; pas de HMAC côté client (équivalent « Catch Hook » Zapier). Rotation via `POST /api/v1/webhooks/{webhookId}/rotate-token`. Le `ping` GitHub est ignoré (200, pas de job ni d'exemple). Le Worker ne reçoit que des requêtes déjà authentifiées, avec `X-Area-Event` et `X-Area-Delivery` normalisés.
 
 5. **Exemples par type d'événement** (`webhook_samples`, clé `(webhook_id, event)`) pour alimenter le builder ; un appel signé est conservé même sans workflow lié.
 
@@ -50,6 +50,7 @@ Contrats : `doc/api/v0/hook.openapi.yaml`, événement `trigger.webhook` dans `d
 **Négatives (assumées)**
 
 - **Deux chemins** pour GitHub / Linear (polling et webhook) jusqu'à ce que l'équipe décide éventuellement de déprécier l'un d'eux.
-- **`ARCHITECTURE.md` et la section webhooks de `doc/api/README.md` restent obsolètes** jusqu'à une PR de doc dédiée (PR 3 du plan T130).
+- Doc alignée en PR 3 T130 (`ARCHITECTURE.md`, `doc/workflow.md`, `doc/persistence.md`, README, hook-service).
 - Pas de rejoue des appels perdus pendant une panne ; relivraison GitHub avec le même id de livraison ne relance pas un run.
 - Derniers corps d'exemple stockés **en clair** en base (lisibles uniquement par le propriétaire).
+- Pour `custom`, le secret tient dans l'URL (`hookUrl`) : compromis assumé face au HMAC (fuite d'URL = accès webhook) ; `webhookId` reste non secret et la rotation invalide l'ancien token sans changer les workflows liés.

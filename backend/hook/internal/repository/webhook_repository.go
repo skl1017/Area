@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -58,6 +59,84 @@ func (r *WebhookRepository) ListByUser(
 			return nil, fmt.Errorf("scan webhook: %w", err)
 		}
 		out = append(out, w)
+	}
+	return out, rows.Err()
+}
+
+// GetByID loads a webhook by id (provider intake, no user filter).
+func (r *WebhookRepository) GetByID(ctx context.Context, webhookID uuid.UUID) (domain.Webhook, error) {
+	q := querier(ctx, r.pool)
+	var w domain.Webhook
+	err := q.QueryRow(ctx, `
+		SELECT id, user_id, name, source, secret_enc, created_at, last_received_at
+		FROM webhooks WHERE id = $1`,
+		webhookID,
+	).Scan(&w.ID, &w.UserID, &w.Name, &w.Source, &w.SecretEnc, &w.CreatedAt, &w.LastReceivedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.Webhook{}, ErrWebhookNotFound
+	}
+	if err != nil {
+		return domain.Webhook{}, fmt.Errorf("get webhook: %w", err)
+	}
+	return w, nil
+}
+
+// RecordReception updates last_received_at and upserts one sample row for the event type.
+func (r *WebhookRepository) RecordReception(ctx context.Context, webhookID uuid.UUID, event string, body []byte, receivedAt time.Time) error {
+	q := querier(ctx, r.pool)
+	tag, err := q.Exec(ctx, `
+		UPDATE webhooks SET last_received_at = $2 WHERE id = $1`,
+		webhookID, receivedAt,
+	)
+	if err != nil {
+		return fmt.Errorf("touch webhook: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrWebhookNotFound
+	}
+	_, err = q.Exec(ctx, `
+		INSERT INTO webhook_samples (webhook_id, event, body, received_at)
+		VALUES ($1, $2, $3, $4)
+		ON CONFLICT (webhook_id, event) DO UPDATE SET
+			body = EXCLUDED.body,
+			received_at = EXCLUDED.received_at`,
+		webhookID, event, body, receivedAt,
+	)
+	if err != nil {
+		return fmt.Errorf("upsert webhook sample: %w", err)
+	}
+	return nil
+}
+
+// ActiveWebhookSubscriptions returns active webhook-mode subs for this webhook and owner.
+func (r *WebhookRepository) ActiveWebhookSubscriptions(
+	ctx context.Context,
+	webhookID, ownerID uuid.UUID,
+) ([]domain.WebhookLinkedSubscription, error) {
+	q := querier(ctx, r.pool)
+	rows, err := q.Query(ctx, `
+		SELECT id, version, user_id, trigger_type, config
+		FROM trigger_subscriptions
+		WHERE trigger_type = 'webhook.received'
+		  AND mode = 'webhook'
+		  AND status = 'active'
+		  AND user_id = $1
+		  AND config->>'webhookId' = $2
+		ORDER BY id`,
+		ownerID, webhookID.String(),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list webhook subscriptions: %w", err)
+	}
+	defer rows.Close()
+
+	var out []domain.WebhookLinkedSubscription
+	for rows.Next() {
+		var sub domain.WebhookLinkedSubscription
+		if err := rows.Scan(&sub.ID, &sub.Version, &sub.UserID, &sub.TriggerType, &sub.Config); err != nil {
+			return nil, fmt.Errorf("scan webhook subscription: %w", err)
+		}
+		out = append(out, sub)
 	}
 	return out, rows.Err()
 }

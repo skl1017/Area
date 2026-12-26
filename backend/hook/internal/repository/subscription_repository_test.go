@@ -245,3 +245,141 @@ func TestStaleActivationAndPolledIgnored(t *testing.T) {
 		t.Fatalf("re-activate after deactivate: subscriptions %d", count)
 	}
 }
+
+func TestWebhookSubscriptionActiveWithoutSchedulerClaim(t *testing.T) {
+	pool := hooktest.OpenPool(t)
+	ctx := context.Background()
+	if err := hooktest.TruncateHookTables(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+
+	repo := repository.NewSubscriptionRepository(pool)
+	tx := repository.NewTransactor(pool)
+
+	wfID := uuid.Must(uuid.NewV7())
+	userID := uuid.Must(uuid.NewV7())
+	webhookID := uuid.Must(uuid.NewV7())
+	trigger, _ := json.Marshal(map[string]any{
+		"type":   "webhook.received",
+		"config": map[string]any{"webhookId": webhookID.String()},
+	})
+
+	act, err := domain.NewActivation(messaging.WorkflowLifecycleData{
+		WorkflowID: wfID.String(),
+		Version:    1,
+		UserID:     userID.String(),
+		Trigger:    trigger,
+	}, 60)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.InTx(ctx, func(ctx context.Context) error {
+		return repo.UpsertActivated(ctx, act, time.Now().UTC())
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var mode, status string
+	if err := pool.QueryRow(ctx,
+		`SELECT mode, status FROM trigger_subscriptions WHERE workflow_id = $1`, wfID,
+	).Scan(&mode, &status); err != nil {
+		t.Fatal(err)
+	}
+	if mode != "webhook" || status != "active" {
+		t.Fatalf("subscription: mode=%q status=%q, want webhook active", mode, status)
+	}
+
+	if _, err := pool.Exec(ctx,
+		`UPDATE trigger_subscriptions SET next_poll_at = now() - interval '1 hour' WHERE workflow_id = $1`, wfID,
+	); err != nil {
+		t.Fatal(err)
+	}
+	claimed, err := repo.ClaimDue(ctx, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(claimed) != 0 {
+		t.Fatalf("scheduler claimed webhook subscription: %+v", claimed)
+	}
+}
+
+func TestSubscriptionModeSwitchOnReactivate(t *testing.T) {
+	pool := hooktest.OpenPool(t)
+	ctx := context.Background()
+	if err := hooktest.TruncateHookTables(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+
+	repo := repository.NewSubscriptionRepository(pool)
+	tx := repository.NewTransactor(pool)
+
+	wfID := uuid.Must(uuid.NewV7())
+	userID := uuid.Must(uuid.NewV7())
+	webhookID := uuid.Must(uuid.NewV7())
+
+	pollTrigger, _ := json.Marshal(map[string]any{
+		"type":   "github.issue_opened",
+		"config": map[string]any{"repo": "acme/api"},
+	})
+	webhookTrigger, _ := json.Marshal(map[string]any{
+		"type":   "webhook.received",
+		"config": map[string]any{"webhookId": webhookID.String()},
+	})
+
+	base := messaging.WorkflowLifecycleData{
+		WorkflowID: wfID.String(),
+		UserID:     userID.String(),
+		Version:    1,
+	}
+
+	pollAct, err := domain.NewActivation(messaging.WorkflowLifecycleData{
+		WorkflowID: base.WorkflowID, Version: base.Version, UserID: base.UserID, Trigger: pollTrigger,
+	}, 60)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.InTx(ctx, func(ctx context.Context) error {
+		return repo.UpsertActivated(ctx, pollAct, time.Now().UTC())
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	webhookAct, err := domain.NewActivation(messaging.WorkflowLifecycleData{
+		WorkflowID: base.WorkflowID, Version: 2, UserID: base.UserID, Trigger: webhookTrigger,
+	}, 60)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.InTx(ctx, func(ctx context.Context) error {
+		return repo.UpsertActivated(ctx, webhookAct, time.Now().UTC())
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var mode, status string
+	if err := pool.QueryRow(ctx,
+		`SELECT mode, status FROM trigger_subscriptions WHERE workflow_id = $1`, wfID,
+	).Scan(&mode, &status); err != nil {
+		t.Fatal(err)
+	}
+	if mode != "webhook" || status != "active" {
+		t.Fatalf("after poll→webhook: mode=%q status=%q", mode, status)
+	}
+
+	pollActV3, _ := domain.NewActivation(messaging.WorkflowLifecycleData{
+		WorkflowID: base.WorkflowID, Version: 3, UserID: base.UserID, Trigger: pollTrigger,
+	}, 60)
+	if err := tx.InTx(ctx, func(ctx context.Context) error {
+		return repo.UpsertActivated(ctx, pollActV3, time.Now().UTC())
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx,
+		`SELECT mode, status FROM trigger_subscriptions WHERE workflow_id = $1`, wfID,
+	).Scan(&mode, &status); err != nil {
+		t.Fatal(err)
+	}
+	if mode != "poll" || status != "baseline" {
+		t.Fatalf("after webhook→poll: mode=%q status=%q", mode, status)
+	}
+}

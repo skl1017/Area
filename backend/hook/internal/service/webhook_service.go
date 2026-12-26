@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,6 +25,7 @@ const (
 	minWebhookSecretRunes = 16
 	maxWebhookNameRunes   = 128
 	maxWebhookSecretRunes = 256
+	customURLTokenBytes   = 32
 )
 
 // WebhookRepository is the persistence port for webhooks.
@@ -129,8 +132,22 @@ func (s *WebhookService) Create(ctx context.Context, userID uuid.UUID, in Create
 	id := uuid.New()
 	now := time.Now().UTC()
 	var secretEnc []byte
-	if in.Secret != nil {
-		secretEnc = s.cipher.Encrypt([]byte(*in.Secret), id)
+	switch in.Source {
+	case "custom":
+		if in.Secret != nil {
+			return WebhookView{}, apiproblem.ValidationFailed([]apiproblem.Error{
+				apiproblem.Field("body.secret", "VALIDATION_FAILED", "must not be set for custom webhooks; a URL token is generated automatically"),
+			})
+		}
+		token, err := generateCustomURLToken()
+		if err != nil {
+			return WebhookView{}, fmt.Errorf("generate custom url token: %w", err)
+		}
+		secretEnc = s.cipher.Encrypt([]byte(token), id)
+	default:
+		if in.Secret != nil {
+			secretEnc = s.cipher.Encrypt([]byte(*in.Secret), id)
+		}
 	}
 	w := domain.Webhook{
 		ID:        id,
@@ -172,6 +189,18 @@ func (s *WebhookService) Update(ctx context.Context, userID, webhookID uuid.UUID
 	updateSecret := false
 	var secretEnc []byte
 	if in.Secret != nil {
+		existing, err := s.repo.GetByIDForUser(ctx, userID, webhookID)
+		if errors.Is(err, repository.ErrWebhookNotFound) {
+			return WebhookView{}, apiproblem.NotFound()
+		}
+		if err != nil {
+			return WebhookView{}, err
+		}
+		if existing.Source == "custom" {
+			return WebhookView{}, apiproblem.ValidationFailed([]apiproblem.Error{
+				apiproblem.Field("body.secret", "VALIDATION_FAILED", "cannot be updated for custom webhooks; use POST /api/v1/webhooks/{webhookId}/rotate-token"),
+			})
+		}
 		if errs := validateSecret(*in.Secret); len(errs) > 0 {
 			return WebhookView{}, apiproblem.ValidationFailed(errs)
 		}
@@ -243,16 +272,59 @@ func (s *WebhookService) ListSamples(ctx context.Context, userID, webhookID uuid
 	return WebhookSampleList{Items: items}, nil
 }
 
+// RotateToken replaces the URL token of a custom webhook.
+func (s *WebhookService) RotateToken(ctx context.Context, userID, webhookID uuid.UUID) (WebhookView, error) {
+	existing, err := s.repo.GetByIDForUser(ctx, userID, webhookID)
+	if errors.Is(err, repository.ErrWebhookNotFound) {
+		return WebhookView{}, apiproblem.NotFound()
+	}
+	if err != nil {
+		return WebhookView{}, err
+	}
+	if existing.Source != "custom" {
+		return WebhookView{}, apiproblem.ValidationFailed([]apiproblem.Error{
+			apiproblem.Field("webhookId", "VALIDATION_FAILED", "token rotation is only supported for custom webhooks"),
+		})
+	}
+	token, err := generateCustomURLToken()
+	if err != nil {
+		return WebhookView{}, fmt.Errorf("generate custom url token: %w", err)
+	}
+	secretEnc := s.cipher.Encrypt([]byte(token), webhookID)
+	w, err := s.repo.UpdateNameAndSecret(ctx, userID, webhookID, nil, true, secretEnc)
+	if errors.Is(err, repository.ErrWebhookNotFound) {
+		return WebhookView{}, apiproblem.NotFound()
+	}
+	if err != nil {
+		return WebhookView{}, err
+	}
+	return s.toView(w), nil
+}
+
 func (s *WebhookService) toView(w domain.Webhook) WebhookView {
+	hookURL := s.origin + "/hooks/" + w.ID.String()
+	if w.Source == "custom" && w.HasSecret() {
+		if plain, err := s.cipher.Decrypt(w.SecretEnc, w.ID); err == nil {
+			hookURL += "/" + string(plain)
+		}
+	}
 	return WebhookView{
 		ID:             w.ID,
 		Name:           w.Name,
 		Source:         w.Source,
 		HasSecret:      w.HasSecret(),
-		HookURL:        s.origin + "/hooks/" + w.ID.String(),
+		HookURL:        hookURL,
 		CreatedAt:      w.CreatedAt,
 		LastReceivedAt: w.LastReceivedAt,
 	}
+}
+
+func generateCustomURLToken() (string, error) {
+	b := make([]byte, customURLTokenBytes)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
 func validateCreate(in CreateInput) []apiproblem.Error {
@@ -264,7 +336,11 @@ func validateCreate(in CreateInput) []apiproblem.Error {
 	if !webhooksource.Valid(in.Source) {
 		errs = append(errs, apiproblem.Field("body.source", "VALIDATION_FAILED", "must be one of github, linear, custom"))
 	}
-	if in.Secret != nil {
+	if in.Source == "custom" {
+		if in.Secret != nil {
+			errs = append(errs, apiproblem.Field("body.secret", "VALIDATION_FAILED", "must not be set for custom webhooks; a URL token is generated automatically"))
+		}
+	} else if in.Secret != nil {
 		errs = append(errs, validateSecret(*in.Secret)...)
 	}
 	return errs

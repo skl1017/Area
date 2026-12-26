@@ -95,6 +95,25 @@ func registerWebhookRoutes(api huma.API, auth UserAuthenticator, webhooks *servi
 	})
 
 	huma.Register(api, huma.Operation{
+		OperationID: "rotateWebhookToken",
+		Method:      http.MethodPost,
+		Path:        "/api/v1/webhooks/{webhookId}/rotate-token",
+		Summary:     "Rotate the URL token of a custom webhook",
+		Tags:        []string{"webhooks"},
+		Security:    bearerSecurity(),
+	}, func(ctx context.Context, in *rotateWebhookTokenInput) (*rotateWebhookTokenOutput, error) {
+		userID, err := requireUser(ctx, auth, in.Authorization)
+		if err != nil {
+			return nil, mapWebhookError(err)
+		}
+		view, err := webhooks.RotateToken(ctx, userID, in.WebhookID)
+		if err != nil {
+			return nil, mapWebhookError(err)
+		}
+		return &rotateWebhookTokenOutput{Body: view}, nil
+	})
+
+	huma.Register(api, huma.Operation{
 		OperationID: "listWebhookSamples",
 		Method:      http.MethodGet,
 		Path:        "/api/v1/webhooks/{webhookId}/samples",
@@ -166,6 +185,15 @@ type updateWebhookOutput struct {
 type deleteWebhookInput struct {
 	authHeader
 	WebhookID uuid.UUID `path:"webhookId" format:"uuid"`
+}
+
+type rotateWebhookTokenInput struct {
+	authHeader
+	WebhookID uuid.UUID `path:"webhookId" format:"uuid"`
+}
+
+type rotateWebhookTokenOutput struct {
+	Body service.WebhookView
 }
 
 type listSamplesInput struct {

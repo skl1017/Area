@@ -13,7 +13,7 @@ import (
 func TestHealthLiveAndDocs(t *testing.T) {
 	h := NewHTTPController("8080", map[string]Check{
 		"postgres": func(context.Context) error { return nil },
-	}, nil, nil).Handler()
+	}, nil, nil, nil).Handler()
 
 	live := httptest.NewRecorder()
 	h.ServeHTTP(live, httptest.NewRequest(http.MethodGet, "/health/live", nil))
@@ -55,7 +55,7 @@ func TestHealthLiveAndDocs(t *testing.T) {
 func TestHealthReadyUnavailable(t *testing.T) {
 	h := NewHTTPController("8080", map[string]Check{
 		"rabbitmq": func(context.Context) error { return errors.New("dial failed") },
-	}, nil, nil).Handler()
+	}, nil, nil, nil).Handler()
 
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health/ready", nil))
