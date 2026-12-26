@@ -29,9 +29,9 @@ type TriggerNode[T, U any] interface {
 	Poll(ctx context.Context, config T, cursor string) ([]TriggerEvent[U], string, error)
 }
 
-// WebhookParser is implemented by a trigger that can also be fed by webhook.
-// It checks the provider signature and normalizes the payload.
-type WebhookParser[T, U any] interface {
+// WebhookTrigger is a trigger fed only by incoming webhooks, not by polling.
+type WebhookTrigger[T, U any] interface {
+	Meta() Meta
 	ParseWebhook(ctx context.Context, config T, req RawRequest) ([]TriggerEvent[U], error)
 }
 

@@ -7,8 +7,8 @@
 //   - Node[T, U]: an Action / REAction or the condition. Run receives the
 //     input items once templates are resolved and returns the published items;
 //     DryRun does the same without effect, for runs in test mode.
-//   - TriggerNode[T, U]: detects events by polling, and optionally by webhook
-//     (WebhookParser).
+//   - TriggerNode[T, U]: detects events by polling.
+//   - WebhookTrigger[T, U]: detects events from incoming webhooks only.
 //
 // Optional interface, detected by type assertion: OptionsProvider (values
 // fetched from the provider for a builder selector). Published keys that
@@ -30,7 +30,8 @@
 // The {{ nodeId.key }} references of templatable inputs are resolved by the
 // template package before Run.
 //
-// Every node is added to a Registry with Register or RegisterTrigger, under a
+// Every node is added to a Registry with Register, RegisterTrigger or
+// RegisterWebhookTrigger, under a
 // Service declared with AddService; ToCatalog generates from it the catalog
 // that clients and workflow-service read. The registry of the project is
 // nodes.Registry: a new node is one line there, plus its i18n labels.

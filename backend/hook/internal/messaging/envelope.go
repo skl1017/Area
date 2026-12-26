@@ -44,6 +44,7 @@ const (
 	RKWorkflowActivated   = "workflow.activated"
 	RKWorkflowDeactivated = "workflow.deactivated"
 	RKTriggerPoll         = "trigger.poll"
+	RKTriggerWebhook      = "trigger.webhook"
 	RKTriggerPolled       = "trigger.polled"
 	RKWorkflowRun         = "workflow.run"
 	RKRunQueued           = "run.queued"

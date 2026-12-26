@@ -185,22 +185,29 @@ func Decode(body []byte) (TriggerPollData, error) {
 	if err := json.Unmarshal(env.Data, &data); err != nil {
 		return TriggerPollData{}, fmt.Errorf("invalid data: %w", err)
 	}
-	switch {
-	case data.SubscriptionID < 1:
-		return TriggerPollData{}, errors.New("subscriptionId must be at least 1")
-	case data.Version < 1:
-		return TriggerPollData{}, errors.New("version must be at least 1")
-	case data.Type == "":
-		return TriggerPollData{}, errors.New("missing type")
-	case data.UserID == "":
-		return TriggerPollData{}, errors.New("missing userId")
-	case !message.IsObject(data.Config):
-		return TriggerPollData{}, errors.New("config must be an object")
-	}
-	if _, err := uuid.Parse(data.UserID); err != nil {
-		return TriggerPollData{}, fmt.Errorf("userId %q is not a uuid", data.UserID)
+	if err := validateTriggerJobFields(data); err != nil {
+		return TriggerPollData{}, err
 	}
 	return data, nil
+}
+
+func validateTriggerJobFields(data TriggerPollData) error {
+	switch {
+	case data.SubscriptionID < 1:
+		return errors.New("subscriptionId must be at least 1")
+	case data.Version < 1:
+		return errors.New("version must be at least 1")
+	case data.Type == "":
+		return errors.New("missing type")
+	case data.UserID == "":
+		return errors.New("missing userId")
+	case !message.IsObject(data.Config):
+		return errors.New("config must be an object")
+	}
+	if _, err := uuid.Parse(data.UserID); err != nil {
+		return fmt.Errorf("userId %q is not a uuid", data.UserID)
+	}
+	return nil
 }
 
 func (c *Consumer) nodeContext(poll TriggerPollData, meta sharednode.Meta) (sharednode.NodeContext, error) {

@@ -1,0 +1,360 @@
+openapi: 3.1.0
+info:
+  title: AREA hook-service
+  version: 0.1.0
+  summary: Webhooks utilisateur, exemples reçus et réception des providers.
+  description: |
+    Contract v0 (M3, T130 #134). Owner: hook-service.
+    Conventions shared by every AREA spec are described in `doc/api/README.md`.
+
+    User webhooks are created over `/api/v1/webhooks` (JWT, audience `area-api`, `sub`
+    must be a user UUID). Third-party providers call `POST /hooks/{webhookId}` on the
+    gateway without a Bearer token; hook-service verifies the HMAC, stores a sample
+    per event type, and enqueues `trigger.webhook` for each active subscription that
+    references this webhook and belongs to the same user.
+
+    Polling subscriptions and the scheduler are unchanged; only subscriptions whose
+    trigger is `webhook.received` use `mode: webhook` and skip the poll scheduler.
+servers:
+  - url: http://localhost:8080
+    description: Gateway (docker compose)
+tags:
+  - name: webhooks
+  - name: reception
+security:
+  - bearerAuth: []
+
+paths:
+  /api/v1/webhooks:
+    get:
+      tags: [webhooks]
+      operationId: listWebhooks
+      summary: List the current user's webhooks
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Webhooks, most recently created first.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WebhookPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+    post:
+      tags: [webhooks]
+      operationId: createWebhook
+      summary: Create a webhook
+      description: |
+        Returns the public hook URL `https://<gateway>/hooks/{id}` (exact origin depends
+        on deployment). The signing secret is optional at creation because some
+        providers (Linear) may supply one after the URL is registered; until a secret
+        is stored, every call to `POST /hooks/{id}` answers 401.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WebhookCreateInput' }
+      responses:
+        '201':
+          description: Webhook created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Webhook' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /api/v1/webhooks/{webhookId}:
+    patch:
+      tags: [webhooks]
+      operationId: updateWebhook
+      summary: Update name and/or signing secret
+      description: |
+        Replacing `secret` overwrites the previous value. The secret is never returned
+        in responses.
+      parameters:
+        - $ref: '#/components/parameters/WebhookId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WebhookUpdateInput' }
+      responses:
+        '200':
+          description: Updated webhook.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Webhook' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+    delete:
+      tags: [webhooks]
+      operationId: deleteWebhook
+      summary: Delete a webhook
+      description: |
+        Refused while an enabled workflow still references this webhook through a
+        `webhook.received` trigger.
+      parameters:
+        - $ref: '#/components/parameters/WebhookId'
+      responses:
+        '204':
+          description: Webhook deleted.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/WebhookInUse' }
+
+  /api/v1/webhooks/{webhookId}/samples:
+    get:
+      tags: [webhooks]
+      operationId: listWebhookSamples
+      summary: Last received payload per event type
+      description: |
+        One sample per distinct `event` string seen on this webhook (for example
+        `issues` on GitHub). Used by the builder to explore `{{ trigger.body… }}`
+        fields until the web UI ships.
+      parameters:
+        - $ref: '#/components/parameters/WebhookId'
+      responses:
+        '200':
+          description: Samples.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WebhookSampleList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /hooks/{webhookId}:
+    post:
+      tags: [reception]
+      operationId: receiveWebhook
+      summary: Provider callback (no Bearer token)
+      description: |
+        Called by GitHub, Linear or any client using the `custom` signing scheme.
+        hook-service verifies the signature on the raw body, then may persist a sample,
+        update `lastReceivedAt`, and enqueue one `trigger.webhook` job per active
+        subscription owned by the webhook owner whose config references this
+        `webhookId`.
+
+        GitHub `ping` events are acknowledged with 200 and do not enqueue jobs or
+        samples.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/WebhookId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Provider-specific JSON body (opaque to this contract).
+      responses:
+        '200':
+          description: Accepted (with or without linked workflows).
+        '401':
+          description: |
+            `WEBHOOK_UNAUTHORIZED`: no secret stored, missing signature header, or
+            signature invalid.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413':
+          description: '`PAYLOAD_TOO_LARGE`: body larger than 1 MiB.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '415':
+          description: '`UNSUPPORTED_MEDIA_TYPE`: `Content-Type` is not `application/json`.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '503':
+          description: '`SERVICE_UNAVAILABLE`: database unreachable.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    WebhookId:
+      name: webhookId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: '`nextCursor` of the previous page. Opaque.'
+      schema: { type: string, maxLength: 256 }
+
+  responses:
+    Unauthorized:
+      description: '`UNAUTHORIZED`: missing, invalid or expired access token.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: '`NOT_FOUND`: the resource does not exist or belongs to another user.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ValidationFailed:
+      description: '`VALIDATION_FAILED`.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    WebhookInUse:
+      description: |
+        `WEBHOOK_IN_USE`: at least one enabled workflow still references this webhook.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/WebhookInUseProblem' }
+
+  schemas:
+    WebhookSource:
+      type: string
+      enum: [github, linear, custom]
+      description: |
+        Determines signature verification and how event / delivery ids are parsed.
+        New values may be added without breaking clients (`enumUnknownDefaultCase`).
+
+    WebhookCreateInput:
+      type: object
+      additionalProperties: false
+      required: [name, source]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 128
+        source: { $ref: '#/components/schemas/WebhookSource' }
+        secret:
+          type: string
+          minLength: 16
+          maxLength: 256
+          description: Optional at creation; required before providers can deliver.
+
+    WebhookUpdateInput:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 128
+        secret:
+          type: string
+          minLength: 16
+          maxLength: 256
+
+    Webhook:
+      type: object
+      additionalProperties: false
+      required: [id, name, source, hasSecret, hookUrl, createdAt, lastReceivedAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        source: { $ref: '#/components/schemas/WebhookSource' }
+        hasSecret:
+          type: boolean
+          description: Whether a signing secret is stored (value never exposed).
+        hookUrl:
+          type: string
+          format: uri
+          description: Gateway URL providers must call (`POST` JSON).
+        createdAt: { type: string, format: date-time }
+        lastReceivedAt:
+          type: [string, 'null']
+          format: date-time
+          description: Last accepted signed delivery, or null if none yet.
+
+    WebhookPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Webhook' }
+        nextCursor:
+          type: [string, 'null']
+          description: Opaque cursor for the next page, or null on the last page.
+
+    WebhookSample:
+      type: object
+      additionalProperties: false
+      required: [event, body, receivedAt]
+      properties:
+        event:
+          type: string
+          minLength: 1
+          description: Normalized event type (for example GitHub `X-GitHub-Event`).
+        body:
+          type: object
+          description: Parsed JSON body of the last delivery for this event type.
+        receivedAt: { type: string, format: date-time }
+
+    WebhookSampleList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/WebhookSample' }
+
+    WebhookInUseProblem:
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required: [workflowIds]
+          properties:
+            workflowIds:
+              type: array
+              items: { type: string, format: uuid }
+              description: Enabled workflows that still reference this webhook.
+
+    Problem:
+      type: object
+      description: RFC 9457 Problem Details, with AREA extensions `code` and `errors`.
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: '`/problems/<code in kebab-case>`.'
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string, format: uri-reference }
+        code:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]*$'
+          description: Stable machine code. Clients translate it (i18n key `errors.<code>`).
+        errors:
+          type: array
+          items: { $ref: '#/components/schemas/ProblemError' }
+
+    ProblemError:
+      type: object
+      required: [location, code, message]
+      properties:
+        location:
+          type: string
+          description: Path of the faulty value, e.g. `body.secret`.
+        code: { type: string, pattern: '^[A-Z][A-Z0-9_]*$' }
+        message: { type: string }

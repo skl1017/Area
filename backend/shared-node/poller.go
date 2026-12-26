@@ -33,13 +33,42 @@ func (p registryPoller) Poll(ctx context.Context, nc NodeContext, config json.Ra
 	return p.poll(ctx, nc, config, cursor)
 }
 
-// Trigger returns a type-erased poller for catalog trigger types.
+// Trigger returns a type-erased poller for catalog trigger types that poll.
 func (r *Registry) Trigger(typ string) (Poller, bool) {
 	e, ok := r.nodes[typ]
 	if !ok || e.meta.Kind != KindTrigger || e.poll == nil {
 		return nil, false
 	}
 	return registryPoller{meta: e.meta, poll: e.poll}, true
+}
+
+type triggerWebhookFunc func(ctx context.Context, nc NodeContext, config json.RawMessage, req RawRequest) ([]PolledEventResult, error)
+
+// WebhookRunner runs ParseWebhook for a registered webhook-only trigger.
+type WebhookRunner interface {
+	Meta() Meta
+	ParseWebhook(ctx context.Context, nc NodeContext, config json.RawMessage, req RawRequest) ([]PolledEventResult, error)
+}
+
+type registryWebhook struct {
+	meta    Meta
+	webhook triggerWebhookFunc
+}
+
+func (w registryWebhook) Meta() Meta { return w.meta }
+
+func (w registryWebhook) ParseWebhook(ctx context.Context, nc NodeContext, config json.RawMessage, req RawRequest) ([]PolledEventResult, error) {
+	return w.webhook(ctx, nc, config, req)
+}
+
+// WebhookTrigger returns a type-erased webhook parser for catalog triggers
+// that are fed by webhook only.
+func (r *Registry) WebhookTrigger(typ string) (WebhookRunner, bool) {
+	e, ok := r.nodes[typ]
+	if !ok || e.meta.Kind != KindTrigger || e.webhook == nil {
+		return nil, false
+	}
+	return registryWebhook{meta: e.meta, webhook: e.webhook}, true
 }
 
 func newTriggerPollFunc[T, U any](factory func(NodeContext) TriggerNode[T, U]) triggerPollFunc {
@@ -55,22 +84,47 @@ func newTriggerPollFunc[T, U any](factory func(NodeContext) TriggerNode[T, U]) t
 		if err != nil {
 			return nil, "", err
 		}
-		out := make([]PolledEventResult, 0, len(events))
-		for _, ev := range events {
-			data, err := json.Marshal(ev.Data)
-			if err != nil {
-				return nil, "", err
-			}
-			occurred := ev.OccurredAt
-			if occurred.IsZero() {
-				occurred = time.Now().UTC()
-			}
-			out = append(out, PolledEventResult{
-				Key:        ev.Key,
-				OccurredAt: occurred.UTC().Format("2006-01-02T15:04:05.000Z"),
-				Data:       data,
-			})
+		out, err := polledResultsFromEvents(events)
+		if err != nil {
+			return nil, "", err
 		}
 		return out, newCursor, nil
 	}
+}
+
+func newTriggerWebhookFunc[T, U any](factory func(NodeContext) WebhookTrigger[T, U]) triggerWebhookFunc {
+	return func(ctx context.Context, nc NodeContext, config json.RawMessage, req RawRequest) ([]PolledEventResult, error) {
+		var cfg T
+		dec := json.NewDecoder(bytes.NewReader(config))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&cfg); err != nil {
+			return nil, err
+		}
+		node := factory(nc)
+		events, err := node.ParseWebhook(ctx, cfg, req)
+		if err != nil {
+			return nil, err
+		}
+		return polledResultsFromEvents(events)
+	}
+}
+
+func polledResultsFromEvents[U any](events []TriggerEvent[U]) ([]PolledEventResult, error) {
+	out := make([]PolledEventResult, 0, len(events))
+	for _, ev := range events {
+		data, err := json.Marshal(ev.Data)
+		if err != nil {
+			return nil, err
+		}
+		occurred := ev.OccurredAt
+		if occurred.IsZero() {
+			occurred = time.Now().UTC()
+		}
+		out = append(out, PolledEventResult{
+			Key:        ev.Key,
+			OccurredAt: occurred.UTC().Format("2006-01-02T15:04:05.000Z"),
+			Data:       data,
+		})
+	}
+	return out, nil
 }

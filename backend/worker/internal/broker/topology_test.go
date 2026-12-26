@@ -87,15 +87,20 @@ func TestDeclare(t *testing.T) {
 			t.Errorf("%s args = %v, want %v", name, r.queues[name], want)
 		}
 	}
-	if len(r.queues) != 7 {
+	if !reflect.DeepEqual(r.queues["q.trigger.webhook"], jobArgs) {
+		t.Errorf("q.trigger.webhook args = %v, want %v", r.queues["q.trigger.webhook"], jobArgs)
+	}
+	if len(r.queues) != 8 {
 		t.Errorf("queues = %v", r.queues)
 	}
 	wantBindings := []string{
 		"area.dlx/q.dead -> q.dead",
 		"area.dlx/q.trigger.poll -> q.trigger.poll",
+		"area.dlx/q.trigger.webhook -> q.trigger.webhook",
 		"area.dlx/q.workflow.run -> q.workflow.run",
 		"area.events/catalog.announced -> q.workflow.catalog",
 		"area.jobs/trigger.poll -> q.trigger.poll",
+		"area.jobs/trigger.webhook -> q.trigger.webhook",
 		"area.jobs/workflow.run -> q.workflow.run",
 		"area.retry/q.retry.30s -> q.retry.30s",
 		"area.retry/q.retry.5m -> q.retry.5m",

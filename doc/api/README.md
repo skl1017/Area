@@ -8,7 +8,9 @@ Contrat entre les clients (web, Android) et le serveur pour le jalon M2, issu de
 | [`v0/connector.openapi.yaml`](v0/connector.openapi.yaml) | connector-service | T036 (#125), T038 (#156) |
 | [`v0/workflow.openapi.yaml`](v0/workflow.openapi.yaml) | workflow-service | T044 (#144), T045 (#157), T046 (#158), T047 (#192), T049 (#203) |
 | [`v0/run.openapi.yaml`](v0/run.openapi.yaml) | run-service | T048 (#159) |
+| [`v0/hook.openapi.yaml`](v0/hook.openapi.yaml) | hook-service | T130 (#134) |
 | [`v0/run.asyncapi.yaml`](v0/run.asyncapi.yaml) (événements `run.*`, AsyncAPI) | run-service (consommateur), Worker, hook-service, workflow-service | T042 (#127), T043 (#143) |
+| [`v0/trigger.asyncapi.yaml`](v0/trigger.asyncapi.yaml) (`trigger.poll`, `trigger.webhook`, `trigger.polled`, AsyncAPI) | hook-service, Worker | T059 (#194), T130 (#134) |
 | [`v0/catalog.asyncapi.yaml`](v0/catalog.asyncapi.yaml) (événement `catalog.announced`, AsyncAPI) | Worker (producteur), workflow-service (consommateur) | T055 (#178), T047 (#192) |
 | [`v0/jobs.asyncapi.yaml`](v0/jobs.asyncapi.yaml) (job `workflow.run`, AsyncAPI) | workflow-service, hook-service (producteurs), Worker (consommateur) | T055 (#178), T059 (#194) |
 
@@ -46,6 +48,12 @@ Contrat entre les clients (web, Android) et le serveur pour le jalon M2, issu de
 | `POST /api/v1/workflows/{workflowId}/test` | Bearer | lancer un run de test → `202 { runId }` |
 | `GET /api/v1/runs` | Bearer | mes runs (paginé, filtres) |
 | `GET /api/v1/runs/{runId}` | Bearer | un run, ses étapes, entrées et sorties |
+| `GET /api/v1/webhooks` | Bearer | mes webhooks (paginé) |
+| `POST /api/v1/webhooks` | Bearer | créer un webhook (`github`, `linear`, `custom`) |
+| `PATCH /api/v1/webhooks/{webhookId}` | Bearer | renommer ou remplacer le secret |
+| `DELETE /api/v1/webhooks/{webhookId}` | Bearer | supprimer (409 si workflow actif lié) |
+| `GET /api/v1/webhooks/{webhookId}/samples` | Bearer | dernier corps reçu par type d'événement |
+| `POST /hooks/{webhookId}` | — | réception provider (HMAC vérifié côté hook-service) |
 
 ## Conventions communes
 
@@ -94,7 +102,6 @@ Le navigateur ne peut pas porter de Bearer pendant une navigation, d'où ces for
 | Login Microsoft (`provider = microsoft`) | après MVP |
 | Valeurs proposées d'un champ (`hasOptions`, ex. mes dépôts) | v1 |
 | Connexion Telegram (deep link), services Linear et Gmail | M3 |
-| `POST /hooks/{subscriptionId}` (webhooks) | M3, polling seul au MVP |
 | Liaison explicite d'une identité OIDC depuis un compte connecté | v1 |
 | État de la souscription (`paused_auth`) affiché avec le workflow | v1 |
 | Routes `/internal/*` (token délégué, version de workflow, checkpoint, `client_credentials`) | contrat interne séparé, jamais exposé ; voir [`internal/connector.openapi.yaml`](internal/connector.openapi.yaml), [`internal/auth.openapi.yaml`](internal/auth.openapi.yaml) et [`internal/workflow.openapi.yaml`](internal/workflow.openapi.yaml) |

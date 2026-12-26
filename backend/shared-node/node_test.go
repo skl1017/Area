@@ -142,9 +142,8 @@ type issueOpened struct {
 }
 
 var (
-	_ TriggerNode[repoConfig, issue]   = issueOpened{}
-	_ WebhookParser[repoConfig, issue] = issueOpened{}
-	_ OptionsProvider                  = issueOpened{}
+	_ TriggerNode[repoConfig, issue] = issueOpened{}
+	_ OptionsProvider                = issueOpened{}
 )
 
 func (issueOpened) Meta() Meta {
@@ -170,17 +169,6 @@ func (n issueOpened) Poll(_ context.Context, _ repoConfig, cursor string) ([]Tri
 	return events, next, nil
 }
 
-func (issueOpened) ParseWebhook(_ context.Context, _ repoConfig, req RawRequest) ([]TriggerEvent[issue], error) {
-	if req.Headers.Get("X-Hub-Signature-256") == "" {
-		return nil, NewError("INVALID_SIGNATURE", "missing signature", false)
-	}
-	var data issue
-	if err := json.Unmarshal(req.Body, &data); err != nil {
-		return nil, &NodeError{Code: CodeInvalidInput, Message: "bad payload", Err: err}
-	}
-	return []TriggerEvent[issue]{{Key: fmt.Sprintf("%d:opened", data.Number), Data: data}}, nil
-}
-
 func (issueOpened) Options(_ context.Context, field string) ([]Choice, error) {
 	if field != "repo" {
 		return nil, nil
@@ -202,22 +190,8 @@ func TestTriggerBaselineThenEvents(t *testing.T) {
 	}
 }
 
-func TestOptionalTriggerInterfaces(t *testing.T) {
+func TestTriggerOptionsProvider(t *testing.T) {
 	var trig TriggerNode[repoConfig, issue] = issueOpened{}
-	wh, ok := trig.(WebhookParser[repoConfig, issue])
-	if !ok {
-		t.Fatal("issueOpened should implement WebhookParser")
-	}
-	h := http.Header{}
-	h.Set("X-Hub-Signature-256", "sha256=x")
-	events, err := wh.ParseWebhook(context.Background(), repoConfig{}, RawRequest{Headers: h, Body: []byte(`{"number":7}`)})
-	if err != nil || len(events) != 1 || events[0].Data.Number != 7 {
-		t.Fatalf("webhook: %v %v", events, err)
-	}
-	if _, err := wh.ParseWebhook(context.Background(), repoConfig{}, RawRequest{Headers: http.Header{}}); IsRetryable(err) {
-		t.Fatalf("a bad signature must not be retried: %v", err)
-	}
-
 	op, ok := trig.(OptionsProvider)
 	if !ok {
 		t.Fatal("issueOpened should implement OptionsProvider")
@@ -225,9 +199,6 @@ func TestOptionalTriggerInterfaces(t *testing.T) {
 	choices, err := op.Options(context.Background(), "repo")
 	if err != nil || len(choices) != 1 {
 		t.Fatalf("options: %v %v", choices, err)
-	}
-	if _, ok := any(extract{}).(WebhookParser[extractIn, map[string]any]); ok {
-		t.Fatal("extract does not parse webhooks")
 	}
 }
 
