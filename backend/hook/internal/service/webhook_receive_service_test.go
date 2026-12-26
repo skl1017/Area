@@ -105,10 +105,10 @@ func TestWebhookReceive_customURLToken(t *testing.T) {
 	svc := service.NewWebhookReceiveService(repo, outbox, tx, cipher)
 
 	webhookID := uuid.Must(uuid.NewV7())
-	token := "zapier-style-secret-token!!!!!"
+	plain := "abcdefghijklmnop"
 	if err := repo.Insert(ctx, domain.Webhook{
 		ID: webhookID, UserID: uuid.New(), Name: "custom", Source: "custom",
-		SecretEnc: cipher.Encrypt([]byte(token), webhookID),
+		SecretEnc: cipher.Encrypt([]byte(plain), webhookID),
 		CreatedAt: time.Now().UTC(),
 	}); err != nil {
 		t.Fatal(err)
@@ -120,7 +120,7 @@ func TestWebhookReceive_customURLToken(t *testing.T) {
 		ContentType: "application/json",
 		Headers:     http.Header{},
 		RawBody:     body,
-		URLToken:    token,
+		URLToken:    plain,
 	})
 	if err != nil {
 		t.Fatal(err)
