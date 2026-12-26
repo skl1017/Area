@@ -52,5 +52,11 @@
   "github.pull_request_opened.title": "Titre",
   "github.pull_request_opened.url": "URL de la pull request",
   "services.core.name": "Intégré",
-  "services.github.name": "GitHub"
+  "services.github.name": "GitHub",
+  "services.webhook.name": "Webhooks",
+  "webhook.received.body": "Corps de la requête",
+  "webhook.received.description": "Lance le workflow quand une requête HTTP signée atteint l'URL du webhook",
+  "webhook.received.event": "Type d'événement",
+  "webhook.received.name": "Webhook reçu",
+  "webhook.received.webhookId": "Webhook"
 }

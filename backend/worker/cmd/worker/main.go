@@ -144,16 +144,17 @@ func session(ctx context.Context, conn *amqp.Connection, announced catalog.Annou
 	defer announcing.Wait()
 	defer stopAnnounce()
 
-	errCh := make(chan error, 2)
+	errCh := make(chan error, 3)
 	go func() { errCh <- runConsumer.Run(ctx, conn, pub) }()
 	go func() { errCh <- pollConsumer.Run(ctx, conn, pub) }()
-	return firstConsumerError(<-errCh, <-errCh)
+	go func() { errCh <- pollConsumer.RunWebhook(ctx, conn, pub) }()
+	return firstConsumerError(<-errCh, <-errCh, <-errCh)
 }
 
 // firstConsumerError reports the first failure that is not the shutdown cancellation.
-// A nil result means both consumers stopped cleanly, including when ctx is done.
-func firstConsumerError(a, b error) error {
-	for _, err := range []error{a, b} {
+// A nil result means every consumer stopped cleanly, including when ctx is done.
+func firstConsumerError(errs ...error) error {
+	for _, err := range errs {
 		if err != nil && !errors.Is(err, context.Canceled) {
 			return err
 		}

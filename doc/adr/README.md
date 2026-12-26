@@ -16,6 +16,7 @@ Un ADR par décision importante : le besoin, les alternatives envisagées et pou
 | [0008](0008-persistence-postgresql.md) | PostgreSQL 17, une instance, une base et un utilisateur par service | Proposé | Une instance par service ; un schéma par service ; MySQL ; MongoDB ; SQLite ; Redis pour la déduplication | Aucune jointure entre services ; suppression propagée par événement. Détail : [`persistence.md`](../persistence.md) | |
 | [0009](0009-continuous-deployment-dokploy.md) | Déploiement continu sur Dokploy, déclenché par GitHub Actions après une CI verte | Proposé | App GitHub Dokploy ; webhooks natifs ; images publiées sur GHCR (reporté) | Aucune étape manuelle de `main` à la prod ; images construites sur le serveur, pas en CI ; un seul membre a accès à Dokploy | Dépôt déplacé vers `skl1017/Area` le 14/12 |
 | [0010](0010-mobile-client-expo.md) | Client mobile en Expo (React Native + TypeScript) | Proposé (14/12) | Garder KMP ; React Native sans Expo ; Capacitor ; Flutter | Code partagé avec le web dans `@area/shared` | Remplace 0006 |
+| [0011](0011-webhook-received-trigger.md) | Trigger `webhook.received`, webhooks utilisateur, HMAC dans hook-service | Proposé (26/12) | Webhook par souscription + vérif dans le Worker ; remplacement des triggers polling GitHub / Linear | Deux chemins de détection pour GitHub / Linear ; doc architecture à aligner en PR 3 | Complète ADR 0004 sur les webhooks |
 
 ## Décisions prises sans ADR dédié
 

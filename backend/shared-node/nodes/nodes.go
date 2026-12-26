@@ -13,6 +13,7 @@ import (
 	sharednode "github.com/rayan-ouer/Area/backend/shared-node"
 	"github.com/rayan-ouer/Area/backend/shared-node/core"
 	"github.com/rayan-ouer/Area/backend/shared-node/github"
+	"github.com/rayan-ouer/Area/backend/shared-node/webhook"
 )
 
 // Registry returns every node, or the errors of their declarations.
@@ -21,7 +22,9 @@ func Registry() (*sharednode.Registry, error) {
 
 	r.AddService(core.Service)
 	r.AddService(github.Service)
+	r.AddService(webhook.Service)
 	sharednode.Register(r, core.NewCondition)
+	sharednode.RegisterWebhookTrigger(r, webhook.NewReceived)
 	sharednode.RegisterTrigger(r, github.NewIssueOpened)
 	sharednode.RegisterTrigger(r, github.NewPullRequestOpened)
 	sharednode.Register(r, github.NewCommentIssue)
