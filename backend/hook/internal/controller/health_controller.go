@@ -21,10 +21,10 @@ type Check func(ctx context.Context) error
 
 // HTTPController serves health, OpenAPI UI, and public hook-service routes.
 type HTTPController struct {
-	addr        string
-	checks      map[string]Check
-	webhooks    *service.WebhookService
-	userAuth    UserAuthenticator
+	addr     string
+	checks   map[string]Check
+	webhooks *service.WebhookService
+	userAuth UserAuthenticator
 }
 
 // NewHTTPController returns an HTTPController.

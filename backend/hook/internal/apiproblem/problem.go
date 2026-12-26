@@ -26,11 +26,11 @@ type Problem struct {
 
 // WebhookInUse is 409 WEBHOOK_IN_USE with referencing workflow ids.
 type WebhookInUse struct {
-	Type         string   `json:"type"`
-	Title        string   `json:"title"`
-	Status       int      `json:"status"`
-	Code         string   `json:"code"`
-	WorkflowIDs  []string `json:"workflowIds"`
+	Type        string   `json:"type"`
+	Title       string   `json:"title"`
+	Status      int      `json:"status"`
+	Code        string   `json:"code"`
+	WorkflowIDs []string `json:"workflowIds"`
 }
 
 func (p *Problem) Error() string {

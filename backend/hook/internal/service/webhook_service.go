@@ -172,8 +172,8 @@ func (s *WebhookService) Update(ctx context.Context, userID, webhookID uuid.UUID
 	updateSecret := false
 	var secretEnc []byte
 	if in.Secret != nil {
-		if err := validateSecret(*in.Secret); err != nil {
-			return WebhookView{}, err
+		if errs := validateSecret(*in.Secret); len(errs) > 0 {
+			return WebhookView{}, apiproblem.ValidationFailed(errs)
 		}
 		updateSecret = true
 		secretEnc = s.cipher.Encrypt([]byte(*in.Secret), webhookID)
@@ -265,21 +265,17 @@ func validateCreate(in CreateInput) []apiproblem.Error {
 		errs = append(errs, apiproblem.Field("body.source", "VALIDATION_FAILED", "must be one of github, linear, custom"))
 	}
 	if in.Secret != nil {
-		if err := validateSecret(*in.Secret); err != nil {
-			if p, ok := err.(*apiproblem.Problem); ok {
-				errs = append(errs, p.Errors...)
-			}
-		}
+		errs = append(errs, validateSecret(*in.Secret)...)
 	}
 	return errs
 }
 
-func validateSecret(secret string) error {
+func validateSecret(secret string) []apiproblem.Error {
 	n := utf8.RuneCountInString(secret)
 	if n < minWebhookSecretRunes || n > maxWebhookSecretRunes {
-		return apiproblem.ValidationFailed([]apiproblem.Error{
+		return []apiproblem.Error{
 			apiproblem.Field("body.secret", "VALIDATION_FAILED", "must be between 16 and 256 characters"),
-		})
+		}
 	}
 	return nil
 }

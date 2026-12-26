@@ -3,6 +3,7 @@ package repository_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -38,7 +39,7 @@ func TestWebhookRepository_roundTrip(t *testing.T) {
 	if !got.HasSecret() || got.Name != "test" {
 		t.Fatalf("got %+v", got)
 	}
-	if _, err := repo.GetByIDForUser(ctx, uuid.New(), id); err != repository.ErrWebhookNotFound {
+	if _, err := repo.GetByIDForUser(ctx, uuid.New(), id); !errors.Is(err, repository.ErrWebhookNotFound) {
 		t.Fatalf("want not found, got %v", err)
 	}
 }

@@ -37,12 +37,12 @@ func registerWebhookRoutes(api huma.API, auth UserAuthenticator, webhooks *servi
 	})
 
 	huma.Register(api, huma.Operation{
-		OperationID: "createWebhook",
-		Method:      http.MethodPost,
-		Path:        "/api/v1/webhooks",
-		Summary:     "Create a webhook",
-		Tags:        []string{"webhooks"},
-		Security:    bearerSecurity(),
+		OperationID:   "createWebhook",
+		Method:        http.MethodPost,
+		Path:          "/api/v1/webhooks",
+		Summary:       "Create a webhook",
+		Tags:          []string{"webhooks"},
+		Security:      bearerSecurity(),
 		DefaultStatus: http.StatusCreated,
 	}, func(ctx context.Context, in *createWebhookInput) (*createWebhookOutput, error) {
 		userID, err := requireUser(ctx, auth, in.Authorization)
@@ -76,12 +76,12 @@ func registerWebhookRoutes(api huma.API, auth UserAuthenticator, webhooks *servi
 	})
 
 	huma.Register(api, huma.Operation{
-		OperationID: "deleteWebhook",
-		Method:      http.MethodDelete,
-		Path:        "/api/v1/webhooks/{webhookId}",
-		Summary:     "Delete a webhook",
-		Tags:        []string{"webhooks"},
-		Security:    bearerSecurity(),
+		OperationID:   "deleteWebhook",
+		Method:        http.MethodDelete,
+		Path:          "/api/v1/webhooks/{webhookId}",
+		Summary:       "Delete a webhook",
+		Tags:          []string{"webhooks"},
+		Security:      bearerSecurity(),
 		DefaultStatus: http.StatusNoContent,
 	}, func(ctx context.Context, in *deleteWebhookInput) (*struct{}, error) {
 		userID, err := requireUser(ctx, auth, in.Authorization)

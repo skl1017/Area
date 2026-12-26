@@ -8,13 +8,13 @@ import (
 
 // Webhook is a user-registered inbound HTTP endpoint at POST /hooks/{id}.
 type Webhook struct {
-	ID               uuid.UUID
-	UserID           uuid.UUID
-	Name             string
-	Source           string
-	SecretEnc        []byte
-	CreatedAt        time.Time
-	LastReceivedAt   *time.Time
+	ID             uuid.UUID
+	UserID         uuid.UUID
+	Name           string
+	Source         string
+	SecretEnc      []byte
+	CreatedAt      time.Time
+	LastReceivedAt *time.Time
 }
 
 // HasSecret reports whether a signing secret is stored.
