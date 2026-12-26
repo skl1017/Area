@@ -2,6 +2,11 @@
 # by the custom command of each Dokploy compose (ADR 0009). Not used locally.
 
 services:
+  hook:
+    environment:
+      HOOK_ENCRYPTION_KEY: ${HOOK_ENCRYPTION_KEY:?HOOK_ENCRYPTION_KEY is required for deployed hook}
+      JWT_ISSUER: ${JWT_ISSUER:?set JWT_ISSUER in Dokploy}
+
   connector:
     environment:
       CONNECTOR_ENCRYPTION_KEY: ${CONNECTOR_ENCRYPTION_KEY:?CONNECTOR_ENCRYPTION_KEY is required for deployed connector}

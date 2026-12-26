@@ -26,7 +26,7 @@ jobs:
           - { name: connector, dir: connector, lint: docker, build: true }
           - { name: workflow, dir: workflow, lint: docker, build: true }
           - { name: run, dir: run, lint: docker, build: true }
-          - { name: hook, dir: hook, lint: go, build: true }
+          - { name: hook, dir: hook, lint: go, build: true, context: backend }
           # Built from backend/: it imports ../shared-node.
           - { name: worker, dir: worker, lint: go, build: true, context: backend }
           - { name: shared-node, dir: shared-node, lint: go, build: false }

@@ -6,7 +6,7 @@ Plans polling triggers, consumes lifecycle events from workflow-service, and rel
 
 | Layer | Package | Role |
 |-------|---------|------|
-| Entrypoints | `internal/controller` | AMQP event consumer, scheduler and outbox loops, HTTP health |
+| Entrypoints | `internal/controller` | AMQP event consumer, scheduler and outbox loops, HTTP health and `/api/v1/webhooks` |
 | Application | `internal/service` | Lifecycle, polling schedule, outbox relay orchestration |
 | Domain | `internal/domain` | Subscription rules and activation parsing (no I/O) |
 | Persistence | `internal/repository` | PostgreSQL access and `Transactor` |
@@ -22,6 +22,11 @@ Plans polling triggers, consumes lifecycle events from workflow-service, and rel
 | `AMQP_URL` | yes | — | RabbitMQ connection URL |
 | `PORT` | no | `8080` | HTTP port (`/health/live`, `/health/ready`, OpenAPI on `/openapi.json`, UI on `/docs`) |
 | `HOOK_DEFAULT_POLL_INTERVAL_SEC` | no | `60` | Poll interval when the trigger has no `pollIntervalSec` |
+| `HOOK_ENCRYPTION_KEY` | yes | dev default in Compose | Base64-encoded 32-byte AES key for webhook HMAC secrets at rest (`openssl rand -base64 32`). Must differ per environment and from `CONNECTOR_ENCRYPTION_KEY`. |
+| `JWKS_URL` | yes | — | Auth-service JWKS (`http://auth:8080/.well-known/jwks.json` in Compose). |
+| `JWT_ISSUER` | yes | `http://localhost` in Compose | Exact `iss` claim of user access tokens; also used as the gateway origin in `hookUrl` unless `GATEWAY_PUBLIC_URL` is set. |
+| `JWT_AUDIENCE` | yes | `area-api` | Expected JWT audience for `/api/v1/webhooks`. |
+| `GATEWAY_PUBLIC_URL` | no | `JWT_ISSUER` | Public origin providers call (`https://…/hooks/{id}`). |
 
 ## Schema
 
@@ -33,6 +38,8 @@ Tables:
 - `workflow_trigger_guard` — last deactivation version/time per workflow (blocks stale `workflow.activated`)
 - `seen_events` — dedup keys `(subscription_id, event_key)`
 - `outbox` — pending `trigger.poll` (and later `workflow.run`) messages
+- `webhooks` — registered inbound webhooks (`secret_enc` holds the sealed HMAC secret)
+- `webhook_samples` — latest received payload per `(webhook_id, event)` for the builder
 
 ## RabbitMQ
 

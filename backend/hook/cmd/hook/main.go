@@ -16,6 +16,8 @@ import (
 	"github.com/rayan-ouer/Area/backend/hook/internal/db"
 	"github.com/rayan-ouer/Area/backend/hook/internal/rabbit"
 	"github.com/rayan-ouer/Area/backend/hook/internal/repository"
+	"github.com/rayan-ouer/Area/backend/hook/internal/service"
+	"github.com/rayan-ouer/Area/backend/serviceauth"
 )
 
 func main() {
@@ -53,16 +55,27 @@ func run(logger *slog.Logger) error {
 	subRepo := repository.NewSubscriptionRepository(pool)
 	seenRepo := repository.NewSeenEventRepository(pool)
 	outboxRepo := repository.NewOutboxRepository(pool)
+	webhookRepo := repository.NewWebhookRepository(pool)
 	tx := repository.NewTransactor(pool)
 	publisher := rabbit.NewPublisher(amqpConn)
+
+	verifier, err := serviceauth.NewVerifier(serviceauth.VerifierConfig{
+		JWKSURL:  cfg.JWKSURL,
+		Issuer:   cfg.JWTIssuer,
+		Audience: cfg.JWTAudience,
+	})
+	if err != nil {
+		return err
+	}
 
 	eventCtrl := controller.NewEventController(amqpConn, subRepo, seenRepo, outboxRepo, tx, cfg.DefaultPollInterval, logger)
 	schedCtrl := controller.NewSchedulerController(subRepo, outboxRepo, tx, logger)
 	relayCtrl := controller.NewRelayController(outboxRepo, tx, publisher, logger)
-	healthCtrl := controller.NewHealthController(cfg.Port, map[string]controller.Check{
+	webhookSvc := service.NewWebhookService(webhookRepo, cfg.WebhookSecrets, cfg.GatewayOrigin)
+	httpCtrl := controller.NewHTTPController(cfg.Port, map[string]controller.Check{
 		"postgres": pool.Ping,
 		"rabbitmq": amqpConn.Ping,
-	})
+	}, &controller.JWTUserAuth{Verifier: verifier}, webhookSvc)
 
 	var bg sync.WaitGroup
 	bg.Add(3)
@@ -80,8 +93,8 @@ func run(logger *slog.Logger) error {
 	}()
 
 	errCh := make(chan error, 1)
-	go func() { errCh <- healthCtrl.Run(ctx) }()
-	logger.Info("hook started", "addr", healthCtrl.Addr())
+	go func() { errCh <- httpCtrl.Run(ctx) }()
+	logger.Info("hook started", "addr", httpCtrl.Addr())
 
 	select {
 	case err := <-errCh:

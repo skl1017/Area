@@ -1,0 +1,9 @@
+# Context is backend/: send only hook and modules it imports.
+*
+!serviceauth
+!hook
+**/*.md
+**/*_test.go
+**/testdata
+hook/Dockerfile*
+hook/docker-compose.yml
