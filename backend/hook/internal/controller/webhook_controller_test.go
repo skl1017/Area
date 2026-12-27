@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -22,6 +23,38 @@ type stubAuth struct {
 
 func (s stubAuth) UserID(context.Context, string) (uuid.UUID, error) {
 	return s.user, nil
+}
+
+type recordingAuth struct {
+	header string
+	called bool
+}
+
+func (r *recordingAuth) UserID(_ context.Context, authorization string) (uuid.UUID, error) {
+	r.called = true
+	r.header = authorization
+	return uuid.Nil, errors.New("stop")
+}
+
+func TestWebhookListPassesAuthorizationHeader(t *testing.T) {
+	auth := &recordingAuth{}
+	svc := service.NewWebhookService(nil, nil, "http://localhost")
+	h := NewHTTPController("8080", nil, auth, svc, nil).Handler()
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/webhooks?limit=10", nil)
+	req.Header.Set("Authorization", "Bearer test-token")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if !auth.called {
+		t.Fatal("authenticated list never reached the user authenticator")
+	}
+	if auth.header != "Bearer test-token" {
+		t.Fatalf("authenticator got %q", auth.header)
+	}
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status: %d body: %s", rec.Code, rec.Body.String())
+	}
 }
 
 func TestWebhookRoutesRegister(t *testing.T) {
