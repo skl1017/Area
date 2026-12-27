@@ -63,7 +63,7 @@ const CATALOG: Catalog = {
       nodes: [
         {
           type: 'discord.send_message',
-          kind: 'action',
+          kind: 'reaction',
           version: 1,
           cardinality: 'many',
           requires: { connection: 'discord', scopes: ['bot'] },
@@ -119,10 +119,11 @@ function connection(): Connection {
   return {
     id: CONNECTION,
     service: 'discord',
-    label: 'bot',
+    accountLabel: 'bot',
     scopes: ['bot'],
     status: 'active',
     createdAt: '2026-12-01T10:00:00.000Z',
+    updatedAt: '2026-12-01T10:00:00.000Z',
   }
 }
 
