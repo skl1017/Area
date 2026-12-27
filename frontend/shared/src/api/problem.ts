@@ -1,9 +1,11 @@
+import type { components as HookComponents } from './generated/hook'
 import type { components } from './generated/workflow'
 
 // The workflow contract's Problem is the widest one: its errors carry `nodeId`.
 // Every other service sends a subset of it.
 export type Problem = components['schemas']['Problem']
 export type ProblemError = components['schemas']['ProblemError']
+export type WebhookInUseProblem = HookComponents['schemas']['WebhookInUseProblem']
 
 // Every failed API call ends as an ApiError: `problem` is the RFC 9457 body
 // sent by the server, or null when the server could not be reached.
@@ -82,6 +84,7 @@ export const KNOWN_CODES = [
   'VALIDATION_FAILED',
   'WORKFLOW_INVALID',
   'WORKFLOW_NEEDS_UPDATE',
+  'WEBHOOK_IN_USE',
 ] as const
 
 export type KnownCode = (typeof KNOWN_CODES)[number]
@@ -112,4 +115,27 @@ export function invalidFields(error: ApiError): Set<string> {
 
 export function isApiError(error: unknown): error is ApiError {
   return error instanceof ApiError
+}
+
+function isWebhookInUseProblem(value: unknown): value is WebhookInUseProblem {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'code' in value &&
+    value.code === 'WEBHOOK_IN_USE' &&
+    'workflowIds' in value &&
+    Array.isArray(value.workflowIds) &&
+    value.workflowIds.every((id) => typeof id === 'string')
+  )
+}
+
+export function isWebhookInUseError(
+  error: ApiError,
+): error is ApiError & { problem: WebhookInUseProblem } {
+  return isWebhookInUseProblem(error.problem)
+}
+
+// 409 when delete is refused while enabled workflows still reference the webhook.
+export function webhookInUseWorkflowIds(error: ApiError): string[] | null {
+  return isWebhookInUseError(error) ? error.problem.workflowIds : null
 }

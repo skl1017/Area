@@ -12,6 +12,7 @@
     "register": "Sign up",
     "logout": "Log out",
     "connections": "Connections",
+    "webhooks": "Webhooks",
     "workflows": "Workflows",
     "runs": "Runs",
     "services": "Services",

@@ -1,0 +1,118 @@
+{
+  "title": "Webhooks",
+  "intro": "Points d’entrée HTTP qui déclenchent vos workflows lorsqu’un service externe envoie un événement.",
+  "create": "Nouveau webhook",
+  "empty": {
+    "title": "Aucun webhook",
+    "description": "Créez un webhook, collez son URL dans GitHub, Linear ou tout client HTTP, puis reliez-le à un workflow."
+  },
+  "columns": {
+    "name": "Nom",
+    "source": "Source",
+    "state": "État",
+    "lastReceived": "Dernier appel",
+    "actions": "Actions"
+  },
+  "source": {
+    "github": "GitHub",
+    "linear": "Linear",
+    "custom": "Personnalisé",
+    "unknown": "{{source}}"
+  },
+  "state": {
+    "missing_secret": "Secret manquant",
+    "awaiting_first_call": "En attente du premier appel",
+    "active": "Actif"
+  },
+  "lastReceived": {
+    "never": "Jamais"
+  },
+  "actions": {
+    "menu": "Actions pour {{name}}",
+    "view": "Voir le détail",
+    "delete": "Supprimer",
+    "rename": "Renommer",
+    "replaceSecret": "Remplacer le secret",
+    "rotate": "Régénérer le jeton d’URL"
+  },
+  "form": {
+    "createTitle": "Créer un webhook",
+    "createDescription": "AREA fournit une URL à coller chez le fournisseur. Copiez tout secret avant d’enregistrer : l’API ne le renvoie jamais.",
+    "createSubmit": "Créer le webhook",
+    "renameTitle": "Renommer le webhook",
+    "secretTitle": "Remplacer le secret de signature",
+    "secretDescription": "Le nouveau secret doit correspondre à la configuration du fournisseur. D’ici là, les appels reçoivent 401.",
+    "save": "Enregistrer",
+    "saveSecret": "Enregistrer le secret",
+    "generateSecret": "Générer",
+    "fields": {
+      "name": "Nom",
+      "source": "Source",
+      "secret": "Secret de signature",
+      "secretHint": "De 16 à 256 caractères. Facultatif à la création pour GitHub et Linear.",
+      "secretCopyWarning": "Copiez le secret maintenant. Après l’enregistrement, AREA ne pourra plus l’afficher.",
+      "secretOptionalSigned": "Vous pouvez laisser le secret vide et l’ajouter plus tard. Les appels non signés sont rejetés avec 401.",
+      "secretNotForCustom": "Les webhooks personnalisés utilisent un jeton d’URL généré par AREA. Laissez ce champ vide.",
+      "nameRequired": "Saisissez un nom.",
+      "nameTooLong": "Le nom doit faire au plus {{nameMax}} caractères.",
+      "secretLength": "Le secret doit contenir entre {{min}} et {{max}} caractères.",
+      "sourceRequired": "Choisissez une source.",
+      "serverInvalid": "Corrigez ce champ."
+    }
+  },
+  "detail": {
+    "title": "Détail du webhook",
+    "id": "ID",
+    "url": "URL du webhook",
+    "copyUrl": "Copier",
+    "copySuccess": "URL copiée.",
+    "copyUnavailable": "La copie n’est pas disponible dans ce navigateur. Sélectionnez l’URL ci-dessous.",
+    "revealUrl": "Afficher le jeton",
+    "hideUrl": "Masquer le jeton",
+    "customUrlWarning": "L’URL contient un jeton secret. Ne la partagez pas dans des tickets ou des journaux.",
+    "samplesTitle": "Derniers corps reçus",
+    "samplesAwaiting": "En attente du premier appel… cette liste se met à jour automatiquement.",
+    "samplesEmpty": "Aucun exemple enregistré.",
+    "samplesError": "Impossible de charger les exemples.",
+    "setup": {
+      "github": {
+        "title": "Configuration GitHub",
+        "step1": "Ouvrez les paramètres du dépôt ou de l’organisation → Webhooks → Add webhook.",
+        "step2": "Collez l’URL ci-dessus dans Payload URL.",
+        "step3": "Choisissez le type JSON et les événements souhaités.",
+        "step4": "Collez le même secret que vous avez enregistré ici dans le champ Secret, puis enregistrez."
+      },
+      "linear": {
+        "title": "Configuration Linear",
+        "step1": "Ouvrez Paramètres → API → Webhooks et créez un webhook.",
+        "step2": "Collez l’URL ci-dessus.",
+        "step3": "Sélectionnez les types de ressources à écouter.",
+        "step4": "Si Linear affiche un secret de signature, collez la même valeur que vous avez enregistrée ici."
+      },
+      "custom": {
+        "title": "Client HTTP personnalisé",
+        "step1": "Envoyez du JSON en POST vers l’URL ci-dessus (jeton dans le chemin).",
+        "step2": "Indiquez Content-Type: application/json.",
+        "step3": "En-têtes optionnels : X-Area-Event et X-Area-Delivery (ou Idempotency-Key) pour nommer l’événement."
+      }
+    }
+  },
+  "rotate": {
+    "title": "Régénérer le jeton d’URL ?",
+    "description": "« {{name}} » aura une nouvelle URL. L’ancien lien cessera de fonctionner immédiatement.",
+    "confirm": "Régénérer le jeton"
+  },
+  "delete": {
+    "title": "Supprimer le webhook ?",
+    "description": "« {{name}} » sera supprimé. Les appels vers son URL ne déclencheront plus de workflows.",
+    "inUseHint": "Désactivez ou modifiez d’abord ces workflows :",
+    "workflowLink": "Workflow {{workflowId}}"
+  },
+  "toast": {
+    "created": "Webhook « {{name}} » créé.",
+    "updated": "Webhook « {{name}} » mis à jour.",
+    "secretUpdated": "Secret mis à jour pour « {{name}} ».",
+    "rotated": "Jeton d’URL régénéré pour « {{name}} ».",
+    "deleted": "Webhook supprimé."
+  }
+}

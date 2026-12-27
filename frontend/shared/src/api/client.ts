@@ -4,6 +4,7 @@ import createClient, { type Client, type Middleware } from 'openapi-fetch'
 import type { Session } from '../session'
 import type { paths as AuthPaths } from './generated/auth'
 import type { paths as ConnectorPaths } from './generated/connector'
+import type { paths as HookPaths } from './generated/hook'
 import type { paths as RunPaths } from './generated/run'
 import type { paths as WorkflowPaths } from './generated/workflow'
 
@@ -21,6 +22,7 @@ export type AuthClient = Client<AuthPaths>
 export type ConnectorClient = Client<ConnectorPaths>
 export type WorkflowClient = Client<WorkflowPaths>
 export type RunClient = Client<RunPaths>
+export type HookClient = Client<HookPaths>
 
 export type ApiClients = {
   readonly baseUrl: string
@@ -34,6 +36,7 @@ export type ApiClients = {
   readonly connector: ConnectorClient
   readonly workflow: WorkflowClient
   readonly run: RunClient
+  readonly hook: HookClient
 }
 
 const globalFetch: FetchLike = (request) => globalThis.fetch(request)
@@ -84,5 +87,6 @@ export function createApiClients({
     connector: withBearer<ConnectorPaths>(),
     workflow: withBearer<WorkflowPaths>(),
     run: withBearer<RunPaths>(),
+    hook: withBearer<HookPaths>(),
   }
 }

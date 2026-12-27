@@ -31,7 +31,8 @@
     "UNKNOWN": "Une erreur inattendue s'est produite. Réessayez plus tard.",
     "VALIDATION_FAILED": "Certains champs sont invalides. Corrigez-les puis réessayez.",
     "WORKFLOW_INVALID": "Le workflow contient des erreurs. Corrigez-les puis réessayez.",
-    "WORKFLOW_NEEDS_UPDATE": "Une étape de ce workflow a changé. Enregistrez-le à nouveau avant de l'activer ou de le tester."
+    "WORKFLOW_NEEDS_UPDATE": "Une étape de ce workflow a changé. Enregistrez-le à nouveau avant de l'activer ou de le tester.",
+    "WEBHOOK_IN_USE": "Un workflow activé utilise encore ce webhook. Désactivez-le ou modifiez ces workflows avant la suppression."
   },
   "workflowErrors": {
     "NO_TRIGGER": "Choisissez un déclencheur.",

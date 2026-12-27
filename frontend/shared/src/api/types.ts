@@ -2,6 +2,7 @@
 // generated types, never written by hand.
 import type { components as AuthComponents, operations as AuthOperations } from './generated/auth'
 import type { components as ConnectorComponents } from './generated/connector'
+import type { components as HookComponents } from './generated/hook'
 import type { components as RunComponents } from './generated/run'
 import type {
   components as WorkflowComponents,
@@ -10,6 +11,7 @@ import type {
 
 type AuthSchemas = AuthComponents['schemas']
 type ConnectorSchemas = ConnectorComponents['schemas']
+type HookSchemas = HookComponents['schemas']
 type RunSchemas = RunComponents['schemas']
 type WorkflowSchemas = WorkflowComponents['schemas']
 
@@ -52,6 +54,14 @@ export type WorkflowSummary = WorkflowSchemas['WorkflowSummary']
 export type WorkflowPage = WorkflowSchemas['WorkflowPage']
 export type TestInput = WorkflowSchemas['TestInput']
 export type TestOutput = WorkflowSchemas['TestOutput']
+
+export type Webhook = HookSchemas['Webhook']
+export type WebhookPage = HookSchemas['WebhookPage']
+export type WebhookCreateInput = HookSchemas['WebhookCreateInput']
+export type WebhookUpdateInput = HookSchemas['WebhookUpdateInput']
+export type WebhookSample = HookSchemas['WebhookSample']
+export type WebhookSampleList = HookSchemas['WebhookSampleList']
+export type WebhookSource = HookSchemas['WebhookSource']
 
 export type Run = RunSchemas['Run']
 export type RunSummary = RunSchemas['RunSummary']

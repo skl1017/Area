@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
-const specs = ['auth', 'connector', 'workflow', 'run']
+const specs = ['auth', 'connector', 'workflow', 'run', 'hook']
 const specDir = process.env.API_SPEC_DIR ?? '../../doc/api/v0'
 const root = fileURLToPath(new URL('..', import.meta.url))
 
