@@ -10,12 +10,14 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useBuilder } from '@/features/builder/builder-context'
 import { inputId } from '@/features/builder/dom-ids'
 import { ReferencePicker } from '@/features/builder/reference-picker'
+import { WebhookField } from '@/features/builder/webhook-field'
 
 // How an input is edited, from its catalog description only: no node or
 // service has code of its own. A type this client does not know is text.
-type Control = 'select' | 'keys' | 'checkbox' | 'number' | 'text'
+export type InputControl = 'webhook' | 'select' | 'keys' | 'checkbox' | 'number' | 'text'
 
-function controlOf(input: CatalogInput): Control {
+export function inputControlOf(input: CatalogInput): InputControl {
+  if (input.resource === 'webhook') return 'webhook'
   if (input.options && input.options.length > 0) return 'select'
   if (input.outputKeys) return 'keys'
   if (input.templatable) return 'text'
@@ -64,8 +66,14 @@ export function InputField({ nodeId, nodeIndex, input }: InputFieldProps) {
   const { t } = useTranslation()
   const { form, label, issues, clientIssues, dismissServerIssues } = useBuilder()
   const id = inputId(nodeId, input.key)
-  const control = controlOf(input)
+  const control = inputControlOf(input)
   const fieldLabel = label(input.labelKey, input.key)
+
+  if (control === 'webhook') {
+    return (
+      <WebhookField nodeId={nodeId} nodeIndex={nodeIndex} input={input} fieldLabel={fieldLabel} />
+    )
+  }
 
   const hints: string[] = []
   if (control === 'keys') hints.push(t('builder.fields.hint.keys'))

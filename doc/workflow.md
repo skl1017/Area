@@ -192,13 +192,26 @@ Parallèle au polling, l'utilisateur enregistre un webhook (`/api/v1/webhooks`),
 
 Détails des signatures et limites : `doc/adr/0011-webhook-received-trigger.md` et `doc/api/v0/hook.openapi.yaml`.
 
+#### Champs d'exemple dans le builder
+
+Le catalogue déclare que `webhook.received` publie `event` et `body`. `body` est un objet : le moteur accepte donc un chemin plus profond, par exemple `{{ trigger.body.issue.title }}`. Le builder propose ces sous-champs à partir des **exemples réellement reçus**, pas d'un schéma figé.
+
+Le flux va du premier appel webhook jusqu'à l'insertion d'une référence :
+
+1. Un service externe (ou `curl`) appelle l'URL du webhook. hook-service vérifie l'auth, enregistre le dernier corps par type d'événement, et le garde comme exemple.
+2. Dans le builder, le workflow a un trigger `webhook.received` lié à ce webhook. Sur une étape suivante, l'utilisateur ouvre « Insérer une valeur ».
+3. Le picker lit le `webhookId` du trigger, puis appelle `GET /api/v1/webhooks/{id}/samples`.
+4. `samplePaths` (`frontend/shared/src/workflow/sample-paths.ts`) parcourt chaque corps reçu et liste les champs valides (`issue.title`, etc.) : identifiants seulement, pas de descente dans les tableaux, profondeur et nombre de résultats bornés. `sampleReferences` les transforme en `{{ trigger.body.issue.title }}`.
+5. L'utilisateur clique un champ : la référence est collée dans l'input. À l'exécution, le moteur lit cette clé dans le `body` du run, sans évaluer de code.
+
+Sans exemple encore reçu, le picker affiche les sorties du catalogue (`event`, `body`) et invite à envoyer un premier appel.
+
 ## Ce qui reste à livrer
 
 | Sujet | Ticket |
 |---|---|
 | Checkpoint : sauter les nodes déjà réussis lors d'un retry, clé d'idempotence `runId:nodeId` | T132 (#212) |
 | Backoff exponentiel des polls en échec (plafond 1 h), état du hook visible, purge de `seen_events` à 30 jours | T131 (#205) |
-| UI webhooks et explorateur des champs d'exemple dans le builder | ticket dérivé de T130 |
 | `run.queued` publié aussi par workflow-service pour les runs de test | T227 (#238) |
 | Listes dynamiques du builder (`node.options`) | T133 (#206) |
 | Statut `cancelled` | non planifié |

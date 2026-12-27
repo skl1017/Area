@@ -44,6 +44,23 @@ func TestReceivedParseWebhook(t *testing.T) {
 	}
 }
 
+func TestReceivedConfigCatalog(t *testing.T) {
+	inputs, err := sharednode.InputsOf[ReceivedConfig]()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inputs) != 1 || inputs[0].Key != "webhookId" || inputs[0].Resource != "webhook" {
+		t.Fatalf("inputs=%+v", inputs)
+	}
+	outputs, err := sharednode.OutputsOf[ReceivedEvent]()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(outputs) != 2 || outputs[1].Type != sharednode.TypeObject || outputs[1].Key != "body" {
+		t.Fatalf("outputs=%+v", outputs)
+	}
+}
+
 func TestReceivedRegistry(t *testing.T) {
 	r := sharednode.NewRegistry()
 	r.AddService(Service)

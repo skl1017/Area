@@ -41,4 +41,13 @@ class CatalogSnapshotTest < ActiveSupport::TestCase
     assert_not store_catalog!(hash: HASH_A, at: T0 + 2.minutes)
     assert_equal HASH_B, CatalogSnapshot.current_hash
   end
+
+  test "stores and serves input resource metadata from the catalog" do
+    catalog = announced["data"]["catalog"]
+    input = catalog.dig("services", 0, "nodes", 0, "inputs", 0)
+    input["resource"] = "webhook"
+    assert store_catalog!
+    stored = CatalogSnapshot.current.catalog.dig("services", 0, "nodes", 0, "inputs", 0)
+    assert_equal "webhook", stored["resource"]
+  end
 end
