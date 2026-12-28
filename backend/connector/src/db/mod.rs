@@ -6,9 +6,9 @@ use sqlx::postgres::PgPoolOptions;
 mod entities;
 mod repo;
 
-pub use repo::{ConnectionRepo, ConnectionTokens, NewOAuthState, OAuthStateRepo};
+pub(crate) use repo::{ConnectionRepo, ConnectionTokens, NewOAuthState, OAuthStateRepo};
 
-pub const CHECK_TIMEOUT: Duration = Duration::from_secs(2);
+pub(crate) const CHECK_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// The single database handle of the service, shared through `AppState`.
 pub fn connect_lazy(database_url: &str) -> DatabaseConnection {
@@ -29,6 +29,6 @@ pub async fn migrate(db: &DatabaseConnection) -> Result<(), sqlx::migrate::Migra
         .await
 }
 
-pub async fn ping(db: &DatabaseConnection) -> Result<(), DbErr> {
+pub(crate) async fn ping(db: &DatabaseConnection) -> Result<(), DbErr> {
     db.ping().await
 }

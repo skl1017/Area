@@ -3,6 +3,9 @@ name = "connector"
 version = "0.1.0"
 edition = "2024"
 
+[features]
+test-support = []
+
 [dependencies]
 aes-gcm = "0.10"
 axum = "0.8"

@@ -120,6 +120,16 @@ impl OAuth2Service {
         })
     }
 
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn for_tests(db: DatabaseConnection) -> Self {
+        Self {
+            db,
+            http: Client::new(),
+            cipher: TokenCipher::new([0_u8; 32]),
+            refresh_locks: Arc::default(),
+        }
+    }
+
     fn states(&self) -> OAuthStateRepo<'_> {
         OAuthStateRepo::new(&self.db)
     }
