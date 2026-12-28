@@ -18,7 +18,7 @@ export class ApiError extends Error {
     problem: Problem | null,
     { status = problem?.status ?? null, retryAfter = null, cause }: ApiErrorDetails = {},
   ) {
-    super(problem?.code ?? 'NETWORK', { cause })
+    super(problem?.code ?? (status === null ? 'NETWORK' : `HTTP_${status}`), { cause })
     this.name = 'ApiError'
     this.problem = problem
     this.status = status
