@@ -1,10 +1,11 @@
 import type { CatalogService as Service } from '@area/shared/api/types'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ArrowUpRightIcon, KeyRoundIcon, ZapIcon } from 'lucide-react'
+import { KeyRoundIcon, ZapIcon } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { catalogQuery, thirdPartyServices } from '@/api/catalog'
+import { Button } from '@/components/ui/button'
 import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { FormAlert } from '@/components/ui-kit/form-alert'
 import { ServiceChip } from '@/components/ui-kit/service-chip'
@@ -24,12 +25,12 @@ function nodeNames(service: Service, kinds: readonly string[], label: CatalogLab
 function ServicePacket({ service, index }: { service: Service; index: number }) {
   const { t } = useTranslation()
   const label = useCatalogLabels()
-  const loggedIn = useIsLoggedIn()
   const name = label(service.nameKey, service.id)
   const triggers = nodeNames(service, ['trigger'], label)
   const reactions = nodeNames(service, ['reaction'], label)
   const others = nodeNames(service, ['condition'], label)
   const needsAccount = service.auth.type !== 'none'
+  const loggedIn = useIsLoggedIn()
 
   return (
     <article
@@ -70,17 +71,18 @@ function ServicePacket({ service, index }: { service: Service; index: number }) 
           </div>
         )}
       </dl>
-      {loggedIn && needsAccount && (
-        <Link
-          to="/connections"
-          className="flex items-center justify-between border-t px-5 py-3.5 text-sm font-semibold text-primary transition-colors duration-200 hover:bg-accent"
-        >
-          {t('home.service.connect', { name })}
-          <ArrowUpRightIcon
-            aria-hidden="true"
-            className="size-4 transition-transform duration-300 ease-out-expo group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-          />
-        </Link>
+      {loggedIn && (
+        <div className="mt-auto border-t px-5 py-4">
+          <Button asChild variant="outline" size="sm" className="w-full">
+            <Link
+              to="/connections"
+              search={{ service: service.id }}
+              aria-label={t('home.service.connectLabel', { name })}
+            >
+              {t('home.service.connect')}
+            </Link>
+          </Button>
+        </div>
       )}
     </article>
   )

@@ -73,6 +73,22 @@ describe('connections page', () => {
     expect(within(dialog).queryByText('service2')).not.toBeInTheDocument()
   })
 
+  it('connects a catalog service from the logged-in Services page', async () => {
+    const requests = mockApi({
+      ...catalog(['oauth2']),
+      ...connections(),
+      'GET /api/v1/auth/me': () => json({ id: '0190', email: 'ada@example.com' }),
+      'GET /api/v1/catalog/i18n/fr': () => json({ 'services.github.name': 'GitHub' }),
+      'POST /api/v1/connections/github/authorize': () => json({ authorizationUrl: PROVIDER_URL }),
+    })
+    await renderApp('/')
+
+    await userEvent.click(await screen.findByRole('link', { name: 'Connecter GitHub' }))
+
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(PROVIDER_URL))
+    expect(requests.some((r) => r.path === '/api/v1/connections/github/authorize')).toBe(true)
+  })
+
   it('starts connecting the service named in the URL, then drops the param', async () => {
     const requests = mockApi({
       ...catalog(['oauth2']),
