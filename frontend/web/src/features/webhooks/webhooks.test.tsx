@@ -214,12 +214,39 @@ describe('webhooks page', () => {
     await openActionsMenu('Copy test')
     await userEvent.click(screen.getByRole('menuitem', { name: 'View details' }))
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Copy' }))
+    await userEvent.click(await screen.findByRole('button', { name: custom.hookUrl }))
 
     expect(
       await screen.findByText('Copy is not available in this browser. Select the URL below.'),
     ).toBeInTheDocument()
     const input = screen.getByDisplayValue(custom.hookUrl)
     expect(input).toHaveAttribute('readOnly')
+  })
+
+  it('shows the full custom URL and copies it on click', async () => {
+    const custom = webhook({
+      source: 'custom',
+      name: 'Copy test',
+      hookUrl: `https://area.test/hooks/${WEBHOOK_ID}/${CUSTOM_TOKEN}`,
+    })
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    mockWebhooks([custom])
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    await renderApp('/webhooks')
+    await openActionsMenu('Copy test')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'View details' }))
+
+    expect(await screen.findByRole('button', { name: custom.hookUrl })).toBeInTheDocument()
+    expect(screen.queryByText('ID')).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Custom HTTP client' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Recent payloads' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Show token' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Copy' })).not.toBeInTheDocument()
+    expect(screen.getByText(custom.hookUrl)).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: custom.hookUrl }))
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(custom.hookUrl))
+    expect(await screen.findByText('URL copied.')).toBeInTheDocument()
   })
 })

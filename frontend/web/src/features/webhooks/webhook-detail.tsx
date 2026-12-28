@@ -1,17 +1,14 @@
 import type { Webhook } from '@area/shared/api/types'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { CopyIcon, EyeIcon, EyeOffIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { webhookKeys, webhookSamplesQuery } from '@/api/webhooks'
-import { Button } from '@/components/ui/button'
 import { DateTime } from '@/components/ui-kit/date-time'
 import { FormAlert } from '@/components/ui-kit/form-alert'
 import { TextSkeleton } from '@/components/ui-kit/skeletons'
 import { TextLink } from '@/components/ui-kit/text-link'
-import { maskCustomHookUrl } from '@/features/webhooks/hook-url'
 import { WebhookSource, WebhookStateBadge } from '@/features/webhooks/webhook-cells'
 import { currentLanguage } from '@/i18n'
 import { copyText } from '@/lib/clipboard'
@@ -21,12 +18,10 @@ const AWAITING_POLL_MS = 4_000
 const SETUP_STEP_KEYS = {
   github: ['step1', 'step2', 'step3', 'step4'] as const,
   linear: ['step1', 'step2', 'step3', 'step4'] as const,
-  custom: ['step1', 'step2', 'step3'] as const,
 } as const
 
-function setupSteps(source: Webhook['source']) {
-  if (source in SETUP_STEP_KEYS) return SETUP_STEP_KEYS[source as keyof typeof SETUP_STEP_KEYS]
-  return SETUP_STEP_KEYS.custom
+function setupSteps(source: 'github' | 'linear') {
+  return SETUP_STEP_KEYS[source]
 }
 
 type WebhookDetailProps = {
@@ -59,11 +54,8 @@ export function WebhookDetail({ webhook, onWebhookChange }: WebhookDetailProps) 
   }, [samples.data, webhook, onWebhookChange, queryClient])
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-6">
       <dl className="flex flex-col gap-3.5">
-        <DetailField label={t('webhooks.detail.id')}>
-          <span className="font-mono text-sm">{webhook.id}</span>
-        </DetailField>
         <DetailField label={t('webhooks.columns.name')}>{webhook.name}</DetailField>
         <DetailField label={t('webhooks.columns.source')}>
           <WebhookSource webhook={webhook} />
@@ -120,10 +112,8 @@ export function WebhookDetail({ webhook, onWebhookChange }: WebhookDetailProps) 
 
 function SetupSteps({ webhook }: { webhook: Webhook }) {
   const { t } = useTranslation()
-  const setupSource =
-    webhook.source === 'github' || webhook.source === 'linear' || webhook.source === 'custom'
-      ? webhook.source
-      : 'custom'
+  if (webhook.source !== 'github' && webhook.source !== 'linear') return null
+  const setupSource = webhook.source
 
   return (
     <section className="flex flex-col gap-2">
@@ -131,7 +121,7 @@ function SetupSteps({ webhook }: { webhook: Webhook }) {
         {t(`webhooks.detail.setup.${setupSource}.title`)}
       </h3>
       <ol className="list-decimal space-y-2 pl-5 text-sm text-muted-foreground">
-        {setupSteps(webhook.source).map((step) => (
+        {setupSteps(setupSource).map((step) => (
           <li key={step}>{t(`webhooks.detail.setup.${setupSource}.${step}` as never)}</li>
         ))}
       </ol>
@@ -150,11 +140,8 @@ function DetailField({ label, children }: { label: string; children: ReactNode }
 
 function HookUrlField({ webhook }: { webhook: Webhook }) {
   const { t } = useTranslation()
-  const [revealed, setRevealed] = useState(false)
   const [copyFallback, setCopyFallback] = useState(false)
   const isCustom = webhook.source === 'custom'
-  const { displayUrl, isMasked } = maskCustomHookUrl(webhook.hookUrl)
-  const shown = isCustom && isMasked && !revealed ? displayUrl : webhook.hookUrl
 
   async function onCopy() {
     const ok = await copyText(webhook.hookUrl)
@@ -166,38 +153,23 @@ function HookUrlField({ webhook }: { webhook: Webhook }) {
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex min-w-0 flex-col gap-2">
       <span className="text-sm font-medium">{t('webhooks.detail.url')}</span>
       {copyFallback ? (
         <TextFieldReadOnly value={webhook.hookUrl} />
       ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          <code className="min-w-0 flex-1 break-all rounded-lg bg-muted px-3 py-2 font-mono text-xs">
-            {shown}
-          </code>
-          {isCustom && isMasked && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setRevealed((value) => !value)}
-            >
-              {revealed ? (
-                <EyeOffIcon data-icon="inline-start" aria-hidden="true" />
-              ) : (
-                <EyeIcon data-icon="inline-start" aria-hidden="true" />
-              )}
-              {revealed ? t('webhooks.detail.hideUrl') : t('webhooks.detail.revealUrl')}
-            </Button>
-          )}
-          <Button type="button" variant="outline" size="sm" onClick={() => void onCopy()}>
-            <CopyIcon data-icon="inline-start" aria-hidden="true" />
-            {t('webhooks.detail.copyUrl')}
-          </Button>
-        </div>
+        <button
+          type="button"
+          className="w-full min-w-0 cursor-pointer rounded-lg bg-muted px-3 py-2 text-left font-mono text-xs break-all outline-none hover:bg-muted/80 focus-visible:ring-3 focus-visible:ring-ring/50"
+          onClick={() => void onCopy()}
+        >
+          {webhook.hookUrl}
+        </button>
       )}
-      {copyFallback && (
+      {copyFallback ? (
         <p className="text-sm text-muted-foreground">{t('webhooks.detail.copyUnavailable')}</p>
+      ) : (
+        <p className="text-sm text-muted-foreground">{t('webhooks.detail.copyHint')}</p>
       )}
       {isCustom && (
         <p className="text-sm text-muted-foreground">{t('webhooks.detail.customUrlWarning')}</p>
@@ -209,7 +181,7 @@ function HookUrlField({ webhook }: { webhook: Webhook }) {
 function TextFieldReadOnly({ value }: { value: string }) {
   return (
     <input
-      className="w-full rounded-lg border bg-background px-3 py-2 font-mono text-xs"
+      className="w-full min-w-0 rounded-lg border bg-background px-3 py-2 font-mono text-xs"
       readOnly
       value={value}
       onFocus={(event) => event.target.select()}

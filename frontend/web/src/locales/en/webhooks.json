@@ -62,13 +62,10 @@
   },
   "detail": {
     "title": "Webhook details",
-    "id": "ID",
     "url": "Webhook URL",
-    "copyUrl": "Copy",
+    "copyHint": "Click the URL to copy.",
     "copySuccess": "URL copied.",
     "copyUnavailable": "Copy is not available in this browser. Select the URL below.",
-    "revealUrl": "Show token",
-    "hideUrl": "Hide token",
     "customUrlWarning": "The URL contains a secret token. Do not share it in tickets or logs.",
     "samplesTitle": "Recent payloads",
     "samplesAwaiting": "Waiting for the first call… this list refreshes automatically.",
@@ -88,12 +85,6 @@
         "step2": "Paste the webhook URL above.",
         "step3": "Select the resource types to subscribe to.",
         "step4": "If Linear shows a signing secret, paste the same value you saved here."
-      },
-      "custom": {
-        "title": "Custom HTTP client",
-        "step1": "Send JSON with POST to the URL above (include the path token).",
-        "step2": "Set Content-Type: application/json.",
-        "step3": "Optional headers: X-Area-Event and X-Area-Delivery (or Idempotency-Key) to name the event."
       }
     }
   },
