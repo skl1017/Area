@@ -1,8 +1,8 @@
-// Proof screen: the catalog services, read through @area/shared.
+// Proof screen: the third-party catalog services, read through @area/shared.
 import {
   catalogQueryOptions,
   catalogTranslationsQueryOptions,
-  supportedServices,
+  thirdPartyServices,
 } from '@area/shared/api/catalog'
 import { errorKey, isApiError } from '@area/shared/api/problem'
 import { useQuery } from '@tanstack/react-query'
@@ -17,7 +17,7 @@ import { language } from '@/i18n'
 export function ServiceList() {
   const { t } = useTranslation()
   const { api } = useApi()
-  const services = useQuery({ ...catalogQueryOptions(api), select: supportedServices })
+  const services = useQuery({ ...catalogQueryOptions(api), select: thirdPartyServices })
   const labels = useQuery(catalogTranslationsQueryOptions(api, language))
   const error = services.error ?? labels.error
 
