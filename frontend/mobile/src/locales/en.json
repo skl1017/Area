@@ -35,11 +35,38 @@
       "submit": "Log in",
       "submitting": "Logging in…",
       "server": "Server address",
-      "serverCurrent": "Server: {{url}}"
+      "serverCurrent": "Server: {{url}}",
+      "noAccount": "No account yet? Sign up",
+      "link": "Log in"
     },
     "logout": {
       "button": "Log out",
       "label": "Log out of AREA"
+    },
+    "register": {
+      "title": "Create an account",
+      "submit": "Create my account",
+      "submitting": "Creating…",
+      "hasAccount": "Already have an account? Log in",
+      "doneTitle": "Check your inbox",
+      "doneText": "We sent a confirmation link to {{email}}. Open it, then come back here to log in. It is valid for 24 hours."
+    },
+    "resend": {
+      "button": "Send the confirmation e-mail again",
+      "sent": "If an unconfirmed account uses this address, a new e-mail is on its way."
+    },
+    "oidc": {
+      "callbackTitle": "Log in with Google",
+      "pending": "Logging in with Google",
+      "google": "Continue with Google",
+      "back": "Back to log in",
+      "errors": {
+        "access_denied": "You did not allow the Google login. Nothing changed.",
+        "account_link_required": "An AREA account already uses this e-mail address, and it cannot be linked to this Google account automatically. Log in with your e-mail and password.",
+        "email_not_verified": "Google has not verified the e-mail address of this account. Verify it with Google, or log in with an e-mail and password.",
+        "server_error": "The Google login failed. Try again later.",
+        "invalid_state": "This login could not be verified: it was already used, or it was not started in this app. Start again."
+      }
     }
   },
   "workflows": {

@@ -28,8 +28,10 @@ function RootNavigator() {
       <Stack.Protected guard={loggedIn} redirectTo="login">
         <Stack.Screen name="(app)" options={{ headerShown: false }} />
       </Stack.Protected>
-      <Stack.Protected guard={!loggedIn}>
+      <Stack.Protected guard={!loggedIn} redirectTo="(app)">
         <Stack.Screen name="login" />
+        <Stack.Screen name="register" />
+        <Stack.Screen name="auth/callback" />
       </Stack.Protected>
     </Stack>
   )

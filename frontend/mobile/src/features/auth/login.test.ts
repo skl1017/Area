@@ -2,7 +2,7 @@ import { createRefresh } from '@area/shared/api/auth'
 import { createApiClients } from '@area/shared/api/client'
 import { createSession, type SessionStorage } from '@area/shared/session'
 import { describe, expect, it } from 'vitest'
-import { loginErrorKey, signIn, validateLogin } from './login'
+import { isUnverified, loginErrorKey, signIn, validateLogin } from './login'
 
 const baseUrl = 'http://gateway.test'
 
@@ -120,5 +120,20 @@ describe('loginErrorKey', () => {
     )
 
     expect(loginErrorKey(failure)).toBe('errors.UNKNOWN')
+  })
+})
+
+describe('isUnverified', () => {
+  it.each([
+    [403, 'EMAIL_NOT_VERIFIED', true],
+    [401, 'INVALID_CREDENTIALS', false],
+  ])('for a %i %s, answers %s', async (status, code, expected) => {
+    const { api } = setup(() => problemResponse(status, code))
+
+    const failure = await signIn(api, { email: 'ada@example.com', password: 'x' }).catch(
+      (error: unknown) => error,
+    )
+
+    expect(isUnverified(failure)).toBe(expected)
   })
 })
