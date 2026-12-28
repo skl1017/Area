@@ -1,6 +1,6 @@
 # Client mobile
 
-Client Expo (React Native + TypeScript) de l'ADR 0010. La base de navigation (onglets, routes protégées, splash) et les écrans workflows / runs / login local sont en place. Le builder reste web uniquement.
+Client Expo (React Native + TypeScript) de l'ADR 0010. La base de navigation (onglets, routes protégées, splash) et les écrans workflows / runs / connexion / inscription sont en place. Le builder reste web uniquement.
 
 Expo SDK 58, React Native 0.88, Expo Router, NativeWind 4 (Tailwind 3), react-native-reusables, TanStack Query, i18next.
 
@@ -75,11 +75,17 @@ Toute la logique commune avec le web est dans `frontend/shared` : ne pas la ré�
 
 `api` (`src/api/client.ts`) ajoute le jeton, le rafraîchit et ferme la session sur un 401. L'écran témoin `src/features/services/service-list.tsx` montre une lecture complète : requête, skeleton, erreur traduite.
 
+## Authentification
+
+- **E-mail et mot de passe** : `src/app/login.tsx` et `src/app/register.tsx`. Le lien de l'e-mail de confirmation ouvre le **client web** (`WEB_URL`), qui confirme l'adresse ; l'utilisateur revient ensuite se connecter dans l'application. Une connexion refusée avec `EMAIL_NOT_VERIFIED` propose de renvoyer l'e-mail.
+- **Google** : `src/features/auth/oidc.ts` (logique, testée sans Expo) et `google-login.ts` (branchement sur Expo). L'application garde le `state` et le verifier PKCE dans `expo-secure-store`, ouvre `/start` dans le navigateur système, puis le lien `area://auth/callback` ouvre `src/app/auth/callback.tsx`, qui vérifie le `state` et échange le code.
+- `expo-auth-session` n'est pas utilisé : `@area/shared` fait déjà le PKCE, et une route Expo Router reçoit le retour même si Android a arrêté l'application pendant que le navigateur était devant.
+- **Tester Google** : il faut un serveur avec `AUTH_GOOGLE_CLIENT_ID` et `AUTH_GOOGLE_CLIENT_SECRET`, et dont `AUTH_PUBLIC_URL` est joignable depuis le téléphone. Google refuse les adresses IP privées comme adresse de retour : le plus simple est de viser le staging depuis « Adresse du serveur ».
+
 ## Ce qui reste
 
 - **Workflows** : création et modification restent sur le client web (le builder est web uniquement) ; le mobile liste, active, désactive et montre les runs (`src/app/(app)/`).
-- **Inscription** (`register`, `verifyEmail`) : le login e-mail et mot de passe est fait (`src/app/login.tsx`, routes protégées dans `src/app/_layout.tsx`).
-- **OIDC** : `createPkce` (avec `expo-crypto`), `oidcStartUrl`, ouverture par `expo-web-browser` / `expo-auth-session`, retour sur `area://auth/callback`, puis `exchangeOidcCode`.
+- **App Link** : remplacer `area://auth/callback` par une adresse `https` vérifiée. Tant que ce n'est pas fait, le risque décrit dans `backend/authentification/auth.md` (« le deep link `area://` ») reste accepté.
 - **Connexions** aux services : `authorizeConnection`, retour sur `area://connections/callback`.
 - **Adresse du serveur** : onglet Réglages et route `/server` avant connexion (`src/features/settings/server-settings.tsx`).
 - **Langue** : elle suit l'appareil au démarrage ; pas de sélecteur.
