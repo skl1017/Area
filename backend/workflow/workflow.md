@@ -132,6 +132,27 @@ Réponse : **202**, en-tête `Location: /api/v1/runs/{runId}`, corps `{ runId, w
 
 Le run n'est visible et marqué `test` côté `GET /runs` qu'à réception d'un événement `run.*`, qui porte toujours `mode` (contrat `doc/api/v0/run.asyncapi.yaml`, T042 #127). Le contrat prévoit que ce service publie aussi `run.queued` dans la même transaction d'outbox que le `workflow.run` ; ce n'est pas encore implémenté.
 
+## Export en modèle
+
+`GET /api/v1/workflows/{id}/export` renvoie la dernière version sous forme de fichier JSON à partager (`WorkflowTemplate`, ENG-TEMPLATES critère 1) :
+
+```json
+{
+  "format": "area.workflow-template",
+  "formatVersion": 1,
+  "name": "Critical issue",
+  "trigger": { "type": "github.issue_opened", "config": { "repo": "acme/api" } },
+  "nodes": [{ "id": "node_1", "type": "discord.send_message", "config": { "content": "{{ trigger.title }}" } }],
+  "edges": [{ "from": "trigger", "to": "node_1" }]
+}
+```
+
+- **Liste blanche** : seuls les champs ci-dessus (et `position`, `branch`) sont copiés. Aucun `connectionId`, ni identifiant du workflow ou de son propriétaire. Les jetons OAuth2 ne sont de toute façon jamais dans cette base.
+- Dans `config`, seuls les inputs déclarés par le catalogue servi et non `secret` sont gardés. Un secret tapé dans un champ ordinaire (le texte d'un message, par exemple) ne peut pas être reconnu : il reste dans le fichier, et le client web invite à relire.
+- Les connexions nécessaires ne sont pas listées : elles se déduisent du `requires` de chaque type de node.
+- `needs_update` : 409, comme le test et l'activation. Sans catalogue : 503, les secrets ne pouvant pas être reconnus.
+- Le format 1 n'a pas encore de protection contre la modification du fichier : elle est à décider (T107, #111) et à livrer avec l'import (T147, T148).
+
 ## Catalogue
 
 Le catalogue n'est jamais écrit ici : le Worker le génère depuis le registre `area-nodes` et l'annonce par `catalog.announced` à chaque connexion à RabbitMQ (contrat `doc/api/v0/catalog.asyncapi.yaml`). Ce service le stocke et le sert, **sans authentification**.
