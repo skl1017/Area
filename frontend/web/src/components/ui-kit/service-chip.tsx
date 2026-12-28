@@ -1,6 +1,9 @@
 // A service's colour tile: a seed-packet ink picked from its id (stable, never
-// a hard-coded list of services) and two letters of its name.
+// a hard-coded list of services) and two letters of its name. A known brand
+// or built-in glyph replaces the monogram.
 import { cn } from 'cn'
+import { type LucideIcon, WebhookIcon } from 'lucide-react'
+import { type SimpleIcon, siGithub } from 'simple-icons'
 
 const INKS = [
   'bg-packet-1',
@@ -40,8 +43,34 @@ type ServiceChipProps = {
   className?: string
 }
 
+// Lookup by catalog service id. Named imports keep unused brands out of the bundle.
+const BRAND_ICONS: Partial<Record<string, SimpleIcon>> = {
+  github: siGithub,
+}
+
+const SERVICE_GLYPHS: Partial<Record<string, LucideIcon>> = {
+  webhook: WebhookIcon,
+}
+
+function glyphSize(size: ServiceChipProps['size']): string {
+  if (size === 'sm') return 'size-3.5'
+  if (size === 'lg') return 'size-7'
+  return 'size-5'
+}
+
+function BrandMark({ path, className }: { path: string; className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true">
+      <path d={path} />
+    </svg>
+  )
+}
+
 // Decorative: the service's name is always written next to it.
 export function ServiceChip({ serviceId, name, size = 'default', className }: ServiceChipProps) {
+  const brand = BRAND_ICONS[serviceId]
+  const Glyph = SERVICE_GLYPHS[serviceId]
+  const iconClass = glyphSize(size)
   return (
     <span
       aria-hidden="true"
@@ -54,7 +83,13 @@ export function ServiceChip({ serviceId, name, size = 'default', className }: Se
         className,
       )}
     >
-      {monogram(name)}
+      {brand ? (
+        <BrandMark path={brand.path} className={iconClass} />
+      ) : Glyph ? (
+        <Glyph className={iconClass} aria-hidden />
+      ) : (
+        monogram(name)
+      )}
     </span>
   )
 }
