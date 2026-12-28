@@ -62,13 +62,10 @@
   },
   "detail": {
     "title": "Détail du webhook",
-    "id": "ID",
     "url": "URL du webhook",
-    "copyUrl": "Copier",
+    "copyHint": "Cliquez sur l’URL pour la copier.",
     "copySuccess": "URL copiée.",
     "copyUnavailable": "La copie n’est pas disponible dans ce navigateur. Sélectionnez l’URL ci-dessous.",
-    "revealUrl": "Afficher le jeton",
-    "hideUrl": "Masquer le jeton",
     "customUrlWarning": "L’URL contient un jeton secret. Ne la partagez pas dans des tickets ou des journaux.",
     "samplesTitle": "Derniers corps reçus",
     "samplesAwaiting": "En attente du premier appel… cette liste se met à jour automatiquement.",
@@ -88,12 +85,6 @@
         "step2": "Collez l’URL ci-dessus.",
         "step3": "Sélectionnez les types de ressources à écouter.",
         "step4": "Si Linear affiche un secret de signature, collez la même valeur que vous avez enregistrée ici."
-      },
-      "custom": {
-        "title": "Client HTTP personnalisé",
-        "step1": "Envoyez du JSON en POST vers l’URL ci-dessus (jeton dans le chemin).",
-        "step2": "Indiquez Content-Type: application/json.",
-        "step3": "En-têtes optionnels : X-Area-Event et X-Area-Delivery (ou Idempotency-Key) pour nommer l’événement."
       }
     }
   },
