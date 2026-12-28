@@ -1,0 +1,13 @@
+# Android APK, included by the root docker-compose.yml. No published port:
+# the gateway routes /client.apk to it (gateway/dynamic.yml).
+# The first build is long and needs several GB of disk, see README.md.
+services:
+  mobile:
+    build:
+      context: ../..
+      dockerfile: frontend/mobile/Dockerfile
+      args:
+        EXPO_PUBLIC_API_URL: ${MOBILE_API_URL:-}
+        ANDROID_ABI: ${ANDROID_ABI:-arm64-v8a}
+        BUILD_CPUS: ${APK_BUILD_CPUS:-6}
+    restart: unless-stopped
