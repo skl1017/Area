@@ -5,10 +5,11 @@ import { createRefresh } from '@area/shared/api/auth'
 import { type ApiClients, createApiClients } from '@area/shared/api/client'
 import { createSession, type Session } from '@area/shared/session'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { deleteItemAsync, getItemAsync, setItemAsync } from 'expo-secure-store'
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo } from 'react'
 import { bindSessionSplash } from '@/auth/session-splash'
+import { clearServerData } from '@/lib/clear-server-data'
 import { mobileKeys } from '@/lib/mobile-keys'
+import { secureStorage } from '@/lib/secure-storage'
 import { loadServerUrl, saveServerUrl } from '@/lib/server-url'
 
 export type ApiContextValue = {
@@ -23,16 +24,8 @@ const ApiContext = createContext<ApiContextValue | null>(null)
 
 type Connection = { serverUrl: string; api: ApiClients; session: Session }
 
-// The refresh token goes to expo-secure-store (Android Keystore), never to plain storage.
 function createConnection(serverUrl: string): Connection {
-  const session = createSession(
-    {
-      getItem: (key) => getItemAsync(key),
-      setItem: (key, value) => setItemAsync(key, value),
-      removeItem: (key) => deleteItemAsync(key),
-    },
-    createRefresh({ baseUrl: serverUrl }),
-  )
+  const session = createSession(secureStorage, createRefresh({ baseUrl: serverUrl }))
   return { serverUrl, session, api: createApiClients({ baseUrl: serverUrl, session }) }
 }
 
@@ -65,8 +58,8 @@ export function ApiProvider({ children, fallback }: ApiProviderProps) {
   const setServerUrl = useCallback(
     async (nextUrl: string) => {
       if (connection) await connection.session.clear()
-      queryClient.clear()
       await saveServerUrl(nextUrl)
+      clearServerData(queryClient)
       queryClient.setQueryData(mobileKeys.serverUrl, nextUrl)
     },
     [connection, queryClient],

@@ -35,11 +35,38 @@
       "submit": "Se connecter",
       "submitting": "Connexion en cours…",
       "server": "Adresse du serveur",
-      "serverCurrent": "Serveur : {{url}}"
+      "serverCurrent": "Serveur : {{url}}",
+      "noAccount": "Pas encore de compte ? Créer un compte",
+      "link": "Se connecter"
     },
     "logout": {
       "button": "Se déconnecter",
       "label": "Se déconnecter d'AREA"
+    },
+    "register": {
+      "title": "Créer un compte",
+      "submit": "Créer mon compte",
+      "submitting": "Création…",
+      "hasAccount": "Déjà un compte ? Se connecter",
+      "doneTitle": "Vérifiez votre boîte mail",
+      "doneText": "Nous avons envoyé un lien de confirmation à {{email}}. Ouvrez-le, puis revenez vous connecter ici. Il est valable 24 heures."
+    },
+    "resend": {
+      "button": "Renvoyer l'e-mail de confirmation",
+      "sent": "Si un compte non confirmé utilise cette adresse, un nouvel e-mail vient de partir."
+    },
+    "oidc": {
+      "callbackTitle": "Connexion avec Google",
+      "pending": "Connexion avec Google en cours",
+      "google": "Continuer avec Google",
+      "back": "Retour à la connexion",
+      "errors": {
+        "access_denied": "Vous n'avez pas autorisé la connexion avec Google. Rien n'a changé.",
+        "account_link_required": "Un compte AREA utilise déjà cette adresse e-mail et ne peut pas être lié automatiquement à ce compte Google. Connectez-vous avec votre adresse e-mail et votre mot de passe.",
+        "email_not_verified": "Google n'a pas vérifié l'adresse e-mail de ce compte. Vérifiez-la auprès de Google, ou connectez-vous avec une adresse e-mail et un mot de passe.",
+        "server_error": "La connexion avec Google a échoué. Réessayez plus tard.",
+        "invalid_state": "Cette connexion n'a pas pu être vérifiée : elle a déjà été utilisée ou n'a pas été commencée dans cette application. Recommencez."
+      }
     }
   },
   "workflows": {

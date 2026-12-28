@@ -48,3 +48,8 @@ export async function signIn(api: ApiClients, draft: LoginDraft): Promise<SignIn
 export function loginErrorKey(error: unknown): ErrorKey {
   return isApiError(error) ? errorKey(error) : 'errors.UNKNOWN'
 }
+
+// The password was right but the address is not confirmed: offer a new e-mail.
+export function isUnverified(error: unknown): boolean {
+  return isApiError(error) && error.problem?.code === 'EMAIL_NOT_VERIFIED'
+}

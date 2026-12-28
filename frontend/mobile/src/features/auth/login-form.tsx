@@ -2,11 +2,20 @@ import { useMutation } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { TextInput, View } from 'react-native'
+import { ScrollView, View } from 'react-native'
 import { useApi } from '@/api/provider'
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
-import { type FieldErrors, type LoginDraft, loginErrorKey, signIn } from '@/features/auth/login'
+import { TextField } from '@/components/ui-kit/text-field'
+import { GoogleLoginButton } from '@/features/auth/google-login-button'
+import {
+  type FieldErrors,
+  isUnverified,
+  type LoginDraft,
+  loginErrorKey,
+  signIn,
+} from '@/features/auth/login'
+import { ResendButton } from '@/features/auth/resend-button'
 
 const EMPTY: LoginDraft = { email: '', password: '' }
 
@@ -31,57 +40,41 @@ export function LoginForm() {
   }
 
   return (
-    <View className="flex-1 gap-4 bg-background p-4">
+    <ScrollView
+      className="bg-background"
+      contentContainerClassName="gap-4 p-4"
+      keyboardShouldPersistTaps="handled"
+    >
       {submit.isError && (
         <Text className="text-destructive" role="alert">
           {t(loginErrorKey(submit.error))}
         </Text>
       )}
+      {isUnverified(submit.error) && <ResendButton email={submit.variables?.email ?? ''} />}
 
-      <View className="gap-2">
-        <Text variant="small">{t('auth.fields.email')}</Text>
-        <TextInput
-          className="h-10 rounded-md border border-input bg-background px-3 text-base text-foreground"
-          value={draft.email}
-          onChangeText={(email) => setDraft({ ...draft, email })}
-          editable={!submit.isPending}
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoComplete="email"
-          textContentType="emailAddress"
-          keyboardType="email-address"
-          returnKeyType="next"
-          accessibilityLabel={t('auth.fields.email')}
-        />
-        {fieldError('email') && (
-          <Text className="text-destructive" role="alert">
-            {fieldError('email')}
-          </Text>
-        )}
-      </View>
-
-      <View className="gap-2">
-        <Text variant="small">{t('auth.fields.password')}</Text>
-        <TextInput
-          className="h-10 rounded-md border border-input bg-background px-3 text-base text-foreground"
-          value={draft.password}
-          onChangeText={(password) => setDraft({ ...draft, password })}
-          editable={!submit.isPending}
-          secureTextEntry
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoComplete="password"
-          textContentType="password"
-          returnKeyType="done"
-          onSubmitEditing={() => submit.mutate(draft)}
-          accessibilityLabel={t('auth.fields.password')}
-        />
-        {fieldError('password') && (
-          <Text className="text-destructive" role="alert">
-            {fieldError('password')}
-          </Text>
-        )}
-      </View>
+      <TextField
+        label={t('auth.fields.email')}
+        value={draft.email}
+        onChangeText={(email) => setDraft({ ...draft, email })}
+        editable={!submit.isPending}
+        autoComplete="email"
+        textContentType="emailAddress"
+        keyboardType="email-address"
+        returnKeyType="next"
+        error={fieldError('email')}
+      />
+      <TextField
+        label={t('auth.fields.password')}
+        value={draft.password}
+        onChangeText={(password) => setDraft({ ...draft, password })}
+        editable={!submit.isPending}
+        secureTextEntry
+        autoComplete="password"
+        textContentType="password"
+        returnKeyType="done"
+        onSubmitEditing={() => submit.mutate(draft)}
+        error={fieldError('password')}
+      />
 
       <Button
         disabled={submit.isPending}
@@ -91,7 +84,12 @@ export function LoginForm() {
         <Text>{submit.isPending ? t('auth.login.submitting') : t('auth.login.submit')}</Text>
       </Button>
 
-      <View className="mt-auto gap-2">
+      <GoogleLoginButton />
+      <Button variant="link" onPress={() => router.push('/register')}>
+        <Text>{t('auth.login.noAccount')}</Text>
+      </Button>
+
+      <View className="gap-2">
         <Text variant="muted">{t('auth.login.serverCurrent', { url: serverUrl })}</Text>
         <Button
           variant="link"
@@ -101,6 +99,6 @@ export function LoginForm() {
           <Text>{t('auth.login.server')}</Text>
         </Button>
       </View>
-    </View>
+    </ScrollView>
   )
 }
