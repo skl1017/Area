@@ -5,6 +5,7 @@ import { useDeleteConnection } from '@/features/connections/mutations'
 
 export type DisconnectTarget = {
   connectionId: string
+  serviceId: string
   // The heading of the service card, which keeps the focus once it is done.
   headingId: string
   service: string

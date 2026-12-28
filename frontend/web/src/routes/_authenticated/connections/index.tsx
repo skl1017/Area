@@ -7,8 +7,13 @@ import { RouteError } from '@/components/ui-kit/route-error'
 import { CardGridSkeleton } from '@/components/ui-kit/skeletons'
 import { ConnectableServices } from '@/features/connections/connectable-services'
 import { currentLanguage } from '@/i18n'
+import { optionalString, type SearchParams } from '@/lib/search'
 
 export const Route = createFileRoute('/_authenticated/connections/')({
+  // `service`: catalog id to connect as soon as the page opens (from Services).
+  validateSearch: (search: SearchParams): { service?: string } => ({
+    service: optionalString(search.service),
+  }),
   loader: ({ context: { queryClient } }) =>
     Promise.all([
       queryClient.ensureQueryData(catalogQuery()),
@@ -27,10 +32,11 @@ function ConnectionsHeader() {
 }
 
 function ConnectionsPage() {
+  const { service } = Route.useSearch()
   return (
     <>
       <ConnectionsHeader />
-      <ConnectableServices />
+      <ConnectableServices connectServiceId={service} />
     </>
   )
 }
