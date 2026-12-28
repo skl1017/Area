@@ -1,10 +1,11 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { TextInput, View } from 'react-native'
+import { View } from 'react-native'
 import { useApi } from '@/api/provider'
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
+import { TextField } from '@/components/ui-kit/text-field'
 import { isServerReachable, normalizeServerUrl } from '@/lib/server-url'
 
 type SaveResult = { status: 'saved' } | { status: 'invalid' } | { status: 'unreachable' }
@@ -42,30 +43,23 @@ export function ServerSettings({ onSaved }: ServerSettingsProps) {
       ? t('server.invalid')
       : save.data?.status === 'unreachable'
         ? t('server.unreachable')
-        : null
+        : undefined
 
   return (
-    <View className="gap-4">
-      <Text variant="small">{t('server.label')}</Text>
-      <TextInput
-        className="h-10 rounded-md border border-input bg-background px-3 text-base text-foreground"
+    // Wider than the rest of the screen: an address is long.
+    <View className="-mx-2 gap-4">
+      <TextField
+        className="h-14 text-lg"
+        label={t('server.label')}
+        hint={t('server.hint')}
+        error={failure}
         value={input}
         onChangeText={setInput}
         editable={!save.isPending}
-        autoCapitalize="none"
-        autoCorrect={false}
         keyboardType="url"
         returnKeyType="done"
         onSubmitEditing={() => save.mutate(input)}
-        accessibilityLabel={t('server.label')}
-        accessibilityHint={t('server.hint')}
       />
-      <Text variant="muted">{t('server.hint')}</Text>
-      {failure && (
-        <Text className="text-destructive" role="alert">
-          {failure}
-        </Text>
-      )}
       <Button
         disabled={save.isPending}
         accessibilityLabel={save.isPending ? t('server.checking') : t('server.save')}

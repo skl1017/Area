@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useApi } from '@/api/provider'
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
+import { clearServerData } from '@/lib/clear-server-data'
 
 // Ends the session. Stack.Protected on the root navigator then shows the login screen.
 export function LogoutButton() {
@@ -19,7 +20,7 @@ export function LogoutButton() {
       console.error('The refresh token could not be revoked on the server', error)
     },
     // Whatever the revocation gave, the next user must not see this user's data.
-    onSettled: () => queryClient.clear(),
+    onSettled: () => clearServerData(queryClient),
   })
 
   return (

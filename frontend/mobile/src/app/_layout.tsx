@@ -3,6 +3,7 @@ import '../../global.css'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { SplashScreen, Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
+import { useState } from 'react'
 import { ApiProvider, useApi } from '@/api/provider'
 import { useSessionStatus } from '@/auth/use-session-status'
 import { queryClient } from '@/lib/query-client'
@@ -13,7 +14,11 @@ function RootNavigator() {
   const { session } = useApi()
   const status = useSessionStatus(session)
 
-  if (status === 'loading') return null
+  // Only at startup. A new server address also creates a session that loads for
+  // an instant: unmounting the navigator then would lose the current screen.
+  const [started, setStarted] = useState(false)
+  if (!started && status !== 'loading') setStarted(true)
+  if (!started && status === 'loading') return null
 
   const loggedIn = status === 'loggedIn'
 
