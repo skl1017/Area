@@ -88,6 +88,11 @@ class WorkflowsController < ApplicationController
     render json: result, status: :accepted
   end
 
+  # Indented: the file is meant to be read, and saved by clients as is.
+  def export
+    render json: JSON.pretty_generate(WorkflowTemplate.export(find_owned_workflow!))
+  end
+
   private
 
   def find_owned_workflow!
