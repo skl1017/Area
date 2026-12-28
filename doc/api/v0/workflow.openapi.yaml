@@ -264,6 +264,28 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
 
+  /api/v1/workflows/{workflowId}/export:
+    parameters:
+      - $ref: '#/components/parameters/WorkflowId'
+    get:
+      tags: [workflows]
+      operationId: exportWorkflow
+      summary: Export the latest version as a shareable template
+      description: |
+        The body is the template file: save it as is. It holds no credential: no
+        `connectionId`, no id of the workflow or its owner, and no value of an
+        input the catalog marks `secret`. Values typed in the other inputs are kept.
+      responses:
+        '200':
+          description: Template.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkflowTemplate' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/NeedsUpdate' }
+        '503': { $ref: '#/components/responses/CatalogUnavailable' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -671,6 +693,44 @@ components:
           items: { $ref: '#/components/schemas/Edge' }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+
+    TemplateTrigger:
+      type: object
+      additionalProperties: false
+      required: [type, config]
+      properties:
+        type: { type: string, example: github.issue_opened }
+        config: { $ref: '#/components/schemas/Config' }
+        position: { $ref: '#/components/schemas/Position' }
+
+    TemplateNode:
+      type: object
+      additionalProperties: false
+      required: [id, type, config]
+      properties:
+        id: { $ref: '#/components/schemas/NodeId' }
+        type: { type: string, example: discord.send_message }
+        config: { $ref: '#/components/schemas/Config' }
+        position: { $ref: '#/components/schemas/Position' }
+
+    WorkflowTemplate:
+      type: object
+      additionalProperties: false
+      required: [format, formatVersion, name, trigger, nodes, edges]
+      description: |
+        A workflow to share. The connections it needs are not listed: they are
+        the `requires` of its node types in the catalog.
+      properties:
+        format: { type: string, const: area.workflow-template }
+        formatVersion: { type: integer, const: 1 }
+        name: { type: string, minLength: 1, maxLength: 80 }
+        trigger: { $ref: '#/components/schemas/TemplateTrigger' }
+        nodes:
+          type: array
+          items: { $ref: '#/components/schemas/TemplateNode' }
+        edges:
+          type: array
+          items: { $ref: '#/components/schemas/Edge' }
 
     WorkflowSummary:
       type: object
