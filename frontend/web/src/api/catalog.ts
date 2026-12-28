@@ -9,6 +9,7 @@ export {
   connectableServices,
   indexCatalog,
   supportedServices,
+  thirdPartyServices,
 } from '@area/shared/api/catalog'
 
 export function catalogQuery() {
