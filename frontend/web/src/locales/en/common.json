@@ -25,11 +25,12 @@
   "home": {
     "title": "Automate your services",
     "servicesTitle": "Available services",
+    "worksWithTitle": "Works with your tools",
     "empty": "No service available yet.",
     "start": "Create your account",
     "introLoggedIn": "Every service AREA can use, what it can start and what it can do.",
     "service": {
-      "needsAccount": "Connect your account",
+      "needsAccount": "Third-party account required",
       "builtIn": "Built in, nothing to connect",
       "starts": "Starts a workflow when",
       "does": "Can",

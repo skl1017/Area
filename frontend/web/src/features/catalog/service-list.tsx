@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { ArrowUpRightIcon, KeyRoundIcon, ZapIcon } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
-import { catalogQuery } from '@/api/catalog'
+import { catalogQuery, thirdPartyServices } from '@/api/catalog'
 import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { FormAlert } from '@/components/ui-kit/form-alert'
 import { ServiceChip } from '@/components/ui-kit/service-chip'
@@ -86,16 +86,18 @@ function ServicePacket({ service, index }: { service: Service; index: number }) 
   )
 }
 
-// The services of the catalog, named in the language of the page. The list
-// always comes from the API, never from the client: a new service shows up
-// without a change here.
+// Third-party services of the catalog, named in the language of the page.
+// The list always comes from the API, never from the client: a new service
+// shows up without a change here. Built-in nodes (`auth.type` none) stay
+// in the catalog for the builder.
 export function ServiceList({ labelledBy }: { labelledBy: string }) {
   const { t } = useTranslation()
   const catalog = useQuery(catalogQuery())
 
   if (catalog.isPending) return <CardGridSkeleton cards={6} />
   if (catalog.isError) return <FormAlert message={apiErrorMessage(t, catalog.error)} />
-  if (catalog.data.services.length === 0) {
+  const services = thirdPartyServices(catalog.data)
+  if (services.length === 0) {
     return (
       <Empty>
         <EmptyHeader>
@@ -106,7 +108,7 @@ export function ServiceList({ labelledBy }: { labelledBy: string }) {
   }
   return (
     <ul aria-labelledby={labelledBy} className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-      {catalog.data.services.map((service, index) => (
+      {services.map((service, index) => (
         <li key={service.id}>
           <ServicePacket service={service} index={index} />
         </li>

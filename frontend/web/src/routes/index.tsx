@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/ui-kit/page-header'
 import { RelayDemo } from '@/components/ui-kit/relay-demo'
 import { ServiceList } from '@/features/catalog/service-list'
+import { ServiceMarquee } from '@/features/catalog/service-marquee'
 import { useIsLoggedIn } from '@/hooks/use-session'
 
 export const Route = createFileRoute('/')({
@@ -45,14 +46,21 @@ function HomePage() {
       ) : (
         <Welcome />
       )}
-      <section className="flex flex-col gap-5" aria-labelledby="services-title">
+      <section
+        className={loggedIn ? 'flex flex-col gap-5' : 'flex flex-col gap-5 border-t pt-8'}
+        aria-labelledby="services-title"
+      >
         <h2
           id="services-title"
           className="font-heading text-2xl font-extrabold tracking-tight md:text-3xl"
         >
-          {t('home.servicesTitle')}
+          {loggedIn ? t('home.servicesTitle') : t('home.worksWithTitle')}
         </h2>
-        <ServiceList labelledBy="services-title" />
+        {loggedIn ? (
+          <ServiceList labelledBy="services-title" />
+        ) : (
+          <ServiceMarquee labelledBy="services-title" />
+        )}
       </section>
     </>
   )

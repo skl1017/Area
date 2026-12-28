@@ -115,6 +115,20 @@ export function CardGridSkeleton({ cards }: { cards: number }) {
   )
 }
 
+// The vitrine logo strip: a row of icon + name placeholders.
+export function ServiceMarqueeSkeleton({ items }: { items: number }) {
+  return (
+    <LoadingRegion className="flex gap-10 overflow-hidden py-2">
+      {indexes(items).map((item) => (
+        <div key={item} className="flex shrink-0 items-center gap-2">
+          <Skeleton className="size-10 rounded-xl" />
+          <Skeleton className={cn('h-4', width(item))} />
+        </div>
+      ))}
+    </LoadingRegion>
+  )
+}
+
 // Label + control per field, then the submit button.
 export function FormSkeleton({ fields }: { fields: number }) {
   return (

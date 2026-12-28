@@ -4,19 +4,23 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
 import { renderApp } from '@/test/render'
 
-function serveCatalog(services: { id: string }[]) {
+function serveCatalog(services: { id: string; auth?: 'oauth2' | 'none' }[]) {
   const catalog = {
     schemaVersion: '1.0',
     catalogHash: 'hash',
-    services: services.map(({ id }) => ({
+    services: services.map(({ id, auth = 'oauth2' }) => ({
       id,
       nameKey: `services.${id}.name`,
-      auth: { type: 'oauth2', scopes: [] },
+      auth: { type: auth, scopes: [] },
       nodes: [],
     })),
   }
   const names: Record<string, Record<string, string>> = {
-    fr: { 'services.github.name': 'GitHub (fr)' },
+    fr: {
+      'services.github.name': 'GitHub (fr)',
+      'services.core.name': 'Intégré',
+      'services.webhook.name': 'Webhooks',
+    },
     en: { 'services.github.name': 'GitHub (en)' },
   }
   const fetch = vi.fn(async (request: Request) => {
@@ -56,9 +60,12 @@ describe('web app', () => {
     await renderApp()
 
     // A service without a translation is shown by its id.
-    expect(await screen.findByText('GitHub (fr)')).toBeInTheDocument()
-    const services = within(screen.getByRole('list', { name: 'Services disponibles' }))
-    expect(services.getAllByRole('heading', { level: 3 }).map((item) => item.textContent)).toEqual([
+    expect(
+      await screen.findByRole('heading', { name: 'Fonctionne avec vos outils' }),
+    ).toBeInTheDocument()
+    expect(await screen.findAllByText('GitHub (fr)')).not.toHaveLength(0)
+    const services = within(screen.getByRole('list', { name: 'Fonctionne avec vos outils' }))
+    expect(services.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
       'GitHub (fr)',
       'discord',
     ])
@@ -68,7 +75,27 @@ describe('web app', () => {
 
     await userEvent.selectOptions(screen.getByLabelText('Langue'), 'en')
 
-    expect(await screen.findByText('GitHub (en)')).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Works with your tools' }),
+    ).toBeInTheDocument()
+    expect(await screen.findAllByText('GitHub (en)')).not.toHaveLength(0)
+  })
+
+  it('lists only third-party services, without a connect shortcut on the showcase', async () => {
+    serveCatalog([{ id: 'core', auth: 'none' }, { id: 'github' }, { id: 'webhook', auth: 'none' }])
+    await renderApp()
+
+    expect(await screen.findAllByText('GitHub (fr)')).not.toHaveLength(0)
+    const services = within(screen.getByRole('list', { name: 'Fonctionne avec vos outils' }))
+    expect(services.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'GitHub (fr)',
+    ])
+    expect(screen.queryByText('Intégré')).not.toBeInTheDocument()
+    expect(screen.queryByText('Webhooks')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Connecter GitHub (fr)' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 3, name: 'GitHub (fr)' })).not.toBeInTheDocument()
+    expect(document.querySelector('svg')).toBeTruthy()
+    expect(screen.queryByText('GH')).not.toBeInTheDocument()
   })
 
   it('tells the user when the server cannot be reached', async () => {

@@ -39,6 +39,7 @@
   --animate-pulse-ring: pulse-ring 1.8s var(--ease-out-expo) infinite;
   --animate-flip: flip 380ms var(--ease-out-expo) both;
   --animate-relay: relay 4.8s var(--ease-out-expo) infinite both;
+  --animate-marquee: marquee 28s linear infinite;
 
   @keyframes rise {
     from {
@@ -73,6 +74,12 @@
       background-color: var(--sidebar-primary);
       color: var(--sidebar-primary-foreground);
       transform: scale(1.03);
+    }
+  }
+  /* Infinite logo strip: the track is two identical copies, so -50% loops. */
+  @keyframes marquee {
+    to {
+      transform: translateX(-50%);
     }
   }
   @keyframes pulse-ring {
@@ -353,6 +360,13 @@ main:focus-visible {
   outline: none;
 }
 
+/* Pause the vitrine logo strip while the pointer is over it. */
+@media (prefers-reduced-motion: no-preference) {
+  .animate-marquee:hover {
+    animation-play-state: paused;
+  }
+}
+
 /*
  * Reduced motion: movement goes, the state changes stay. Every animation
  * token turns into a short fade; loops stop. (Motion components follow the
@@ -371,6 +385,7 @@ main:focus-visible {
     --animate-flip: fade 160ms ease-out both;
     --animate-pulse-ring: none;
     --animate-relay: none;
+    --animate-marquee: none;
     --animate-pulse: none;
   }
   html {
