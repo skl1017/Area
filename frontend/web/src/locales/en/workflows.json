@@ -30,6 +30,8 @@
     "runs": "Runs",
     "runsName": "Runs of {{name}}",
     "editName": "Edit {{name}}",
+    "export": "Export",
+    "exportName": "Export {{name}}",
     "deleteName": "Delete {{name}}",
     "openEditor": "Open editor"
   },
@@ -45,6 +47,8 @@
     "enabled": "“{{name}}” is enabled.",
     "disabled": "“{{name}}” is disabled.",
     "deleted": "Workflow deleted.",
+    "exported": "“{{name}}” is exported.",
+    "exportedHint": "Your linked accounts are not in the file. Check the text you typed before sharing it.",
     "testQueued": "Test run queued.",
     "runId": "Run ID: {{runId}}"
   },

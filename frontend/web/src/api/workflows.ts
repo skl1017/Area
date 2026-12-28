@@ -7,6 +7,7 @@ import {
   deleteWorkflow as deleteWorkflowWith,
   disableWorkflow as disableWorkflowWith,
   enableWorkflow as enableWorkflowWith,
+  exportWorkflow as exportWorkflowWith,
   type TestWorkflow,
   testWorkflow as testWorkflowWith,
   type UpdateWorkflow,
@@ -52,6 +53,10 @@ export function enableWorkflow(workflowId: string): Promise<Workflow> {
 
 export function disableWorkflow(workflowId: string): Promise<Workflow> {
   return disableWorkflowWith(api, workflowId)
+}
+
+export function exportWorkflow(workflowId: string): Promise<Blob> {
+  return exportWorkflowWith(api, workflowId)
 }
 
 export function testWorkflow(test: TestWorkflow): Promise<TestOutput> {

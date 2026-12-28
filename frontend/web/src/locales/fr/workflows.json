@@ -30,6 +30,8 @@
     "runs": "Exécutions",
     "runsName": "Exécutions de {{name}}",
     "editName": "Modifier {{name}}",
+    "export": "Exporter",
+    "exportName": "Exporter {{name}}",
     "deleteName": "Supprimer {{name}}",
     "openEditor": "Ouvrir l'éditeur"
   },
@@ -45,6 +47,8 @@
     "enabled": "« {{name}} » est activé.",
     "disabled": "« {{name}} » est désactivé.",
     "deleted": "Workflow supprimé.",
+    "exported": "« {{name}} » est exporté.",
+    "exportedHint": "Vos comptes liés ne sont pas dans le fichier. Relisez les textes saisis avant de le partager.",
     "testQueued": "Exécution de test mise en file.",
     "runId": "Identifiant de l'exécution : {{runId}}"
   },

@@ -2,7 +2,7 @@
 import type { WorkflowSummary } from '@area/shared/api/types'
 import { Link } from '@tanstack/react-router'
 import { cn } from 'cn'
-import { FlaskConicalIcon, HistoryIcon, PencilIcon, Trash2Icon } from 'lucide-react'
+import { DownloadIcon, FlaskConicalIcon, HistoryIcon, PencilIcon, Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -11,7 +11,11 @@ import { Switch } from '@/components/ui/switch'
 import { PendingIcon } from '@/components/ui-kit/pending-icon'
 import { ServiceChip } from '@/components/ui-kit/service-chip'
 import { TextSkeleton } from '@/components/ui-kit/skeletons'
-import { useSetWorkflowEnabled, useTestWorkflow } from '@/features/workflows/mutations'
+import {
+  useExportWorkflow,
+  useSetWorkflowEnabled,
+  useTestWorkflow,
+} from '@/features/workflows/mutations'
 import { useNodeLabel, useNodeService } from '@/hooks/use-node-labels'
 
 export function TriggerName({ type }: { type: string }) {
@@ -90,6 +94,7 @@ type WorkflowActionsProps = {
 export function WorkflowActions({ workflow, onDelete, labelled = false }: WorkflowActionsProps) {
   const { t } = useTranslation()
   const test = useTestWorkflow()
+  const exportTemplate = useExportWorkflow()
   const { id: workflowId, name } = workflow
   const variant = labelled ? 'outline' : 'ghost'
   const size = labelled ? 'sm' : 'icon-sm'
@@ -97,6 +102,7 @@ export function WorkflowActions({ workflow, onDelete, labelled = false }: Workfl
   const testLabel = t('workflows.actions.testName', { name })
   const runsLabel = t('workflows.actions.runsName', { name })
   const editLabel = t('workflows.actions.editName', { name })
+  const exportLabel = t('workflows.actions.exportName', { name })
   const deleteLabel = t('workflows.actions.deleteName', { name })
 
   return (
@@ -138,6 +144,21 @@ export function WorkflowActions({ workflow, onDelete, labelled = false }: Workfl
           <PencilIcon data-icon={iconSlot} aria-hidden="true" />
           {labelled && t('actions.edit')}
         </Link>
+      </Button>
+      <Button
+        variant={variant}
+        size={size}
+        aria-label={exportLabel}
+        title={exportLabel}
+        disabled={exportTemplate.isPending}
+        onClick={() => exportTemplate.mutate({ workflowId, name })}
+      >
+        {exportTemplate.isPending ? (
+          <PendingIcon />
+        ) : (
+          <DownloadIcon data-icon={iconSlot} aria-hidden="true" />
+        )}
+        {labelled && t('workflows.actions.export')}
       </Button>
       <Button
         variant={variant}

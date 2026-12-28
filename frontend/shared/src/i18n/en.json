@@ -31,7 +31,7 @@
     "UNKNOWN": "Something unexpected happened. Try again later.",
     "VALIDATION_FAILED": "Some fields are invalid. Fix them and try again.",
     "WORKFLOW_INVALID": "The workflow has errors. Fix them and try again.",
-    "WORKFLOW_NEEDS_UPDATE": "A step of this workflow changed. Save the workflow again before enabling or testing it."
+    "WORKFLOW_NEEDS_UPDATE": "A step of this workflow changed. Save the workflow again before enabling, testing or exporting it."
   },
   "workflowErrors": {
     "NO_TRIGGER": "Choose a trigger.",
