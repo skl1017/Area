@@ -56,7 +56,7 @@ Décrit ci-dessous.
 | Jetons                            | `expo-secure-store` (Android Keystore), jamais en stockage simple                                                                                                                    |
 | Adresse du serveur                | saisie par l'utilisateur et persistée localement                                                                                                                                     |
 | Temps réel                        | polling avec TanStack Query, comme la page web des runs. React Native n'a pas `EventSource` : le SSE passera par une bibliothèque dédiée quand il sera demandé                       |
-| APK                               | `expo prebuild` puis `./gradlew assembleRelease` dans une image Docker (Node, JDK, SDK Android), sans dépendre du cloud EAS. L'APK est copiée dans le volume servi par le client web |
+| APK                               | `expo prebuild` puis `./gradlew assembleRelease` dans une image Docker (Node, JDK, SDK Android), sans dépendre du cloud EAS. L'APK est copiée dans une image nginx, vers laquelle la gateway route `/client.apk` |
 
 ### Pourquoi Expo
 
@@ -78,8 +78,8 @@ Décrit ci-dessous.
 **Négatives (assumées)**
 
 - **On revient sur le choix d'équipe « deux langages »** : le mobile n'apporte plus d'apprentissage de Kotlin. L'équipe doit l'accepter en relisant cet ADR.
-- **Le build de l'APK dans Docker est 2 à 3 fois plus lourd qu'avec Kotlin** : le NDK et le C++ de React Native s'ajoutent au JDK, au SDK et à Gradle. Le spike a mesuré ≈ 6,7 Go avant d'être interrompu, contre ≈ 3 Go estimés pour une app Kotlin. On ne reconstruira l'APK que si elle manque, ou on la construira en CI et sur le serveur de déploiement ; une tâche dédiée est à planifier.
+- **Le build de l'APK dans Docker est 2 à 3 fois plus lourd qu'avec Kotlin** : le NDK et le C++ de React Native s'ajoutent au JDK, au SDK et à Gradle. Le spike a mesuré ≈ 6,7 Go avant d'être interrompu, contre ≈ 3 Go estimés pour une app Kotlin. L'APK n'est reconstruite que si le code mobile change (cache Docker) ; ni la CI ni le serveur de déploiement ne la construisent (T233).
 - **Dépendance aux versions du SDK Expo** : une montée de version touche tous les modules d'un coup. On fixe la version et on monte de version volontairement.
 - **Pas de SSE natif** : polling d'abord, puis une bibliothèque `EventSource` si le temps réel est exigé sur mobile.
-- **Spike `doc/spikes/expo-mobile/`** : le client généré depuis OpenAPI et l'écran fonctionnent avec les outils du web. L'APK dans Docker n'est **pas encore prouvée** (build interrompu, machine saturée), et le login OIDC par `area://auth/callback` reste à faire. Un build complet sur une machine moins chargée reste nécessaire avant d'accepter cet ADR. Le spike `doc/spikes/kmp-mobile/` reste comme trace de la décision précédente.
+- **Spike `doc/spikes/expo-mobile/`** : le client généré depuis OpenAPI et l'écran fonctionnent avec les outils du web. Le build de l'APK y avait été interrompu ; il est **prouvé depuis T233** (28/12, mesures dans `frontend/mobile/README.md`). Le login OIDC par `area://auth/callback` reste à faire. Le spike `doc/spikes/kmp-mobile/` reste comme trace de la décision précédente.
 - **Tickets à renommer** si la décision est acceptée : epic #50, T163 (#138), T164 (#152), T167 (#153), T166 (#174), T165 (#189) et T174 (#190) parlent encore de KMP ou d'Android natif.
