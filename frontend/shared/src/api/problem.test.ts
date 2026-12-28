@@ -35,6 +35,14 @@ describe('send', () => {
 
     expect(error).toMatchObject({ problem: null, status: null, message: 'NETWORK' })
   })
+
+  it('uses the HTTP status in the message when a non-Problem response is returned', async () => {
+    const response = new Response(null, { status: 404 })
+    const error = await send(result(response)).catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error).toMatchObject({ problem: null, status: 404, message: 'HTTP_404' })
+  })
 })
 
 describe('errorKey', () => {
