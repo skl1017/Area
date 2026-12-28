@@ -112,8 +112,10 @@ jobs:
       - name: Build the gateway, web client and Swagger UI images
         run: docker compose build gateway web swagger
 
+      # `gateway` pulls in every service it routes to; `mobile` is left out: the
+      # APK build is too long to run on every PR.
       - name: Start the whole stack and wait until every container is healthy
-        run: docker compose up --no-build -d --wait --wait-timeout 300
+        run: docker compose up --no-build -d --wait --wait-timeout 300 gateway worker
 
       - name: Smoke test connector readiness
         run: docker compose exec -T connector wget -qO- http://127.0.0.1:8080/health/ready
