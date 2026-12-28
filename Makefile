@@ -15,7 +15,7 @@ FRONTEND_DIR := frontend
 
 .PHONY: help test-go test-python test-rust lint lint-go lint-ts lint-rust lint-python lint-ruby lint-web \
 	fmt fmt-go fmt-ts fmt-rust fmt-python fmt-ruby fmt-web \
-	up dev down ps logs migration-run simulate-run
+	up dev apk down ps logs migration-run simulate-run
 
 help:
 	@echo "make lint | lint-{go,ts,rust,python,ruby,web}   check lint + format (web: shared, web, mobile)"
@@ -24,6 +24,7 @@ help:
 	@echo "make test-python                               run the run-service tests on a throwaway PostgreSQL"
 	@echo "make test-rust                                 run the connector tests"
 	@echo "make up | dev | down | ps | logs               docker compose stack"
+	@echo "make apk                                       build the Android APK, served on /client.apk"
 	@echo "make migration-run m=\"add foo\"              autogenerate a run-service migration"
 	@echo "make simulate-run [shuffle=1] [user=UUID] [delay=S]  publish a simulated run, show it in run_db"
 
@@ -133,6 +134,11 @@ up:
 
 dev:
 	docker compose -f docker-compose.yml -f backend/docker-compose.override.yml up --build -d --wait
+
+# Builds the Android APK and serves it on http://localhost/client.apk. `make up`
+# already does; `make dev` leaves it out because the first build is long.
+apk:
+	docker compose up --build -d --wait --no-deps mobile
 
 down:
 	docker compose down
