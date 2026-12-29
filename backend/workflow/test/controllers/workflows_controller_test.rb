@@ -69,6 +69,7 @@ class WorkflowsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_response_schema_confirm
     assert_equal "area.workflow-template", JSON.parse(response.body)["format"]
+    assert_match(/,\n  "signature": "\h{64}"\n\}\z/, response.body)
     assert_no_match(/connectionId/, response.body)
     [ workflow_id, USER_A, *sample_payload.to_json.scan(/"connectionId":"([^"]+)"/).flatten ].each do |id|
       assert_not_includes response.body, id
