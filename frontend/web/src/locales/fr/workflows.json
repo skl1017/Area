@@ -13,6 +13,15 @@
       "then": "La publier sur Discord"
     }
   },
+  "import": {
+    "button": "Importer",
+    "title": "Importer un workflow",
+    "description": "Le workflow est créé désactivé, avec vos propres comptes.",
+    "file": "Fichier de modèle",
+    "account": "Compte {{service}}",
+    "missing": "Aucun compte {{service}} utilisable. Connectez-en un pour importer ce fichier.",
+    "confirm": "Importer le workflow"
+  },
   "columns": {
     "name": "Workflow",
     "state": "Actif",
@@ -49,6 +58,7 @@
     "deleted": "Workflow supprimé.",
     "exported": "« {{name}} » est exporté.",
     "exportedHint": "Vos comptes liés ne sont pas dans le fichier. Relisez les textes saisis avant de le partager.",
+    "imported": "« {{name}} » est importé, désactivé.",
     "testQueued": "Exécution de test mise en file.",
     "runId": "Identifiant de l'exécution : {{runId}}"
   },

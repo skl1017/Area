@@ -13,6 +13,15 @@
       "then": "Post it in Discord"
     }
   },
+  "import": {
+    "button": "Import",
+    "title": "Import a workflow",
+    "description": "The workflow is created disabled, with your own accounts.",
+    "file": "Template file",
+    "account": "{{service}} account",
+    "missing": "No usable {{service}} account. Connect one to import this file.",
+    "confirm": "Import workflow"
+  },
   "columns": {
     "name": "Workflow",
     "state": "On",
@@ -49,6 +58,7 @@
     "deleted": "Workflow deleted.",
     "exported": "“{{name}}” is exported.",
     "exportedHint": "Your linked accounts are not in the file. Check the text you typed before sharing it.",
+    "imported": "“{{name}}” is imported, disabled.",
     "testQueued": "Test run queued.",
     "runId": "Run ID: {{runId}}"
   },

@@ -2,7 +2,7 @@
 // frame, so it stays light (it ships with the first page load).
 import type { WorkflowSummary } from '@area/shared/api/types'
 import { Link } from '@tanstack/react-router'
-import { PlusIcon } from 'lucide-react'
+import { PlusIcon, UploadIcon } from 'lucide-react'
 import type { Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
@@ -24,9 +24,12 @@ export function CreateWorkflowButton({ label }: { label: string }) {
 export function WorkflowsHeader({
   ref,
   workflows,
+  onImport,
 }: {
   ref?: Ref<HTMLHeadingElement>
   workflows?: readonly WorkflowSummary[]
+  // Absent on the pending frame, which has no button for it yet.
+  onImport?: () => void
 }) {
   const { t } = useTranslation()
   const stale = workflows?.find((workflow) => workflow.status === 'needs_update')
@@ -44,7 +47,17 @@ export function WorkflowsHeader({
           t('workflows.intro')
         )
       }
-      actions={<CreateWorkflowButton label={t('workflows.create')} />}
+      actions={
+        <>
+          {onImport && (
+            <Button variant="outline" size="lg" onClick={onImport}>
+              <UploadIcon data-icon="inline-start" aria-hidden="true" />
+              {t('workflows.import.button')}
+            </Button>
+          )}
+          <CreateWorkflowButton label={t('workflows.create')} />
+        </>
+      }
     />
   )
 }
