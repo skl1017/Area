@@ -60,7 +60,10 @@ export function BuilderToolbar({
           aria-describedby={testBlocked ? TEST_HINT_ID : undefined}
           onClick={() => {
             if (!workflow) return
-            test.mutate(workflow.id, { onSuccess: ({ runId }) => onTestStarted(runId) })
+            test.mutate(
+              { workflowId: workflow.id, triggerType: workflow.trigger.type },
+              { onSuccess: ({ runId }) => onTestStarted(runId) },
+            )
           }}
         >
           {test.isPending ? (

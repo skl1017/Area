@@ -577,6 +577,56 @@ describe('saved workflow', () => {
     )
   })
 
+  it('tests a webhook workflow with the cached sample', async () => {
+    const webhookId = '0190b7a2-1c1e-7000-8000-000000000001'
+    const requests = serve({
+      [`GET /api/v1/workflows/${WORKFLOW_ID}`]: () =>
+        json(
+          workflow({
+            trigger: {
+              type: 'webhook.received',
+              config: { webhookId },
+              position: { x: 0, y: 0 },
+            },
+          }),
+        ),
+      [`GET /api/v1/webhooks/${webhookId}/samples`]: () =>
+        json({
+          items: [
+            {
+              event: 'default',
+              body: { formName: 'Université' },
+              receivedAt: '2026-12-28T02:28:31Z',
+            },
+          ],
+        }),
+      [`POST /api/v1/workflows/${WORKFLOW_ID}/test`]: () =>
+        json({ runId: RUN_ID, workflowId: WORKFLOW_ID, version: 2 }, 202),
+      [`GET /api/v1/runs/${RUN_ID}/events`]: () =>
+        sse(run({ status: 'succeeded', steps: [step('trigger', 'succeeded')] })),
+      [`GET /api/v1/runs/${RUN_ID}`]: () =>
+        json(run({ status: 'succeeded', steps: [step('trigger', 'succeeded')] })),
+    })
+    const { queryClient } = await renderApp(`/workflows/${WORKFLOW_ID}`)
+    queryClient.setQueryData(['webhooks', 'detail', webhookId, 'samples'], {
+      items: [
+        {
+          event: 'default',
+          body: { formName: 'Université' },
+          receivedAt: '2026-12-28T02:28:31Z',
+        },
+      ],
+    })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Test' }))
+
+    expect(await screen.findByText(`Run ID: ${RUN_ID}`)).toBeInTheDocument()
+    expect(requests.find((r) => r.path.endsWith('/test'))?.body).toEqual({
+      triggerData: { event: 'default', body: { formName: 'Université' } },
+    })
+    expect(requests.filter((r) => r.path.endsWith('/samples'))).toHaveLength(0)
+  })
+
   it('tests the workflow and shows each step live from the event stream', async () => {
     const final = run({
       status: 'succeeded',
