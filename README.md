@@ -71,7 +71,7 @@ Le client mobile (Expo) liste les workflows, les active ou désactive et montre 
 | Migrations | Appliquées par chaque service à son démarrage ; rien à lancer à la main |
 | Arrêt | `make down` ; ajouter `-v` à `docker compose down` pour effacer aussi les données |
 
-Toute la configuration passe par l'environnement : [`.env.example`](.env.example) liste les variables, avec des valeurs de développement par défaut. Hors développement, remplacer **au minimum** les mots de passe PostgreSQL et RabbitMQ, `CONNECTOR_ENCRYPTION_KEY` (clé maître des jetons OAuth2, 32 octets en base64) et les secrets des clients OAuth2 / OIDC.
+Toute la configuration passe par l'environnement : [`.env.example`](.env.example) liste les variables, avec des valeurs de développement par défaut. Hors développement, remplacer **au minimum** les mots de passe PostgreSQL et RabbitMQ, `CONNECTOR_ENCRYPTION_KEY` (clé maître des jetons OAuth2, 32 octets en base64), `TEMPLATE_SIGNING_KEY` (signature des modèles exportés, 32 octets en base64) et les secrets des clients OAuth2 / OIDC.
 
 ## API publique
 

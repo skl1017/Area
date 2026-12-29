@@ -52,8 +52,8 @@ Sélection du groupe : 18 points pour un minimum de D ≥ 8 (équipe de 4). Une 
 | 1 | Export d'une AREA depuis le web en un fichier portable, sans identifiants ni jetons. | Page Workflows, bouton « Exporter » d'une ligne : télécharge `<nom>.area.json`. Aucun `connectionId` ni input `secret` : `grep connectionId <fichier>` ne renvoie rien. Même contenu par `GET /api/v1/workflows/{id}/export`. Format : [`workflow.md`](../backend/workflow/workflow.md#export-en-modèle). | Livré |
 | 2 | Un autre utilisateur l'importe et la lie à ses propres abonnements. | — | À faire (T147, #150) |
 | 3 | Un abonnement manquant est nommé, et rien n'est créé. | — | À faire (T147) |
-| 4 | Une définition modifiée ou invalide est refusée à l'import, et rien n'est créé. | — | À faire (T148, #170) |
-| 5 | Le format est documenté et versionné, politique des anciennes versions comprise. | — | À faire (T148), format à décider (T107, #111) |
+| 4 | Une définition modifiée ou invalide est refusée à l'import, et rien n'est créé. | Export signé en HMAC-SHA256 (champ `signature`). Vérification à l'import : — | À faire (T148, #170) |
+| 5 | Le format est documenté et versionné, politique des anciennes versions comprise. | Format 1 : [`workflow.md`](../backend/workflow/workflow.md#export-en-modèle). Politique des versions : ADR 0012. | Partiel (T148, #170) |
 
 ## AI-NODE : node IA autonome
 

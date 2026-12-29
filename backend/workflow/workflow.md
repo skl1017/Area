@@ -143,7 +143,8 @@ Le run n'est visible et marqué `test` côté `GET /runs` qu'à réception d'un 
   "name": "Critical issue",
   "trigger": { "type": "github.issue_opened", "config": { "repo": "acme/api" } },
   "nodes": [{ "id": "node_1", "type": "discord.send_message", "config": { "content": "{{ trigger.title }}" } }],
-  "edges": [{ "from": "trigger", "to": "node_1" }]
+  "edges": [{ "from": "trigger", "to": "node_1" }],
+  "signature": "<64 caractères hexadécimaux>"
 }
 ```
 
@@ -151,7 +152,8 @@ Le run n'est visible et marqué `test` côté `GET /runs` qu'à réception d'un 
 - Dans `config`, seuls les inputs déclarés par le catalogue servi et non `secret` sont gardés. Un secret tapé dans un champ ordinaire (le texte d'un message, par exemple) ne peut pas être reconnu : il reste dans le fichier, et le client web invite à relire.
 - Les connexions nécessaires ne sont pas listées : elles se déduisent du `requires` de chaque type de node.
 - `needs_update` : 409, comme le test et l'activation. Sans catalogue : 503, les secrets ne pouvant pas être reconnus.
-- Le format 1 n'a pas encore de protection contre la modification du fichier : elle est à décider (T107, #111) et à livrer avec l'import (T147, T148).
+- **Signature** (`TemplateSignature`, ADR 0012) : HMAC-SHA256 des octets exacts qui précèdent la ligne `signature`, toujours la dernière. Le fichier est donc envoyé et enregistré tel quel : le reformater le rend invalide. La vérification arrive avec l'import (T147, T148).
+- La clé vient de `TEMPLATE_SIGNING_KEY` (32 octets en base64, `openssl rand -base64 32`), une par environnement. Absente ou mal formée, le service refuse de démarrer.
 
 ## Catalogue
 
