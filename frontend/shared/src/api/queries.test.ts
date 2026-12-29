@@ -11,6 +11,7 @@ import {
   connectableServices,
   indexCatalog,
   supportedServices,
+  thirdPartyServices,
 } from './catalog'
 import { createApiClients } from './client'
 import {
@@ -141,5 +142,10 @@ describe('catalog helpers', () => {
     expect(supportedServices(catalog).map((s) => s.id)).toEqual(['core', 'github'])
     expect(connectableServices(catalog).map((s) => s.id)).toEqual(['github'])
     expect(indexCatalog(catalog).get('github.comment_issue')?.service.id).toBe('github')
+  })
+
+  it('keeps only third-party services of a known auth type', () => {
+    expect(thirdPartyServices(catalog).map((s) => s.id)).toEqual(['github'])
+    expect(indexCatalog(catalog).get('core.condition')?.service.id).toBe('core')
   })
 })

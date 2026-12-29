@@ -25,11 +25,12 @@
   "home": {
     "title": "Automatisez vos services",
     "servicesTitle": "Services disponibles",
+    "worksWithTitle": "Fonctionne avec vos outils",
     "empty": "Aucun service disponible pour le moment.",
     "start": "Créer mon compte",
     "introLoggedIn": "Tous les services qu’AREA sait utiliser, ce qu’ils déclenchent et ce qu’ils font.",
     "service": {
-      "needsAccount": "Connectez votre compte",
+      "needsAccount": "Compte tiers requis",
       "builtIn": "Intégré, rien à connecter",
       "starts": "Lance un workflow quand",
       "does": "Peut",

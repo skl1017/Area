@@ -45,6 +45,11 @@ export function connectableServices(catalog: Catalog): CatalogService[] {
   return catalog.services.filter((service) => service.auth.type === 'oauth2')
 }
 
+// Third-party services: known auth, excluding built-in nodes (`auth.type` none).
+export function thirdPartyServices(catalog: Catalog): CatalogService[] {
+  return supportedServices(catalog).filter((service) => service.auth.type !== 'none')
+}
+
 export type CatalogEntry = { service: CatalogService; node: CatalogNode }
 
 // Every node by `type`, with its service.
