@@ -93,6 +93,18 @@ class WorkflowsController < ApplicationController
     render json: TemplateSignature.sign(WorkflowTemplate.export(find_owned_workflow!))
   end
 
+  # The body is the file itself, not parsed by Rails; the connections of the
+  # importer come in the query.
+  def import
+    workflow = WorkflowImport.create!(
+      user_id: current_user_id,
+      file: request.raw_post,
+      connections: request.query_parameters["connections"]
+    )
+    response.set_header("Location", "/api/v1/workflows/#{workflow.id}")
+    render json: WorkflowSerializer.workflow(workflow), status: :created
+  end
+
   private
 
   def find_owned_workflow!
