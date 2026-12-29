@@ -10,6 +10,7 @@ services:
       # Signs exported templates (ADR 0012): base64, 32 bytes. Public fallback, for
       # local use only.
       TEMPLATE_SIGNING_KEY: ${TEMPLATE_SIGNING_KEY:-ZGV2LW9ubHktdGVtcGxhdGUtc2lnbmluZy1rZXktISE=}
+      TEMPLATE_SIGNING_KEY_PREVIOUS: ${TEMPLATE_SIGNING_KEY_PREVIOUS:-}
       JWKS_URL: ${JWKS_URL:-http://auth:8080/.well-known/jwks.json}
       # Exact `iss` of access tokens: the origin of AUTH_PUBLIC_URL.
       JWT_ISSUER: ${JWT_ISSUER:-http://localhost}

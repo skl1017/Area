@@ -47,6 +47,7 @@ services:
       JWT_ISSUER: ${JWT_ISSUER:?set JWT_ISSUER in Dokploy}
       # One key per environment (ADR 0012): `openssl rand -base64 32`.
       TEMPLATE_SIGNING_KEY: ${TEMPLATE_SIGNING_KEY:?set TEMPLATE_SIGNING_KEY in Dokploy}
+      TEMPLATE_SIGNING_KEY_PREVIOUS: ${TEMPLATE_SIGNING_KEY_PREVIOUS:-}
 
 secrets:
   # Ed25519 PKCS#8 PEM, set in the Environment tab of each Dokploy compose, one
