@@ -9,6 +9,9 @@ Rails.application.routes.draw do
     get "catalog/i18n/:locale", to: "catalog#translations", format: false
 
     resources :workflows, only: %i[index show create update destroy] do
+      collection do
+        post :import, format: false
+      end
       member do
         post :enable
         post :disable

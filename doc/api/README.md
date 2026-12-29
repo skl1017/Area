@@ -45,6 +45,7 @@ Contrat entre les clients (web, Android) et le serveur pour le jalon M2, issu de
 | `POST /api/v1/workflows/{workflowId}/disable` | Bearer | désactiver → `workflow.deactivated` |
 | `POST /api/v1/workflows/{workflowId}/test` | Bearer | lancer un run de test → `202 { runId }` |
 | `GET /api/v1/workflows/{workflowId}/export` | Bearer | exporter un modèle partageable, sans credentials |
+| `POST /api/v1/workflows/import` | Bearer | importer un modèle signé avec ses propres connexions |
 | `GET /api/v1/runs` | Bearer | mes runs (paginé, filtres) |
 | `GET /api/v1/runs/{runId}` | Bearer | un run, ses étapes, entrées et sorties |
 

@@ -24,6 +24,8 @@
     "PROVIDER_UNAVAILABLE": "Le fournisseur est injoignable. Réessayez plus tard.",
     "REDIRECT_URI_NOT_ALLOWED": "Cette adresse de retour n'est pas autorisée par le serveur.",
     "SERVICE_NOT_FOUND": "Ce service n'est pas encore configuré sur le serveur.",
+    "TEMPLATE_SIGNATURE_INVALID": "Ce fichier a été modifié ou ne vient pas de ce serveur. Rien n'a été créé.",
+    "TEMPLATE_VERSION_UNSUPPORTED": "Ce format de modèle n'est pas pris en charge. Exportez à nouveau le workflow. Rien n'a été créé.",
     "TOO_MANY_ATTEMPTS": "Trop de tentatives. Réessayez dans quelques instants.",
     "TOO_MANY_ATTEMPTS_WAIT_one": "Trop de tentatives. Réessayez dans {{count}} seconde.",
     "TOO_MANY_ATTEMPTS_WAIT_other": "Trop de tentatives. Réessayez dans {{count}} secondes.",

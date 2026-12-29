@@ -68,6 +68,8 @@ Toutes les erreurs volontaires sont du JSON `application/problem+json` avec un `
 | Workflow absent, supprimé, ou à quelqu'un d'autre | 404 | `NOT_FOUND` |
 | JSON illisible, champs manquants, `limit` hors 1–100, curseur illisible, `triggerData` qui n'est pas un objet | 422 | `VALIDATION_FAILED` |
 | Graphe, type, `config` ou référence `{{ }}` invalide | 422 | `WORKFLOW_INVALID` |
+| Modèle modifié, ou signé ailleurs | 422 | `TEMPLATE_SIGNATURE_INVALID` |
+| `format` ou `formatVersion` d'un modèle non pris en charge | 422 | `TEMPLATE_VERSION_UNSUPPORTED` |
 | Test ou activation d'un workflow `status = needs_update` | 409 | `WORKFLOW_NEEDS_UPDATE` |
 | Catalogue ou libellés demandés, ou workflow enregistré, avant la première annonce d'un Worker | 503 (+ `Retry-After: 5`) | `CATALOG_UNAVAILABLE` |
 | Locale de `/api/v1/catalog/i18n/{locale}` autre que `en` ou `fr` | 422 | `VALIDATION_FAILED` (`path.locale`) |
@@ -152,8 +154,26 @@ Le run n'est visible et marqué `test` côté `GET /runs` qu'à réception d'un 
 - Dans `config`, seuls les inputs déclarés par le catalogue servi et non `secret` sont gardés. Un secret tapé dans un champ ordinaire (le texte d'un message, par exemple) ne peut pas être reconnu : il reste dans le fichier, et le client web invite à relire.
 - Les connexions nécessaires ne sont pas listées : elles se déduisent du `requires` de chaque type de node.
 - `needs_update` : 409, comme le test et l'activation. Sans catalogue : 503, les secrets ne pouvant pas être reconnus.
-- **Signature** (`TemplateSignature`, ADR 0012) : HMAC-SHA256 des octets exacts qui précèdent la ligne `signature`, toujours la dernière. Le fichier est donc envoyé et enregistré tel quel : le reformater le rend invalide. La vérification arrive avec l'import (T147, T148).
+- **Signature** (`TemplateSignature`, ADR 0012) : HMAC-SHA256 des octets exacts qui précèdent la ligne `signature`, toujours la dernière. Le fichier est donc envoyé et enregistré tel quel : le reformater le rend invalide. La vérification se fait à l'import.
 - La clé vient de `TEMPLATE_SIGNING_KEY` (32 octets en base64, `openssl rand -base64 32`), une par environnement. Absente ou mal formée, le service refuse de démarrer.
+
+## Import d'un modèle
+
+`POST /api/v1/workflows/import?connections[github]=<id>` avec pour corps le fichier tel quel (`application/octet-stream`, 1 Mio au plus). `WorkflowImport`, dans l'ordre :
+
+1. Signature, comparée en temps constant, avec la clé courante puis `TEMPLATE_SIGNING_KEY_PREVIOUS`. Sinon **422** `TEMPLATE_SIGNATURE_INVALID`.
+2. `format` et `formatVersion`. Sinon **422** `TEMPLATE_VERSION_UNSUPPORTED`.
+3. Une connexion par service requis par les nodes. Sinon **422** `WORKFLOW_INVALID`, une erreur `CONNECTION_REQUIRED` par node, qui nomme le service.
+4. Les règles d'enregistrement habituelles, contre le catalogue servi.
+5. Le workflow est créé, **désactivé** (**201**). Tout refus ne crée rien.
+
+La signature prouve que le fichier vient de ce serveur et n'a pas changé, pas que son contenu est sûr : les règles de l'étape 4 restent obligatoires. Comme à la création, ce service ne connaît pas les connexions : il ne vérifie ni leur propriétaire ni leurs scopes (le client web ne propose que les bonnes, et le Worker ne reçoit un jeton que pour une connexion de `userId`).
+
+### Versions et clés
+
+- `formatVersion` augmente dès qu'un fichier de l'ancienne version ne peut plus être relu tel quel. L'export écrit la dernière ; l'import accepte la courante et la précédente, convertie avant validation. Seule la version 1 existe.
+- Un fichier sans signature est refusé.
+- `TEMPLATE_SIGNING_KEY` est propre à chaque environnement : un modèle ne s'importe que là où il a été exporté. Renouvellement : l'ancienne clé passe dans `TEMPLATE_SIGNING_KEY_PREVIOUS`, sauf si elle a fui.
 
 ## Catalogue
 

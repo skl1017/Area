@@ -12,6 +12,7 @@ import { RunCalendarLegend } from '@/components/ui-kit/run-calendar'
 import { TableSkeleton } from '@/components/ui-kit/skeletons'
 import { EMPTY_ROWS, useDataTable } from '@/components/ui-kit/use-data-table'
 import { createWorkflowColumns, WorkflowMobileCard } from '@/features/workflows/columns'
+import { ImportDialog } from '@/features/workflows/import-dialog'
 import { NoWorkflow } from '@/features/workflows/workflow-list-parts'
 import { type WorkflowDeletion, WorkflowModals } from '@/features/workflows/workflow-modals'
 import { WorkflowsHeader } from '@/features/workflows/workflows-header'
@@ -59,6 +60,9 @@ function WorkflowsPage() {
     [],
   )
   const closeDelete = useCallback(() => setDeletion((current) => ({ ...current, open: false })), [])
+  const [importing, setImporting] = useState(false)
+  const openImport = useCallback(() => setImporting(true), [])
+  const closeImport = useCallback(() => setImporting(false), [])
   const headingRef = useRef<HTMLHeadingElement>(null)
   const focusHeading = useCallback(() => headingRef.current?.focus(), [])
 
@@ -73,7 +77,7 @@ function WorkflowsPage() {
 
   return (
     <>
-      <WorkflowsHeader ref={headingRef} workflows={list.data?.items} />
+      <WorkflowsHeader ref={headingRef} workflows={list.data?.items} onImport={openImport} />
       {list.isError && (
         <div className="flex flex-col items-start gap-4">
           <FormAlert message={apiErrorMessage(t, list.error)} />
@@ -105,6 +109,7 @@ function WorkflowsPage() {
       )}
       {list.data && list.data.items.length > 0 && <RunCalendarLegend />}
       <WorkflowModals deletion={deletion} onClose={closeDelete} focusAfterDelete={focusHeading} />
+      <ImportDialog open={importing} onClose={closeImport} />
     </>
   )
 }

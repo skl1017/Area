@@ -264,6 +264,57 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
 
+  /api/v1/workflows/import:
+    post:
+      tags: [workflows]
+      operationId: importWorkflow
+      summary: Create a workflow from a template file
+      description: |
+        The body is the exported file, sent byte for byte: its signature is
+        checked before anything else. Then the usual save-time rules apply, with
+        the connections given in the query. The workflow is created disabled.
+        Any refusal creates nothing.
+      parameters:
+        - name: connections
+          in: query
+          style: deepObject
+          explode: true
+          description: |
+            The importer's connection for each service the nodes require:
+            `connections[github]=<connectionId>`.
+          schema:
+            type: object
+            additionalProperties: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary, maxLength: 1048576 }
+      responses:
+        '201':
+          description: Workflow created, disabled.
+          headers:
+            Location:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workflow' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422':
+          description: |
+            Nothing was created. `code` is one of:
+
+            | `code` | cause |
+            |---|---|
+            | `TEMPLATE_SIGNATURE_INVALID` | the file was modified, or was not exported by this server |
+            | `TEMPLATE_VERSION_UNSUPPORTED` | unknown `format` or `formatVersion` |
+            | `WORKFLOW_INVALID` | a connection is missing (`CONNECTION_REQUIRED`, one error per node, `location` `query.connections.<service>`), or a save-time rule fails |
+            | `VALIDATION_FAILED` | the file is too large, or a connection id is not a UUID |
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '503': { $ref: '#/components/responses/CatalogUnavailable' }
+
   /api/v1/workflows/{workflowId}/export:
     parameters:
       - $ref: '#/components/parameters/WorkflowId'

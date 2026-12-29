@@ -61,6 +61,24 @@ class ApiProblem < StandardError
     )
   end
 
+  def self.template_signature_invalid
+    new(
+      status: 422,
+      code: "TEMPLATE_SIGNATURE_INVALID",
+      title: "Template signature is invalid",
+      detail: "The file was modified, or was not exported by this server."
+    )
+  end
+
+  def self.template_version_unsupported
+    new(
+      status: 422,
+      code: "TEMPLATE_VERSION_UNSUPPORTED",
+      title: "Template version is not supported",
+      detail: "Export the template again from the workflow."
+    )
+  end
+
   def self.workflow_invalid(errors)
     new(
       status: 422,

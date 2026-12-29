@@ -347,6 +347,76 @@ describe('workflow actions', () => {
     log.mockRestore()
   })
 
+  const TEMPLATE = JSON.stringify({ trigger: { type: 'github.create_issue' }, nodes: [] })
+  const ACCOUNT = '0193a6c4-0000-7000-8000-00000000000c'
+
+  function importCatalog(): Catalog {
+    const catalog = structuredClone(CATALOG)
+    const [github] = catalog.services
+    const [node] = github?.nodes ?? []
+    if (node) {
+      node.type = 'github.create_issue'
+      node.requires = { connection: 'github', scopes: [] }
+    }
+    return catalog
+  }
+
+  async function chooseTemplate() {
+    await renderApp('/workflows')
+    await userEvent.click(await screen.findByRole('button', { name: 'Import' }))
+    await userEvent.upload(
+      await screen.findByLabelText('Template file'),
+      new File([TEMPLATE], 'issues.area.json', { type: 'application/json' }),
+    )
+  }
+
+  it('imports a file unchanged with the importer account, and shows a refusal', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    let sent = ''
+    let query = ''
+    mockWorkflows([summary()], {
+      'GET /api/v1/catalog': () => json(importCatalog()),
+      'GET /api/v1/connections': () =>
+        json({
+          items: [
+            {
+              id: ACCOUNT,
+              service: 'github',
+              accountLabel: 'octocat',
+              status: 'active',
+              scopes: [],
+              createdAt: '2026-12-10T12:00:00Z',
+            },
+          ],
+        }),
+      'POST /api/v1/workflows/import': async (request) => {
+        sent = await request.text()
+        query = decodeURIComponent(new URL(request.url).search)
+        return problem(422, 'TEMPLATE_SIGNATURE_INVALID')
+      },
+    })
+    await chooseTemplate()
+
+    expect(await screen.findByLabelText('github account')).toHaveValue(ACCOUNT)
+    await userEvent.click(screen.getByRole('button', { name: 'Import workflow' }))
+
+    expect(await screen.findByText(/This file was modified/)).toBeInTheDocument()
+    expect(sent).toBe(TEMPLATE)
+    expect(query).toBe(`?connections[github]=${ACCOUNT}`)
+    log.mockRestore()
+  })
+
+  it('names the missing account and does not import', async () => {
+    mockWorkflows([summary()], {
+      'GET /api/v1/catalog': () => json(importCatalog()),
+      'GET /api/v1/connections': () => json({ items: [] }),
+    })
+    await chooseTemplate()
+
+    expect(await screen.findByText(/No usable github account/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import workflow' })).toBeDisabled()
+  })
+
   it('deletes a workflow only once confirmed', async () => {
     const { state, requests } = mockWorkflows([summary()], {
       [`DELETE /api/v1/workflows/${ISSUES}`]: () => {

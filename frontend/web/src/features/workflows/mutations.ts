@@ -9,6 +9,7 @@ import {
   disableWorkflow,
   enableWorkflow,
   exportWorkflow,
+  importWorkflow,
   testWorkflow,
   workflowKeys,
 } from '@/api/workflows'
@@ -103,6 +104,30 @@ export function useExportWorkflow() {
     onError: (error, { workflowId }) => {
       console.error('Failed to export the workflow', error)
       return onActionError(error, workflowId)
+    },
+  })
+}
+
+// The imported workflow is disabled: the toast leads to it. The dialog shows
+// the error.
+export function useImportWorkflow() {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+
+  return useMutation({
+    mutationFn: importWorkflow,
+    onSuccess: ({ id: workflowId, name }) => {
+      toast.success(t('workflows.toast.imported', { name }), {
+        action: {
+          label: t('workflows.actions.openEditor'),
+          onClick: () => void navigate({ to: '/workflows/$workflowId', params: { workflowId } }),
+        },
+      })
+      return queryClient.invalidateQueries({ queryKey: workflowKeys.all })
+    },
+    onError: (error) => {
+      console.error('Failed to import the workflow', error)
     },
   })
 }
