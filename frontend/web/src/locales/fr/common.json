@@ -35,7 +35,8 @@
       "starts": "Lance un workflow quand",
       "does": "Peut",
       "checks": "Vérifie",
-      "connect": "Connecter {{name}}"
+      "connect": "Connecter",
+      "connectLabel": "Connecter {{name}}"
     }
   },
   "notFound": {

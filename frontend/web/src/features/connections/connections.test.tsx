@@ -60,13 +60,58 @@ describe('connections page', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
   })
 
-  it('offers a button for each OAuth2 service of the catalog only', async () => {
+  it('shows an empty state and lists OAuth2 services in the add dialog only', async () => {
     mockApi({ ...catalog(['oauth2', 'none', 'magic']), ...connections() })
     await renderApp('/connections')
 
-    expect(await screen.findByRole('button', { name: 'Connecter github' })).toBeEnabled()
-    expect(screen.queryByText('core')).not.toBeInTheDocument()
-    expect(screen.queryByText('service2')).not.toBeInTheDocument()
+    expect(await screen.findByText('Aucun compte connecté pour le moment.')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'github', level: 2 })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Ajouter une connexion' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('button', { name: 'Connecter github' })).toBeEnabled()
+    expect(within(dialog).queryByText('core')).not.toBeInTheDocument()
+    expect(within(dialog).queryByText('service2')).not.toBeInTheDocument()
+  })
+
+  it('connects a catalog service from the logged-in Services page', async () => {
+    const requests = mockApi({
+      ...catalog(['oauth2']),
+      ...connections(),
+      'GET /api/v1/auth/me': () => json({ id: '0190', email: 'ada@example.com' }),
+      'GET /api/v1/catalog/i18n/fr': () => json({ 'services.github.name': 'GitHub' }),
+      'POST /api/v1/connections/github/authorize': () => json({ authorizationUrl: PROVIDER_URL }),
+    })
+    await renderApp('/')
+
+    await userEvent.click(await screen.findByRole('link', { name: 'Connecter GitHub' }))
+
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(PROVIDER_URL))
+    expect(requests.some((r) => r.path === '/api/v1/connections/github/authorize')).toBe(true)
+  })
+
+  it('starts connecting the service named in the URL, then drops the param', async () => {
+    const requests = mockApi({
+      ...catalog(['oauth2']),
+      ...connections(),
+      'POST /api/v1/connections/github/authorize': () => json({ authorizationUrl: PROVIDER_URL }),
+    })
+    const { router } = await renderApp('/connections?service=github')
+
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(PROVIDER_URL))
+    expect(requests.some((r) => r.path === '/api/v1/connections/github/authorize')).toBe(true)
+    expect(router.state.location.search).toEqual({})
+  })
+
+  it('ignores a service id that the catalog cannot connect', async () => {
+    const requests = mockApi({
+      ...catalog(['oauth2']),
+      ...connections(),
+    })
+    const { router } = await renderApp('/connections?service=unknown')
+
+    expect(await screen.findByText('Aucun compte connecté pour le moment.')).toBeInTheDocument()
+    expect(requests.some((r) => r.path.includes('/authorize'))).toBe(false)
+    await waitFor(() => expect(router.state.location.search).toEqual({}))
   })
 
   it('asks the connector for the provider URL, then goes there', async () => {
@@ -77,7 +122,10 @@ describe('connections page', () => {
     })
     await renderApp('/connections')
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Connecter github' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Ajouter une connexion' }))
+    await userEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Connecter github' }),
+    )
 
     await waitFor(() => expect(assign).toHaveBeenCalledWith(PROVIDER_URL))
     const call = requests.find((r) => r.path === '/api/v1/connections/github/authorize')
@@ -93,9 +141,12 @@ describe('connections page', () => {
     })
     await renderApp('/connections')
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Connecter github' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Ajouter une connexion' }))
+    await userEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Connecter github' }),
+    )
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/pas encore configuré/)
+    expect(await screen.findByText(/pas encore configuré/)).toBeInTheDocument()
     expect(assign).not.toHaveBeenCalled()
   })
 
@@ -154,12 +205,11 @@ describe('connections page', () => {
     const dialog = await screen.findByRole('alertdialog')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Déconnecter' }))
 
-    expect(await screen.findByRole('button', { name: 'Connecter github' })).toBeInTheDocument()
+    expect(await screen.findByText('Aucun compte connecté pour le moment.')).toBeInTheDocument()
     expect(await screen.findByText('Compte déconnecté.')).toBeInTheDocument()
     expect(screen.queryByText('octocat')).not.toBeInTheDocument()
-    // The account and its button are gone: the focus goes to the service card.
     await waitFor(() =>
-      expect(screen.getByRole('heading', { name: 'github', level: 2 })).toHaveFocus(),
+      expect(screen.getByRole('button', { name: 'Ajouter une connexion' })).toHaveFocus(),
     )
   })
 
