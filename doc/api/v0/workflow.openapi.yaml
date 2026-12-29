@@ -272,7 +272,8 @@ paths:
       operationId: exportWorkflow
       summary: Export the latest version as a shareable template
       description: |
-        The body is the template file: save it as is. It holds no credential: no
+        The body is the template file: save it as is, byte for byte, or its
+        `signature` no longer matches. It holds no credential: no
         `connectionId`, no id of the workflow or its owner, and no value of an
         input the catalog marks `secret`. Values typed in the other inputs are kept.
       responses:
@@ -716,7 +717,7 @@ components:
     WorkflowTemplate:
       type: object
       additionalProperties: false
-      required: [format, formatVersion, name, trigger, nodes, edges]
+      required: [format, formatVersion, name, trigger, nodes, edges, signature]
       description: |
         A workflow to share. The connections it needs are not listed: they are
         the `requires` of its node types in the catalog.
@@ -731,6 +732,13 @@ components:
         edges:
           type: array
           items: { $ref: '#/components/schemas/Edge' }
+        signature:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          description: |
+            HMAC-SHA256, in hexadecimal, of the exact bytes of the file before
+            the line of this field, which is always the last one. Only the
+            environment that exported the file can check it.
 
     WorkflowSummary:
       type: object
