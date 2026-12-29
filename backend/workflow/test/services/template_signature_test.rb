@@ -49,6 +49,25 @@ class TemplateSignatureTest < ActiveSupport::TestCase
     end
   end
 
+  test "verifies the file it signed and gives back the document" do
+    assert_equal TEMPLATE, TemplateSignature.verify!(TemplateSignature.sign(TEMPLATE).b)
+  end
+
+  test "the previous key is accepted on verification" do
+    old = with_key(Base64.strict_encode64("a" * 32)) { TemplateSignature.sign(TEMPLATE) }
+
+    with_key(Base64.strict_encode64("b" * 32)) do
+      assert_raises(ApiProblem) { TemplateSignature.verify!(old) }
+      begin
+        ENV["TEMPLATE_SIGNING_KEY_PREVIOUS"] = Base64.strict_encode64("a" * 32)
+        assert_equal TEMPLATE, TemplateSignature.verify!(old)
+        assert_not_equal old, TemplateSignature.sign(TEMPLATE)
+      ensure
+        ENV.delete("TEMPLATE_SIGNING_KEY_PREVIOUS")
+      end
+    end
+  end
+
   test "refuses a key that is not 32 bytes of base64" do
     [ "", "not base64!", Base64.strict_encode64("short") ].each do |value|
       with_key(value) { assert_raises(TemplateSignature::InvalidKey) { TemplateSignature.key } }

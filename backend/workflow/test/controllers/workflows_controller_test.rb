@@ -86,6 +86,103 @@ class WorkflowsControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  def export_file(payload = sample_payload)
+    post_workflow(payload)
+    get "/api/v1/workflows/#{JSON.parse(response.body)["id"]}/export", headers: auth_headers(sub: USER_A)
+    response.body.b
+  end
+
+  # The importer's own connections, by service.
+  def importer_connections
+    { "github" => "0193a6c4-9999-7000-8000-000000000001", "discord" => "0193a6c4-9999-7000-8000-000000000002" }
+  end
+
+  def import_file(file, connections: importer_connections, user: USER_B)
+    post "/api/v1/workflows/import?#{{ connections: connections }.to_query}",
+         params: file,
+         headers: auth_headers(sub: user).merge("Content-Type" => "application/octet-stream")
+  end
+
+  def assert_import_refused(code)
+    assert_response :unprocessable_entity
+    assert_equal "application/problem+json", response.media_type
+    assert_equal code, JSON.parse(response.body)["code"]
+    assert_equal 0, Workflow.owned_by(USER_B).count
+  end
+
+  test "another user imports an exported file with their own connections, disabled" do
+    import_file(export_file)
+
+    assert_response :created
+    assert_response_schema_confirm(201)
+    body = JSON.parse(response.body)
+    assert_equal "Critical issue", body["name"]
+    assert_equal false, body["enabled"]
+    assert_equal importer_connections["github"], body["trigger"]["connectionId"]
+    assert_equal importer_connections["discord"], body["nodes"][0]["connectionId"]
+    assert_equal "/api/v1/workflows/#{body["id"]}", response.headers["Location"]
+    assert_equal USER_B, Workflow.find(body["id"]).user_id
+  end
+
+  test "a file with non ASCII text survives the round trip" do
+    payload = sample_payload.merge("name" => "Été → 日報")
+    import_file(export_file(payload))
+
+    assert_response :created
+    assert_equal "Été → 日報", JSON.parse(response.body)["name"]
+  end
+
+  test "any changed byte is refused and nothing is created" do
+    file = export_file
+    # In the content, in the signature and in the closing brace.
+    [ file.index("acme"), file.index("signature") + 15, file.bytesize - 1 ].each do |offset|
+      tampered = file.dup
+      tampered.setbyte(offset, tampered.getbyte(offset) ^ 1)
+      import_file(tampered)
+      assert_import_refused("TEMPLATE_SIGNATURE_INVALID")
+    end
+    [ "#{file}\n", " #{file}", file.delete_suffix("}"), "", "not a template", JSON.generate(JSON.parse(file)) ].each do |other|
+      import_file(other)
+      assert_import_refused("TEMPLATE_SIGNATURE_INVALID")
+    end
+  end
+
+  test "a signed file of another format version is refused" do
+    document = JSON.parse(export_file).except("signature")
+    [ document.merge("formatVersion" => 2), document.merge("format" => "other") ].each do |unsupported|
+      import_file(TemplateSignature.sign(unsupported))
+      assert_import_refused("TEMPLATE_VERSION_UNSUPPORTED")
+    end
+  end
+
+  test "a missing connection is named and nothing is created" do
+    import_file(export_file, connections: importer_connections.except("discord"))
+
+    assert_import_refused("WORKFLOW_INVALID")
+    assert_equal(
+      [ { "location" => "query.connections.discord", "code" => "CONNECTION_REQUIRED",
+          "message" => "discord.send_message needs a discord connection", "nodeId" => "node_1" } ],
+      JSON.parse(response.body)["errors"]
+    )
+  end
+
+  test "a signed file still goes through the save-time rules" do
+    document = JSON.parse(export_file).except("signature")
+    document["nodes"][0]["config"] = {}
+    import_file(TemplateSignature.sign(document))
+
+    assert_import_refused("WORKFLOW_INVALID")
+  end
+
+  test "import refuses a connection that is not a uuid, and requires authentication" do
+    file = export_file
+    import_file(file, connections: importer_connections.merge("github" => "nope"))
+    assert_import_refused("VALIDATION_FAILED")
+
+    post "/api/v1/workflows/import", params: file, headers: { "Content-Type" => "application/octet-stream" }
+    assert_response :unauthorized
+  end
+
   test "invalid schema returns 422" do
     post "/api/v1/workflows",
          params: { name: "" }.to_json,
