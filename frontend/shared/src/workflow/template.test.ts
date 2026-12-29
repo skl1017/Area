@@ -70,8 +70,12 @@ describe('validateTemplate', () => {
       objects: new Map([['trigger', []]]),
     }
 
-    expect(validateTemplate('{{ trigger.labels[0] }}', withArray)?.code).toBe('TEMPLATE_UNKNOWN_KEY')
-    expect(validateTemplate('{{ trigger.title[0] }}', withString)?.code).toBe('TEMPLATE_UNKNOWN_KEY')
+    expect(validateTemplate('{{ trigger.labels[0] }}', withArray)?.code).toBe(
+      'TEMPLATE_UNKNOWN_KEY',
+    )
+    expect(validateTemplate('{{ trigger.title[0] }}', withString)?.code).toBe(
+      'TEMPLATE_UNKNOWN_KEY',
+    )
   })
 
   it('never resolves prototype keys of the scope', () => {
