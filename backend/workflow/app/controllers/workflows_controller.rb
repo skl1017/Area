@@ -88,9 +88,9 @@ class WorkflowsController < ApplicationController
     render json: result, status: :accepted
   end
 
-  # Indented: the file is meant to be read, and saved by clients as is.
+  # Clients save these exact bytes: the signature covers them.
   def export
-    render json: JSON.pretty_generate(WorkflowTemplate.export(find_owned_workflow!))
+    render json: TemplateSignature.sign(WorkflowTemplate.export(find_owned_workflow!))
   end
 
   private
