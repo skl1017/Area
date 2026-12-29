@@ -24,6 +24,8 @@
     "PROVIDER_UNAVAILABLE": "The provider cannot be reached. Try again later.",
     "REDIRECT_URI_NOT_ALLOWED": "The server does not allow this return address.",
     "SERVICE_NOT_FOUND": "This service is not configured on the server yet.",
+    "TEMPLATE_SIGNATURE_INVALID": "This file was modified or does not come from this server. Nothing was created.",
+    "TEMPLATE_VERSION_UNSUPPORTED": "This template format is not supported. Export the workflow again. Nothing was created.",
     "TOO_MANY_ATTEMPTS": "Too many attempts. Try again in a moment.",
     "TOO_MANY_ATTEMPTS_WAIT_one": "Too many attempts. Try again in {{count}} second.",
     "TOO_MANY_ATTEMPTS_WAIT_other": "Too many attempts. Try again in {{count}} seconds.",

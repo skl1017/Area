@@ -91,6 +91,29 @@ export function exportWorkflow(api: ApiClients, workflowId: string): Promise<Blo
   )
 }
 
+export type ImportWorkflow = {
+  // The exported file, sent byte for byte: its signature covers every byte.
+  file: Blob
+  // The importer's connection for each service the file needs.
+  connections: Record<string, string>
+}
+
+// Creates a disabled workflow, or nothing at all.
+export function importWorkflow(
+  api: ApiClients,
+  { file, connections }: ImportWorkflow,
+): Promise<Workflow> {
+  return send(() =>
+    api.workflow.POST('/api/v1/workflows/import', {
+      params: { query: { connections } },
+      // The generated type of a binary body is `string`.
+      body: file as unknown as string,
+      bodySerializer: (body) => body,
+      headers: { 'Content-Type': 'application/octet-stream' },
+    }),
+  )
+}
+
 export type TestWorkflow = { workflowId: string; triggerData?: TestInput['triggerData'] }
 
 // Queues a test run of the latest version and answers before it starts:
