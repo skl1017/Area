@@ -30,4 +30,30 @@ class TemplateReferenceTest < ActiveSupport::TestCase
   test "parse lists every reference" do
     assert_equal [ %w[trigger title], %w[node_1 a.b] ], TemplateReference.parse("{{trigger.title}} {{ node_1.a.b }}")
   end
+
+  test "array index under object output is allowed at save" do
+    ancestors = [ "trigger" ]
+    declared = { "trigger" => [ "body" ] }
+    objects = { "trigger" => [ "body" ] }
+
+    assert_nil TemplateReference.validate("{{ trigger.body.labels[0] }}", ancestors, declared, objects)
+  end
+
+  test "array index under array output is refused at save" do
+    ancestors = [ "trigger" ]
+    declared = { "trigger" => [ "labels" ] }
+    objects = { "trigger" => [] }
+
+    assert_equal TemplateReference::UNDECLARED_KEY,
+      TemplateReference.validate("{{ trigger.labels[0] }}", ancestors, declared, objects)&.code
+  end
+
+  test "array index under string output is refused at save" do
+    ancestors = [ "trigger" ]
+    declared = { "trigger" => [ "title" ] }
+    objects = { "trigger" => [] }
+
+    assert_equal TemplateReference::UNDECLARED_KEY,
+      TemplateReference.validate("{{ trigger.title[0] }}", ancestors, declared, objects)&.code
+  end
 end

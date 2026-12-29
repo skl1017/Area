@@ -1,6 +1,6 @@
 // Package template resolves the {{ nodeId.key }} references of node inputs.
 //
-// Only node.key(.key)* is accepted between {{ and }}: anything else is a
+// Only node.key(.key|[index])* is accepted between {{ and }}: anything else is a
 // SYNTAX error, and nothing is ever evaluated. "{{" is therefore reserved in
 // templatable inputs: it has no escape. testdata/cases.json defines these
 // rules; workflow-service, which validates at save, must replay it too.
@@ -38,12 +38,14 @@ type part struct {
 }
 
 const ident = `[A-Za-z_][A-Za-z0-9_]*`
+const index = `(?:0|[1-9][0-9]*)`
+const pathTail = `(?:\.(?:` + ident + `)|\[` + index + `\])`
 
 // space is spelled out rather than \s, whose meaning differs between regexp
 // engines (JavaScript also matches Unicode spaces such as U+00A0).
 const space = `[ \t\r\n]*`
 
-var refRe = regexp.MustCompile(`^` + space + `(` + ident + `)\.(` + ident + `(?:\.` + ident + `)*)` + space + `$`)
+var refRe = regexp.MustCompile(`^` + space + `(` + ident + `)\.(` + ident + pathTail + `*)` + space + `$`)
 
 func parse(s string) ([]part, error) {
 	var parts []part
@@ -222,19 +224,79 @@ func fail(code, detail string) *sharednode.NodeError {
 // returned as a copy; a typed nil counts as absent, like null.
 func lookup(scope map[string]any, r ref) (any, bool) {
 	var cur any = scope
-	for k := range strings.SplitSeq(r.String(), ".") {
-		m, ok := cur.(map[string]any)
-		if !ok {
-			if m, ok = canon(cur).(map[string]any); !ok {
-				return nil, false
-			}
+	for _, s := range pathSteps(r.String()) {
+		var ok bool
+		if s.index {
+			cur, ok = indexStep(cur, s.n)
+		} else {
+			cur, ok = keyStep(cur, s.key)
 		}
-		if cur, ok = m[k]; !ok {
+		if !ok {
 			return nil, false
 		}
 	}
 	cur = canon(cur)
 	return cur, cur != nil
+}
+
+type pathStep struct {
+	key   string
+	n     int
+	index bool
+}
+
+// pathSteps splits a validated reference into keys and bracket indices.
+// "trigger.fields[0].value" becomes trigger, fields, [0], value.
+func pathSteps(path string) []pathStep {
+	var steps []pathStep
+	for i := 0; i < len(path); {
+		switch path[i] {
+		case '.':
+			i++
+		case '[':
+			j := strings.IndexByte(path[i:], ']')
+			n, _ := strconv.Atoi(path[i+1 : i+j])
+			steps = append(steps, pathStep{n: n, index: true})
+			i += j + 1
+		default:
+			j := i
+			for j < len(path) && path[j] != '.' && path[j] != '[' {
+				j++
+			}
+			steps = append(steps, pathStep{key: path[i:j]})
+			i = j
+		}
+	}
+	return steps
+}
+
+func keyStep(cur any, k string) (any, bool) {
+	if m, ok := cur.(map[string]any); ok {
+		v, found := m[k]
+		return v, found
+	}
+	if m, ok := canon(cur).(map[string]any); ok {
+		v, found := m[k]
+		return v, found
+	}
+	return nil, false
+}
+
+func indexStep(cur any, n int) (any, bool) {
+	if a, ok := cur.([]any); ok {
+		return indexOf(a, n)
+	}
+	if a, ok := canon(cur).([]any); ok {
+		return indexOf(a, n)
+	}
+	return nil, false
+}
+
+func indexOf(a []any, n int) (any, bool) {
+	if n < 0 || n >= len(a) {
+		return nil, false
+	}
+	return a[n], true
 }
 
 // canon returns a deep copy of v made only of the values JSON decodes to

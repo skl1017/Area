@@ -1,13 +1,15 @@
 // The {{ nodeId.key }} references of templatable inputs. A port of
 // TemplateReference (workflow-service) and of template.Validate (Worker):
-// only `node.key(.key)*` is accepted between {{ and }}, and nothing is ever
+// only `node.key(.key|[index])*` is accepted between {{ and }}, and nothing is ever
 // evaluated. "{{" is reserved in templatable inputs: it has no escape.
 // All three replay backend/shared-node/template/testdata/cases.json.
 
 const IDENT = '[A-Za-z_][A-Za-z0-9_]*'
+const INDEX = '(?:0|[1-9][0-9]*)'
+const PATH_TAIL = `(?:\\.${IDENT}|\\[${INDEX}\\])`
 // Spelled out as in Go and Ruby: \s would also match Unicode spaces.
 const SPACE = '[ \\t\\r\\n]*'
-const REFERENCE = new RegExp(`^${SPACE}(${IDENT})\\.(${IDENT}(?:\\.${IDENT})*)${SPACE}$`)
+const REFERENCE = new RegExp(`^${SPACE}(${IDENT})\\.(${IDENT}${PATH_TAIL}*)${SPACE}$`)
 const KEY = new RegExp(`^${IDENT}$`)
 // The start of a reference, whether or not the rest of the template parses.
 const REFERENCE_HEAD = new RegExp(`\\{\\{${SPACE}(${IDENT})\\.`, 'g')
@@ -93,8 +95,9 @@ export function validateTemplate(template: string, scope: TemplateScope): Templa
     const { nodeId, path } = part.reference
     if (!scope.ancestors.has(nodeId)) return { code: 'TEMPLATE_NOT_ANCESTOR', detail: nodeId }
     if (scope.declared.get(nodeId)?.includes(path)) continue
-    const dot = path.indexOf('.')
-    if (dot > 0 && scope.objects.get(nodeId)?.includes(path.slice(0, dot))) continue
+    const cut = path.search(/[.[]/)
+
+    if (cut > 0 && scope.objects.get(nodeId)?.includes(path.slice(0, cut))) continue
     return { code: 'TEMPLATE_UNKNOWN_KEY', detail: `${nodeId}.${path}` }
   }
   return null

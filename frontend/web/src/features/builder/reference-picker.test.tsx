@@ -127,7 +127,18 @@ function connection(): Connection {
   }
 }
 
-function serve() {
+type SampleFixture = { event: string; body: unknown; receivedAt: string }
+
+const DEFAULT_SAMPLES: SampleFixture[] = [
+  {
+    event: 'ping',
+    body: { issue: { title: 'Hello webhook' } },
+    receivedAt: '2026-12-20T10:00:00.000Z',
+  },
+]
+
+function serve(options: { samples?: SampleFixture[] } = {}) {
+  const samples = options.samples ?? DEFAULT_SAMPLES
   return mockApi({
     'GET /api/v1/catalog': () => json(CATALOG),
     'GET /api/v1/catalog/i18n/en': () => json(LABELS),
@@ -148,16 +159,7 @@ function serve() {
         ],
         nextCursor: null,
       }),
-    [`GET /api/v1/webhooks/${WEBHOOK_ID}/samples`]: () =>
-      json({
-        items: [
-          {
-            event: 'ping',
-            body: { issue: { title: 'Hello webhook' } },
-            receivedAt: '2026-12-20T10:00:00.000Z',
-          },
-        ],
-      }),
+    [`GET /api/v1/webhooks/${WEBHOOK_ID}/samples`]: () => json({ items: samples }),
   })
 }
 
@@ -200,5 +202,35 @@ describe('reference picker webhook samples', () => {
     await u.click(within(listbox).getByRole('option', { name: /body\.issue\.title/ }))
 
     await waitFor(() => expect(field).toHaveValue('{{ trigger.body.issue.title }}'))
+  })
+
+  it('inserts an indexed array path from webhook samples', async () => {
+    serve({
+      samples: [
+        {
+          event: 'form.submit',
+          body: { fields: [{ value: 'rayan@example.com' }] },
+          receivedAt: '2026-12-20T10:00:00.000Z',
+        },
+      ],
+    })
+    const u = userEvent.setup()
+    await renderApp(`/workflows/${WORKFLOW_ID}`)
+
+    await u.click(screen.getByRole('button', { name: 'Edit Send message (node_1)' }))
+    const field = screen.getByLabelText('Message (required)')
+    await u.click(
+      screen.getByRole('button', { name: 'Insert a value from an earlier step into “Message”' }),
+    )
+
+    const listbox = await screen.findByRole('listbox')
+    await waitFor(() =>
+      expect(
+        within(listbox).getByRole('option', { name: /body\.fields\[0\]\.value/ }),
+      ).toBeInTheDocument(),
+    )
+    await u.click(within(listbox).getByRole('option', { name: /body\.fields\[0\]\.value/ }))
+
+    await waitFor(() => expect(field).toHaveValue('{{ trigger.body.fields[0].value }}'))
   })
 })

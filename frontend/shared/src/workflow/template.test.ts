@@ -47,6 +47,33 @@ describe('validateTemplate', () => {
     )
   })
 
+  it('accepts array index below an object output', () => {
+    const scope: TemplateScope = {
+      ancestors: new Set(['trigger']),
+      declared: new Map([['trigger', ['body']]]),
+      objects: new Map([['trigger', ['body']]]),
+    }
+
+    expect(validateTemplate('{{ trigger.body.labels[0] }}', scope)).toBeNull()
+    expect(validateTemplate('{{ trigger.body[0] }}', scope)).toBeNull()
+  })
+
+  it('refuses array index below array or string outputs', () => {
+    const withArray: TemplateScope = {
+      ancestors: new Set(['trigger']),
+      declared: new Map([['trigger', ['labels']]]),
+      objects: new Map([['trigger', []]]),
+    }
+    const withString: TemplateScope = {
+      ancestors: new Set(['trigger']),
+      declared: new Map([['trigger', ['title']]]),
+      objects: new Map([['trigger', []]]),
+    }
+
+    expect(validateTemplate('{{ trigger.labels[0] }}', withArray)?.code).toBe('TEMPLATE_UNKNOWN_KEY')
+    expect(validateTemplate('{{ trigger.title[0] }}', withString)?.code).toBe('TEMPLATE_UNKNOWN_KEY')
+  })
+
   it('never resolves prototype keys of the scope', () => {
     const empty: TemplateScope = { ancestors: new Set(), declared: new Map(), objects: new Map() }
 

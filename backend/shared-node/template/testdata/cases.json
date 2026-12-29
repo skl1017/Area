@@ -15,6 +15,20 @@
       "mentions": [
         "<@123>",
         "a&b"
+      ],
+      "items": [
+        {
+          "name": "first"
+        },
+        null,
+        {
+          "name": "third"
+        }
+      ],
+      "nested": [
+        [
+          "inner"
+        ]
       ]
     },
     "node_1": {
@@ -35,7 +49,15 @@
       "big",
       "ratio",
       "__proto__",
-      "mentions"
+      "mentions",
+      "labels[0]",
+      "labels[1]",
+      "labels[9]",
+      "items[0].name",
+      "items[1]",
+      "items[2].name",
+      "nested[0][0]",
+      "title[0]"
     ],
     "node_1": [
       "status",
@@ -209,6 +231,84 @@
     {
       "name": "unicode space refused",
       "template": "{{ trigger.title }}",
+      "required": true,
+      "error": "SYNTAX"
+    },
+    {
+      "name": "array scalar element by index",
+      "template": "{{ trigger.labels[0] }}",
+      "required": true,
+      "expect": "critical"
+    },
+    {
+      "name": "array object field by index",
+      "template": "{{ trigger.items[0].name }}",
+      "required": true,
+      "expect": "first"
+    },
+    {
+      "name": "array index in string substitution",
+      "template": "label={{ trigger.labels[1] }}",
+      "required": true,
+      "expect": "label=bug"
+    },
+    {
+      "name": "nested array by index",
+      "template": "{{ trigger.nested[0][0] }}",
+      "required": true,
+      "expect": "inner"
+    },
+    {
+      "name": "array index out of bounds, required",
+      "template": "{{ trigger.labels[9] }}",
+      "required": true,
+      "error": "MISSING_VALUE"
+    },
+    {
+      "name": "array index out of bounds, optional",
+      "template": "x={{ trigger.labels[9] }}",
+      "required": false,
+      "expect": "x="
+    },
+    {
+      "name": "null array element is missing, required",
+      "template": "{{ trigger.items[1] }}",
+      "required": true,
+      "error": "MISSING_VALUE"
+    },
+    {
+      "name": "index on scalar is missing",
+      "template": "{{ trigger.title[0] }}",
+      "required": true,
+      "error": "MISSING_VALUE"
+    },
+    {
+      "name": "negative index refused",
+      "template": "{{ trigger.labels[-1] }}",
+      "required": true,
+      "error": "SYNTAX"
+    },
+    {
+      "name": "leading zero index refused",
+      "template": "{{ trigger.labels[01] }}",
+      "required": true,
+      "error": "SYNTAX"
+    },
+    {
+      "name": "dotted index refused",
+      "template": "{{ trigger.labels.0 }}",
+      "required": true,
+      "error": "SYNTAX"
+    },
+    {
+      "name": "index suffix on segment refused",
+      "template": "{{ trigger.labels[1a] }}",
+      "required": true,
+      "error": "SYNTAX"
+    },
+    {
+      "name": "index as output key refused",
+      "template": "{{ trigger[0] }}",
       "required": true,
       "error": "SYNTAX"
     }
