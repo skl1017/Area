@@ -4,11 +4,11 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use rand::{RngCore, rngs::OsRng};
 use reqwest::{
     Client,
-    header::{ACCEPT, AUTHORIZATION, USER_AGENT},
+    header::{ACCEPT, USER_AGENT},
 };
 use sea_orm::{DatabaseConnection, DatabaseTransaction, TransactionTrait};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
@@ -25,6 +25,7 @@ const STATE_TTL: Duration = Duration::from_secs(600);
 // produces a handled error. A refresh still survives that timeout: it runs in
 // its own task (see `usable_tokens`).
 const PROVIDER_TIMEOUT: Duration = Duration::from_secs(8);
+const ACCOUNT_LABEL_TIMEOUT: Duration = Duration::from_secs(2);
 
 #[derive(Clone)]
 pub struct OAuth2Service {
@@ -325,18 +326,29 @@ impl OAuth2Service {
     }
 
     async fn resolve_account_label(&self, service_id: &str, access_token: &str) -> Option<String> {
-        if service_id != "github" {
-            return None;
-        }
-        #[derive(Deserialize)]
-        struct GitHubUser {
-            login: String,
-        }
-        let response = self
-            .http
-            .get("https://api.github.com/user")
-            .header(AUTHORIZATION, format!("Bearer {access_token}"))
-            .header(ACCEPT, "application/vnd.github+json")
+        let (request, pointer) = match service_id {
+            "github" => (
+                self.http
+                    .get("https://api.github.com/user")
+                    .header(ACCEPT, "application/vnd.github+json"),
+                "/login",
+            ),
+            "linear" => (
+                self.http
+                    .post("https://api.linear.app/graphql")
+                    .json(&json!({ "query": "{ viewer { email } }" })),
+                "/data/viewer/email",
+            ),
+            "gmail" => (
+                self.http
+                    .get("https://gmail.googleapis.com/gmail/v1/users/me/profile"),
+                "/emailAddress",
+            ),
+            _ => return None,
+        };
+        let response = request
+            .timeout(ACCOUNT_LABEL_TIMEOUT)
+            .bearer_auth(access_token)
             .header(USER_AGENT, "AREA-connector")
             .send()
             .await
@@ -345,11 +357,13 @@ impl OAuth2Service {
             return None;
         }
         response
-            .json::<GitHubUser>()
+            .json::<Value>()
             .await
-            .ok()
-            .map(|user| user.login)
-            .filter(|login| !login.is_empty())
+            .ok()?
+            .pointer(pointer)?
+            .as_str()
+            .filter(|label| !label.is_empty())
+            .map(str::to_owned)
     }
 
     pub async fn refresh_access_token(
@@ -624,7 +638,10 @@ fn build_authorization_url(
         query.append_pair("redirect_uri", provider.redirect_uri.as_str());
         query.append_pair("state", state);
         if !provider.scopes.is_empty() {
-            query.append_pair("scope", &provider.scopes.join(" "));
+            query.append_pair("scope", &provider.scopes.join(&provider.scope_separator));
+        }
+        for (key, value) in &provider.authorization_params {
+            query.append_pair(key, value);
         }
         if let Some(verifier) = verifier {
             query.append_pair(
@@ -660,7 +677,124 @@ fn token_aad(user_id: Uuid, service_id: &str) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ScopeField, constant_time_eq, parse_scopes};
+    use std::{collections::HashMap, sync::Arc};
+
+    use axum::{Form, Json, Router, http::StatusCode, routing::post};
+    use reqwest::Client;
+    use sea_orm::DatabaseConnection;
+    use serde_json::{Value, json};
+    use url::Url;
+
+    use super::{
+        ClientAuthMethod, OAuth2Error, OAuth2ProviderConfig, OAuth2Service, ScopeField,
+        StoredConnection, TokenCipher, TokenSet, build_authorization_url, constant_time_eq,
+        parse_scopes,
+    };
+
+    fn provider(token_url: &str) -> OAuth2ProviderConfig {
+        OAuth2ProviderConfig {
+            service_id: "linear".into(),
+            client_id: "client".into(),
+            client_secret: Some("secret".into()),
+            authorization_url: Url::parse("https://linear.app/oauth/authorize").unwrap(),
+            token_url: Url::parse(token_url).unwrap(),
+            redirect_uri: Url::parse("http://localhost/callback").unwrap(),
+            scopes: vec!["read".into(), "write".into()],
+            scope_separator: ",".into(),
+            authorization_params: vec![("prompt".into(), "consent".into())],
+            pkce_enabled: true,
+            client_auth_method: ClientAuthMethod::ClientSecretPost,
+        }
+    }
+
+    fn stored() -> StoredConnection {
+        StoredConnection {
+            service_id: "linear".into(),
+            scopes: vec!["read".into()],
+            needs_refresh: true,
+            tokens: TokenSet {
+                access_token: "old-access".into(),
+                refresh_token: Some("old-refresh".into()),
+                token_type: "Bearer".into(),
+                expires_in: Some(0),
+                scopes: vec!["read".into()],
+            },
+        }
+    }
+
+    async fn refresh_with(status: StatusCode, body: Value) -> Result<TokenSet, OAuth2Error> {
+        let app = Router::new().route(
+            "/token",
+            post(
+                move |Form(form): Form<HashMap<String, String>>| async move {
+                    assert_eq!(form["grant_type"], "refresh_token");
+                    assert_eq!(form["refresh_token"], "old-refresh");
+                    assert_eq!(form["client_id"], "client");
+                    (status, Json(body))
+                },
+            ),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        let service = OAuth2Service {
+            db: DatabaseConnection::Disconnected,
+            http: Client::new(),
+            cipher: TokenCipher::new([0; 32]),
+            refresh_locks: Arc::default(),
+        };
+        service
+            .refresh_token_set(&provider(&format!("http://{address}/token")), &stored())
+            .await
+    }
+
+    #[test]
+    fn authorization_url_uses_separator_params_and_pkce() {
+        let url = Url::parse(&build_authorization_url(
+            &provider("https://api.linear.app/oauth/token"),
+            "state",
+            Some("verifier"),
+        ))
+        .unwrap();
+        let query: HashMap<_, _> = url.query_pairs().into_owned().collect();
+        assert_eq!(query["scope"], "read,write");
+        assert_eq!(query["prompt"], "consent");
+        assert_eq!(query["code_challenge_method"], "S256");
+        assert_eq!(query["state"], "state");
+    }
+
+    #[tokio::test]
+    async fn refresh_stores_rotated_refresh_token() {
+        let tokens = refresh_with(
+            StatusCode::OK,
+            json!({"access_token": "new-access", "token_type": "Bearer", "expires_in": 86399, "scope": "read write", "refresh_token": "new-refresh"}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(tokens.access_token, "new-access");
+        assert_eq!(tokens.refresh_token.as_deref(), Some("new-refresh"));
+        assert_eq!(tokens.scopes, ["read", "write"]);
+    }
+
+    #[tokio::test]
+    async fn refresh_keeps_refresh_token_when_not_rotated() {
+        let tokens = refresh_with(
+            StatusCode::OK,
+            json!({"access_token": "new-access", "token_type": "Bearer", "expires_in": 3599}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(tokens.refresh_token.as_deref(), Some("old-refresh"));
+        assert_eq!(tokens.scopes, ["read"]);
+    }
+
+    #[tokio::test]
+    async fn refresh_with_revoked_grant_requires_reauth() {
+        let error = refresh_with(StatusCode::BAD_REQUEST, json!({"error": "invalid_grant"}))
+            .await
+            .unwrap_err();
+        assert!(matches!(error, OAuth2Error::ReauthRequired));
+    }
 
     #[test]
     fn scopes_accept_spaces_and_commas() {
