@@ -1,16 +1,20 @@
 use axum::{
     Json, Router,
-    extract::{Path, Query, State, rejection::JsonRejection},
+    extract::{
+        Path, Query, State,
+        rejection::{JsonRejection, PathRejection},
+    },
     http::{
         HeaderMap, HeaderValue, StatusCode,
         header::{CONTENT_TYPE, COOKIE, SET_COOKIE},
     },
     response::{IntoResponse, Redirect, Response},
-    routing::{get, post},
+    routing::{delete, get, post},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use url::Url;
+use uuid::Uuid;
 
 use crate::{
     auth::JwtError,
@@ -25,6 +29,7 @@ const NONCE_COOKIE_MAX_AGE_SECS: u32 = 600;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/connections", get(list))
+        .route("/api/v1/connections/{connection_id}", delete(remove))
         .route("/api/v1/connections/{service}/authorize", post(authorize))
         .route("/api/v1/connections/{service}/callback", get(callback))
 }
@@ -76,6 +81,36 @@ async fn list(State(state): State<AppState>, headers: HeaderMap) -> Response {
         })
         .collect();
     Json(ConnectionList { items }).into_response()
+}
+
+async fn remove(
+    State(state): State<AppState>,
+    connection_id: Result<Path<Uuid>, PathRejection>,
+    headers: HeaderMap,
+) -> Response {
+    let authorization = headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok());
+    let user_id = match state.auth.user_id(authorization).await {
+        Ok(user_id) => user_id,
+        Err(JwtError::Invalid) => return problem(StatusCode::UNAUTHORIZED, "UNAUTHORIZED"),
+        Err(JwtError::Forbidden) => return problem(StatusCode::FORBIDDEN, "FORBIDDEN"),
+        Err(JwtError::Unavailable) => {
+            return problem(StatusCode::SERVICE_UNAVAILABLE, "AUTH_UNAVAILABLE");
+        }
+    };
+    let Path(connection_id) = match connection_id {
+        Ok(path) => path,
+        Err(_) => return problem(StatusCode::NOT_FOUND, "NOT_FOUND"),
+    };
+    match ConnectionRepo::new(&state.db)
+        .delete_for_user(connection_id, user_id)
+        .await
+    {
+        Ok(true) => StatusCode::NO_CONTENT.into_response(),
+        Ok(false) => problem(StatusCode::NOT_FOUND, "NOT_FOUND"),
+        Err(_) => problem(StatusCode::INTERNAL_SERVER_ERROR, "SERVER_ERROR"),
+    }
 }
 
 fn display_account_label(service_id: &str, account_label: &str) -> String {
@@ -285,7 +320,9 @@ fn redirect_with_error(client_redirect_uri: &str, error: &str) -> Response {
 fn problem(status: StatusCode, code: &str) -> Response {
     let title = match code {
         "UNAUTHORIZED" => "Unauthorized",
+        "FORBIDDEN" => "Forbidden",
         "AUTH_UNAVAILABLE" => "Authentication service unavailable",
+        "NOT_FOUND" => "Connection not found",
         "SERVICE_NOT_FOUND" => "Service not found",
         "REDIRECT_URI_NOT_ALLOWED" => "Redirect URI not allowed",
         "VALIDATION_FAILED" => "Validation failed",

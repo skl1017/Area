@@ -1,0 +1,27 @@
+# Throwaway PostgreSQL + cargo test. Started by `make test-rust`.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: test
+      POSTGRES_DB: connector_test
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d connector_test"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  tests:
+    image: rust:1
+    user: "${HOST_UID:-0}:${HOST_GID:-0}"
+    working_dir: /src
+    volumes:
+      - .:/src
+    environment:
+      HOME: /tmp
+      CARGO_HOME: /tmp/cargo
+      CONNECTOR_TEST_DATABASE_URL: postgres://postgres:test@postgres:5432/connector_test
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: cargo test --locked --features test-support

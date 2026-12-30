@@ -30,8 +30,8 @@ impl TokenCipher {
         Ok(Self { encryption_key })
     }
 
-    #[cfg(test)]
-    fn new(encryption_key: [u8; 32]) -> Self {
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn new(encryption_key: [u8; 32]) -> Self {
         Self { encryption_key }
     }
 

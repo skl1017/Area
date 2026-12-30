@@ -22,7 +22,7 @@ help:
 	@echo "make fmt  | fmt-{go,ts,rust,python,ruby,web}    rewrite files in place"
 	@echo "make test-go                                   run the Go tests"
 	@echo "make test-python                               run the run-service tests on a throwaway PostgreSQL"
-	@echo "make test-rust                                 run the connector tests"
+	@echo "make test-rust                                 run the connector tests on a throwaway PostgreSQL"
 	@echo "make up | dev | down | ps | logs               docker compose stack"
 	@echo "make migration-run m=\"add foo\"              autogenerate a run-service migration"
 	@echo "make simulate-run [shuffle=1] [user=UUID] [delay=S]  publish a simulated run, show it in run_db"
@@ -38,8 +38,16 @@ test-go:
 			|| exit 1; \
 	done
 
+# connector tests against a throwaway PostgreSQL 17. Integration tests read
+# CONNECTOR_TEST_DATABASE_URL and migrate the schema themselves.
 test-rust:
-	docker build --target test --progress=plain backend/connector
+	@HOST_UID=$(UID) HOST_GID=$(GID) docker compose -p area-connector-test \
+		-f backend/connector/docker-compose.test.yml \
+		up --abort-on-container-exit --exit-code-from tests; \
+	status=$$?; \
+	docker compose -p area-connector-test \
+		-f backend/connector/docker-compose.test.yml down --volumes >/dev/null; \
+	exit $$status
 
 # run-service tests against a throwaway PostgreSQL 17, migrated up, down and up again.
 # The repository is mounted whole: the tests read doc/api/v0/run.openapi.yaml.
@@ -109,7 +117,7 @@ fmt-ts:
 # rustfmt is installed with rustup (root only), then ownership is given back.
 fmt-rust:
 	docker run --rm -v $(CURDIR)/backend/connector:/app -w /app rust:1-alpine \
-		sh -c 'rustup component add rustfmt && cargo fmt && chown -R $$(stat -c %u:%g /app) /app/src'
+		sh -c 'rustup component add rustfmt && cargo fmt && chown -R $$(stat -c %u:%g /app) /app/src /app/tests'
 
 fmt-python:
 	docker run --rm $(AS_USER) -e UV_CACHE_DIR=/tmp/uv -e UV_LINK_MODE=copy -e UV_PROJECT_ENVIRONMENT=/tmp/venv \

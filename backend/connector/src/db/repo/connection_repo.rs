@@ -188,6 +188,15 @@ impl<'a, C: ConnectionTrait> ConnectionRepo<'a, C> {
             .await?;
         Ok(())
     }
+
+    pub async fn delete_for_user(&self, connection_id: Uuid, user_id: Uuid) -> Result<bool, DbErr> {
+        let result = Entity::delete_many()
+            .filter(Column::Id.eq(connection_id))
+            .filter(Column::UserId.eq(user_id))
+            .exec(self.db)
+            .await?;
+        Ok(result.rows_affected > 0)
+    }
 }
 
 /// Row locks only make sense inside a transaction, so this method is only

@@ -1,17 +1,11 @@
-mod auth;
-mod config;
-mod db;
-pub mod oauth2;
-mod routes;
-mod state;
-
 use std::{process, sync::Arc, time::Duration};
 
 use axum::{Router, http::StatusCode};
+use connector::{
+    auth::Authenticator, config::Config, db, oauth2::OAuth2Service, routes, state::AppState,
+};
 use tokio::{net::TcpListener, signal};
 use tower_http::{timeout::TimeoutLayer, trace::TraceLayer};
-
-use crate::{config::Config, state::AppState};
 
 async fn shutdown_signal() {
     let ctrl_c = async {
@@ -39,11 +33,11 @@ async fn main() {
         eprintln!("cannot run database migrations: {e}");
         process::exit(1);
     }
-    let oauth2 = oauth2::OAuth2Service::from_env(db.clone()).unwrap_or_else(|e| {
+    let oauth2 = OAuth2Service::from_env(db.clone()).unwrap_or_else(|e| {
         eprintln!("cannot initialize OAuth2 service: {e}");
         process::exit(1);
     });
-    let auth = auth::Authenticator::from_env().unwrap_or_else(|e| {
+    let auth = Authenticator::from_env().unwrap_or_else(|e| {
         eprintln!("cannot initialize connector authentication: {e}");
         process::exit(1);
     });

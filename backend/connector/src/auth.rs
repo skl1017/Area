@@ -79,7 +79,7 @@ enum Audience {
 }
 
 #[derive(Debug)]
-pub enum JwtError {
+pub(crate) enum JwtError {
     Invalid,
     Forbidden,
     Unavailable,
@@ -268,14 +268,26 @@ impl Authenticator {
         Ok(Self { verifier })
     }
 
-    pub async fn user_id(&self, authorization: Option<&str>) -> Result<Uuid, JwtError> {
+    pub(crate) async fn user_id(&self, authorization: Option<&str>) -> Result<Uuid, JwtError> {
         match &self.verifier {
             Some(verifier) => verifier.user_id(authorization).await,
             None => Ok(Uuid::from_u128(1)),
         }
     }
 
-    pub async fn authorize_worker_credentials(
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn development_user() -> Self {
+        Self { verifier: None }
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn jwt_required() -> Self {
+        Self {
+            verifier: Some(JwtVerifier::from_env().expect("JWKS HTTP client")),
+        }
+    }
+
+    pub(crate) async fn authorize_worker_credentials(
         &self,
         authorization: Option<&str>,
     ) -> Result<(), JwtError> {
