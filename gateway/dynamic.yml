@@ -28,6 +28,10 @@ http:
       entryPoints: [web]
       rule: "Path(`/doc`) || PathPrefix(`/doc/`)"
       service: swagger
+    mobile:
+      entryPoints: [web]
+      rule: "Path(`/client.apk`)"
+      service: mobile
     # Catch-all: the API routers above always win over it.
     web:
       entryPoints: [web]
@@ -60,6 +64,10 @@ http:
       loadBalancer:
         servers:
           - url: "http://swagger:8080"
+    mobile:
+      loadBalancer:
+        servers:
+          - url: "http://mobile:80"
     web:
       loadBalancer:
         servers:

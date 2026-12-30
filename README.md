@@ -42,7 +42,7 @@ Prérequis : Docker et Docker Compose v2.20 ou plus.
 docker compose up --build        # ou : make up (attend que tout soit healthy)
 ```
 
-- Gateway : <http://localhost> (port 80, `GATEWAY_PORT` pour le changer). Client web sur `/`, API sur `/api/v1/...`, `/hooks/...`, `/.well-known/jwks.json`, `/about.json`.
+- Gateway : <http://localhost> (port 80, `GATEWAY_PORT` pour le changer), aussi sur <http://localhost:8081> (`CLIENT_PORT`) hors `make dev`, où 8081 reste libre pour Vite. Client web sur `/`, API sur `/api/v1/...`, `/hooks/...`, `/.well-known/jwks.json`, `/about.json`.
 - `make dev` publie aussi PostgreSQL (`127.0.0.1:5433`, `POSTGRES_PORT` pour le changer) et l'interface RabbitMQ (<http://127.0.0.1:15672>, `area` / `area`). Le 5432 de l'hôte reste libre pour un Postgres local. Depuis un conteneur, l'hôte reste `postgres:5432`.
 - Les mots de passe ont des valeurs de développement par défaut. Pour les changer, copier `.env.example` vers `.env`.
 
@@ -57,7 +57,7 @@ Chaque service expose `/health/live` et `/health/ready` sur son port interne. Ce
 
 ### Client Android
 
-Le client mobile (Expo) liste les workflows, les active ou désactive et montre leurs runs ; le builder est web uniquement. Pour le lancer sur un émulateur ou un téléphone : [`frontend/mobile/README.md`](frontend/mobile/README.md). L'adresse du serveur se règle dans l'application. La production de l'APK par Docker Compose (`http://localhost:8081/client.apk`) est à venir (T233, #246).
+Le client mobile (Expo) liste les workflows, les active ou désactive et montre leurs runs ; le builder est web uniquement. Pour le lancer sur un émulateur ou un téléphone : [`frontend/mobile/README.md`](frontend/mobile/README.md). L'adresse du serveur se règle dans l'application. `docker compose up --build` construit aussi l'APK et la sert sur <http://localhost:8081/client.apk> (`make apk` pour ne construire qu'elle). `make dev` ne la construit pas.
 
 ## Exploitation
 

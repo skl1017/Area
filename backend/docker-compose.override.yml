@@ -3,6 +3,13 @@
 # and adds Mailpit, which catches the e-mails of the stack (UI on localhost:8025).
 
 services:
+  # 8081 stays free for the Vite dev server.
+  gateway:
+    ports: !override
+      - "${GATEWAY_PORT:-80}:8000"
+  # No APK build on every `make dev`: `make apk` builds it on demand.
+  mobile:
+    profiles: [apk]
   postgres:
     ports:
       # Host port stays off 5432 so a local Postgres can keep that port.

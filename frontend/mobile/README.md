@@ -16,6 +16,22 @@ npm start -w mobile         # génère les types de l'API puis lance Metro ; « 
 
 L'adresse du gateway vient de `EXPO_PUBLIC_API_URL` (copier `.env.example` en `.env`). Par défaut `http://10.0.2.2`, c'est-à-dire la machine hôte vue de l'émulateur ; sur un téléphone, mettre l'adresse LAN de la machine. La valeur est incluse dans le bundle : relancer avec `npm start -w mobile -- --clear` après un changement, et ne jamais y mettre de secret.
 
+## APK
+
+```sh
+docker compose up --build   # toute la stack, APK sur http://localhost:8081/client.apk
+make apk                    # l'APK seule, quand la stack tourne déjà (`make dev` ne la construit pas)
+```
+
+`Dockerfile` lance `expo prebuild` puis `./gradlew assembleRelease`, et une image nginx sert le résultat ; la gateway route `/client.apk` vers elle.
+
+- **Installer** : ouvrir `http://<adresse LAN>:8081/client.apk` sur le téléphone, ou `http://<adresse LAN>/client.apk` avec `make dev`. Régler ensuite l'adresse du serveur dans l'application : `http://<adresse LAN>`.
+- **Émulateur sur PC** : `ANDROID_ABI=x86_64 make apk`. Par défaut, l'APK ne contient que `arm64-v8a`.
+- **Reconstruction** : seulement si `frontend/mobile`, `frontend/shared`, `doc/api/v0` ou les dépendances changent ; sinon le cache Docker suffit (0,5 s).
+- **Réglages** (`.env` à la racine) : `ANDROID_ABI`, `APK_BUILD_CPUS` (6 par défaut, à baisser si la machine sature), `MOBILE_API_URL` (adresse du serveur par défaut).
+
+Mesuré le 28/12/2026 (12 cœurs dont 6 utilisés, 16 Go de RAM) : compilation en 7 min avec le SDK et les dépendances Gradle déjà en cache ; APK de 34 Mo ; environ 6 Go de cache Docker (SDK et NDK 2,6 Go, Gradle 1,9 Go, npm 1 Go, JDK 0,3 Go). Le premier build télécharge en plus tout cela : compter au moins 20 min, selon le réseau.
+
 ## Vérifier
 
 ```sh
@@ -67,7 +83,8 @@ Toute la logique commune avec le web est dans `frontend/shared` : ne pas la ré�
 - **Connexions** aux services : `authorizeConnection`, retour sur `area://connections/callback`.
 - **Adresse du serveur** : onglet Réglages et route `/server` avant connexion (`src/features/settings/server-settings.tsx`).
 - **Langue** : elle suit l'appareil au démarrage ; pas de sélecteur.
-- **APK dans Docker** (`http://localhost:8081/client.apk`) : `expo prebuild` puis Gradle, voir `doc/spikes/expo-mobile/` (prévoir environ 8 Go). Icônes et splash screen aussi.
+- **Icônes et splash screen** : encore ceux d'Expo par défaut.
+- **Signature de l'APK** : clé de debug d'Expo, suffisante pour une installation directe, pas pour le Play Store.
 - **Accessibilité** : passe TalkBack sur les écrans (WCAG AA).
 
 Les retours `area://` ne fonctionnent pas dans Expo Go : il faut un development build (`npx expo run:android`). HTTP en clair est autorisé pour Android (`expo-build-properties`) afin de joindre une stack locale ; à retirer pour un serveur en HTTPS.

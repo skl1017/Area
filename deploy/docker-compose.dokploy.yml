@@ -28,6 +28,10 @@ services:
     networks:
       - default
 
+  # The APK is not built on the server yet: the first build needs several GB.
+  mobile:
+    profiles: [apk]
+
   auth:
     environment:
       JWT_PRIVATE_KEY_FILE: /run/secrets/jwt_private_key
