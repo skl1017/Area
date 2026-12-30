@@ -34,6 +34,21 @@ func TestNewActivation(t *testing.T) {
 	}
 }
 
+func TestSubscriptionMode(t *testing.T) {
+	if domain.SubscriptionMode("github.issue_opened") != domain.ModePoll {
+		t.Fatal("polling trigger should use poll mode")
+	}
+	if domain.SubscriptionMode("webhook.received") != domain.ModeWebhook {
+		t.Fatal("webhook.received should use webhook mode")
+	}
+	if domain.StatusOnActivate("webhook.received") != domain.StatusActive {
+		t.Fatal("webhook activation should skip baseline")
+	}
+	if domain.StatusOnActivate("github.issue_opened") != domain.StatusBaseline {
+		t.Fatal("poll activation should start in baseline")
+	}
+}
+
 func TestNewActivationMissingType(t *testing.T) {
 	wf := uuid.Must(uuid.NewV7())
 	user := uuid.Must(uuid.NewV7())

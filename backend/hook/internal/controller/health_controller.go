@@ -24,6 +24,7 @@ type HTTPController struct {
 	addr     string
 	checks   map[string]Check
 	webhooks *service.WebhookService
+	receive  *ReceiveHandler
 	userAuth UserAuthenticator
 }
 
@@ -33,12 +34,18 @@ func NewHTTPController(
 	checks map[string]Check,
 	userAuth UserAuthenticator,
 	webhooks *service.WebhookService,
+	receive *service.WebhookReceiveService,
 ) *HTTPController {
+	var recv *ReceiveHandler
+	if receive != nil {
+		recv = NewReceiveHandler(receive)
+	}
 	return &HTTPController{
 		addr:     "0.0.0.0:" + port,
 		checks:   checks,
 		userAuth: userAuth,
 		webhooks: webhooks,
+		receive:  recv,
 	}
 }
 
@@ -125,6 +132,11 @@ func (c *HTTPController) Handler() http.Handler {
 
 	if c.webhooks != nil && c.userAuth != nil {
 		registerWebhookRoutes(api, c.userAuth, c.webhooks)
+	}
+
+	if c.receive != nil {
+		mux.Handle("POST /hooks/{webhookId}", c.receive)
+		mux.Handle("POST /hooks/{webhookId}/{token}", c.receive)
 	}
 
 	return mux

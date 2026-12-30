@@ -44,27 +44,32 @@ func (r *SubscriptionRepository) UpsertActivated(ctx context.Context, act domain
 		return nil
 	}
 
+	mode := domain.SubscriptionMode(act.TriggerType)
+	status := domain.StatusOnActivate(act.TriggerType)
+
 	var subID int64
 	err = q.QueryRow(ctx, `
 		INSERT INTO trigger_subscriptions (
 			workflow_id, version, user_id, trigger_type, config, connection_id,
 			mode, interval_sec, next_poll_at, cursor, status, consecutive_failures
-		) VALUES ($1,$2,$3,$4,$5,$6,'poll',$7,now(),NULL,'baseline',0)
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,now(),NULL,$9,0)
 		ON CONFLICT (workflow_id) DO UPDATE SET
 			version = EXCLUDED.version,
 			user_id = EXCLUDED.user_id,
 			trigger_type = EXCLUDED.trigger_type,
 			config = EXCLUDED.config,
 			connection_id = EXCLUDED.connection_id,
+			mode = EXCLUDED.mode,
 			interval_sec = EXCLUDED.interval_sec,
 			next_poll_at = EXCLUDED.next_poll_at,
 			cursor = NULL,
-			status = 'baseline',
+			status = EXCLUDED.status,
 			consecutive_failures = 0,
 			poll_requested_at = NULL
 		WHERE trigger_subscriptions.version <= EXCLUDED.version
 		RETURNING id`,
-		act.WorkflowID, act.Version, act.UserID, act.TriggerType, act.Config, act.ConnectionID, act.IntervalSec,
+		act.WorkflowID, act.Version, act.UserID, act.TriggerType, act.Config, act.ConnectionID,
+		string(mode), act.IntervalSec, string(status),
 	).Scan(&subID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -149,6 +154,7 @@ func (r *SubscriptionRepository) ClaimDue(ctx context.Context, limit int) ([]dom
 		WITH due AS (
 			SELECT id FROM trigger_subscriptions
 			WHERE next_poll_at <= now()
+			  AND mode = 'poll'
 			  AND status IN ('baseline', 'active')
 			  AND (
 			    poll_requested_at IS NULL

@@ -84,7 +84,8 @@ Tout passe par la gateway (`http://localhost`). Les routes `/internal/*` et `/he
 | `/api/v1/workflows` | workflow | CRUD, activation, désactivation, run de test |
 | `/api/v1/catalog`, `/about.json` | workflow | Services, Actions et REActions disponibles, avec leurs paramètres et libellés FR / EN |
 | `/api/v1/runs` | run | Historique des runs, détail par node, suivi en direct (SSE) |
-| `/hooks` | hook | Webhooks des fournisseurs (à venir, T130) |
+| `/api/v1/webhooks` | hook | CRUD des webhooks utilisateur, exemples reçus par type d'événement |
+| `/hooks` | hook | Réception des providers (`POST /{webhookId}` HMAC, ou `POST /{webhookId}/{token}` pour `custom`) |
 
 - **Authentification** : `Authorization: Bearer <access token>`, obtenu par `POST /api/v1/auth/login` (15 min, renouvelable par `POST /api/v1/auth/refresh`).
 - **Erreurs** : toujours `application/problem+json` (RFC 9457), avec un `code` stable que les clients traduisent.

@@ -9,9 +9,11 @@ info:
 
     User webhooks are created over `/api/v1/webhooks` (JWT, audience `area-api`, `sub`
     must be a user UUID). Third-party providers call `POST /hooks/{webhookId}` on the
-    gateway without a Bearer token; hook-service verifies the HMAC, stores a sample
-    per event type, and enqueues `trigger.webhook` for each active subscription that
-    references this webhook and belongs to the same user.
+    gateway without a Bearer token (`github`, `linear`: HMAC on the raw body). For
+    `custom`, hook-service generates a secret URL token and providers call
+    `POST /hooks/{webhookId}/{token}` instead. Verified deliveries store a sample per
+    event type and enqueue `trigger.webhook` for each active subscription that references
+    this webhook and belongs to the same user.
 
     Polling subscriptions and the scheduler are unchanged; only subscriptions whose
     trigger is `webhook.received` use `mode: webhook` and skip the poll scheduler.
@@ -46,10 +48,14 @@ paths:
       operationId: createWebhook
       summary: Create a webhook
       description: |
-        Returns the public hook URL `https://<gateway>/hooks/{id}` (exact origin depends
-        on deployment). The signing secret is optional at creation because some
-        providers (Linear) may supply one after the URL is registered; until a secret
-        is stored, every call to `POST /hooks/{id}` answers 401.
+        Returns the public hook URL. For `github` and `linear` it is
+        `https://<gateway>/hooks/{id}` (exact origin depends on deployment). The
+        signing secret is optional at creation because some providers (Linear) may
+        supply one after the URL is registered; until a secret is stored, every call to
+        `POST /hooks/{id}` answers 401.
+
+        For `custom`, hook-service generates a URL token automatically; `secret` must
+        not be sent. The returned `hookUrl` is `https://<gateway>/hooks/{id}/{token}`.
       requestBody:
         required: true
         content:
@@ -70,8 +76,9 @@ paths:
       operationId: updateWebhook
       summary: Update name and/or signing secret
       description: |
-        Replacing `secret` overwrites the previous value. The secret is never returned
-        in responses.
+        Replacing `secret` overwrites the previous value for `github` and `linear`. For
+        `custom`, `secret` cannot be updated (use `rotateWebhookToken`); the URL token
+        is never returned except embedded in `hookUrl`.
       parameters:
         - $ref: '#/components/parameters/WebhookId'
       requestBody:
@@ -124,14 +131,38 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/webhooks/{webhookId}/rotate-token:
+    post:
+      tags: [webhooks]
+      operationId: rotateWebhookToken
+      summary: Rotate the URL token of a custom webhook
+      description: |
+        Generates a new random token, updates stored `secret_enc`, and returns an
+        updated `hookUrl`. Only `source: custom` is supported; `github` and `linear`
+        answer 422. The previous token stops working immediately.
+      parameters:
+        - $ref: '#/components/parameters/WebhookId'
+      responses:
+        '200':
+          description: Webhook with a new `hookUrl`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Webhook' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
   /hooks/{webhookId}:
     post:
       tags: [reception]
       operationId: receiveWebhook
       summary: Provider callback (no Bearer token)
       description: |
-        Called by GitHub, Linear or any client using the `custom` signing scheme.
-        hook-service verifies the signature on the raw body, then may persist a sample,
+        Called by GitHub and Linear with HMAC headers on the raw JSON body. `custom`
+        webhooks must use `POST /hooks/{webhookId}/{token}` instead; a path token on
+        this route is rejected for HMAC sources.
+
+        After verification, hook-service may persist a sample,
         update `lastReceivedAt`, and enqueue one `trigger.webhook` job per active
         subscription owned by the webhook owner whose config references this
         `webhookId`.
@@ -155,6 +186,61 @@ paths:
           description: |
             `WEBHOOK_UNAUTHORIZED`: no secret stored, missing signature header, or
             signature invalid.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413':
+          description: '`PAYLOAD_TOO_LARGE`: body larger than 1 MiB.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '415':
+          description: '`UNSUPPORTED_MEDIA_TYPE`: `Content-Type` is not `application/json`.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '503':
+          description: '`SERVICE_UNAVAILABLE`: database unreachable.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  /hooks/{webhookId}/{token}:
+    post:
+      tags: [reception]
+      operationId: receiveCustomWebhook
+      summary: Custom webhook callback (secret URL token)
+      description: |
+        For `source: custom` only. The path token must match the value generated at
+        creation or after `rotateWebhookToken`. No HMAC headers are required. Event
+        metadata uses `X-Area-Event` and `X-Area-Delivery` (or `Idempotency-Key`) when
+        present, same as other sources after normalization.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/WebhookId'
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+          description: Secret URL segment; treat as a password (do not log).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Arbitrary JSON payload.
+      responses:
+        '200':
+          description: Accepted.
+        '401':
+          description: |
+            `WEBHOOK_UNAUTHORIZED`: webhook is not `custom`, token missing or wrong, or
+            no secret stored.
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
@@ -245,7 +331,9 @@ components:
           type: string
           minLength: 16
           maxLength: 256
-          description: Optional at creation; required before providers can deliver.
+          description: |
+            Optional for `github` and `linear` at creation. Must be omitted for `custom`
+            (server-generated URL token).
 
     WebhookUpdateInput:
       type: object
@@ -260,6 +348,7 @@ components:
           type: string
           minLength: 16
           maxLength: 256
+          description: Not accepted when the webhook `source` is `custom`.
 
     Webhook:
       type: object
@@ -275,7 +364,9 @@ components:
         hookUrl:
           type: string
           format: uri
-          description: Gateway URL providers must call (`POST` JSON).
+          description: |
+            Gateway URL to `POST` JSON. For `custom`, includes the secret path token;
+            for `github` and `linear`, path is `/hooks/{id}` only.
         createdAt: { type: string, format: date-time }
         lastReceivedAt:
           type: [string, 'null']

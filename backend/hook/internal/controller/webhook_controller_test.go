@@ -26,7 +26,7 @@ func (s stubAuth) UserID(context.Context, string) (uuid.UUID, error) {
 
 func TestWebhookRoutesRegister(t *testing.T) {
 	svc := service.NewWebhookService(nil, nil, "http://localhost")
-	h := NewHTTPController("8080", nil, stubAuth{user: uuid.New()}, svc).Handler()
+	h := NewHTTPController("8080", nil, stubAuth{user: uuid.New()}, svc, nil).Handler()
 
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health/live", nil))
@@ -48,7 +48,7 @@ func TestWebhooksAPI(t *testing.T) {
 	userA := uuid.MustParse("0193a000-0000-7000-8000-000000000101")
 	userB := uuid.MustParse("0193a000-0000-7000-8000-000000000102")
 	svc := service.NewWebhookService(repo, cipher, "http://localhost")
-	h := NewHTTPController("8080", nil, stubAuth{user: userA}, svc).Handler()
+	h := NewHTTPController("8080", nil, stubAuth{user: userA}, svc, nil).Handler()
 	auth := "Bearer test-token"
 
 	create := httptest.NewRecorder()
@@ -89,7 +89,7 @@ func TestWebhooksAPI(t *testing.T) {
 		t.Fatalf("list status: %d body: %s", list.Code, list.Body.String())
 	}
 
-	other := NewHTTPController("8080", nil, stubAuth{user: userB}, svc).Handler()
+	other := NewHTTPController("8080", nil, stubAuth{user: userB}, svc, nil).Handler()
 	notFound := httptest.NewRecorder()
 	nfReq := httptest.NewRequest(http.MethodGet, "/api/v1/webhooks/"+created.ID+"/samples", nil)
 	nfReq.Header.Set("Authorization", "Bearer other")

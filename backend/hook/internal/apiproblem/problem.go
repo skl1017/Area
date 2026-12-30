@@ -110,6 +110,36 @@ func (p *WebhookInUse) ContentType(ct string) string {
 	return ct
 }
 
+// WebhookUnauthorized is 401 WEBHOOK_UNAUTHORIZED.
+func WebhookUnauthorized() *Problem {
+	return &Problem{
+		Type:   problemType("WEBHOOK_UNAUTHORIZED"),
+		Title:  "Webhook unauthorized",
+		Status: http.StatusUnauthorized,
+		Code:   "WEBHOOK_UNAUTHORIZED",
+	}
+}
+
+// PayloadTooLarge is 413 PAYLOAD_TOO_LARGE.
+func PayloadTooLarge() *Problem {
+	return &Problem{
+		Type:   problemType("PAYLOAD_TOO_LARGE"),
+		Title:  "Payload too large",
+		Status: http.StatusRequestEntityTooLarge,
+		Code:   "PAYLOAD_TOO_LARGE",
+	}
+}
+
+// UnsupportedMediaType is 415 UNSUPPORTED_MEDIA_TYPE.
+func UnsupportedMediaType() *Problem {
+	return &Problem{
+		Type:   problemType("UNSUPPORTED_MEDIA_TYPE"),
+		Title:  "Unsupported media type",
+		Status: http.StatusUnsupportedMediaType,
+		Code:   "UNSUPPORTED_MEDIA_TYPE",
+	}
+}
+
 // ServiceUnavailable is 503 SERVICE_UNAVAILABLE.
 func ServiceUnavailable(detail string) *Problem {
 	return &Problem{

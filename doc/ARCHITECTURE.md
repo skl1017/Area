@@ -28,7 +28,7 @@ Sept services applicatifs derrière une gateway unique, chacun propriétaire de 
 | auth-service | Comptes, confirmation email, login local et OIDC, émission des JWT, JWKS, jetons de service | users, accounts, refresh\_tokens, service\_clients | publie `user.deleted` |
 | connector-service | Abonnement aux Services tiers (OAuth2), stockage chiffré et refresh des credentials délégués | connections, oauth\_states | providers OAuth2 ; publie `connection.revoked` |
 | workflow-service | CRUD des workflows, validation structurelle et des références, versions, catalogue | workflows, workflow\_versions, catalog\_snapshots, outbox | publie `workflow.activated` / `deactivated` ; consomme `catalog.announced` |
-| hook-service | Planification des polls, réception des webhooks, déduplication, déclenchement des runs | trigger\_subscriptions, seen\_events, outbox | publie `trigger.poll`, `workflow.run` ; consomme `trigger.polled` |
+| hook-service | Planification des polls, réception des webhooks, déduplication, déclenchement des runs | trigger\_subscriptions, webhooks, seen\_events, outbox | publie `trigger.poll`, `trigger.webhook`, `workflow.run` ; consomme `trigger.polled` |
 | worker (×N) | Exécute tous les nodes : poll des triggers, parsing des webhooks, réactions, conditions, moteur de workflow | aucune (stateless) | RabbitMQ ; HTTP interne vers connector et workflow |
 | run-service | Historique des exécutions, statut par node, flux temps réel | runs, run\_steps | consomme `run.*` ; sert le web et le mobile |
 
@@ -218,7 +218,7 @@ registry.toCatalog();                                      // JSON dérivé des 
 
 - `run`, `poll`, `parseWebhook` et `options` ne sont chargés que par le Worker.
 - workflow-service et les clients ne consomment que le catalogue JSON (meta, inputs, outputs), généré et jamais réécrit à la main.
-- hook-service ne connaît que `type` et `pollIntervalSec` ; il délègue le poll au Worker par message.
+- hook-service ne connaît que `type`, `pollIntervalSec` et le `mode` de souscription ; il délègue poll et parsing webhook au Worker par message, après vérif HMAC sur la réception HTTP.
 - Le schéma de validation des entrées (JSON Schema ou Zod) est dérivé des `Input<T>[]`, pas maintenu à part.
 - Ajouter une REAction = une classe, une ligne dans le registre, ses clés i18n. C'est le cœur de HOWTOCONTRIBUTE.md.
 
@@ -351,12 +351,12 @@ hook-service décide quand regarder et ce qui est nouveau ; le Worker sait comme
 ### Cycle de vie d'une souscription
 
 - Workflow activé → `workflow.activated` → hook-service crée une `trigger_subscription` en statut `baseline`.
-- Workflow désactivé ou supprimé → souscription supprimée (et webhook désenregistré chez le provider).
+- Workflow désactivé ou supprimé → souscription supprimée. La ressource `webhook` reste chez AREA tant que l'utilisateur ne la supprime pas.
 - Connexion révoquée ou `invalid_grant` → statut `paused_auth`, visible dans les clients.
 
 ### Polling
 
-1. Le scheduler tourne chaque seconde : `SELECT … WHERE next_poll_at <= now() AND status IN ('baseline', 'active') FOR UPDATE SKIP LOCKED LIMIT 100`. Plusieurs instances peuvent tourner sans double poll.
+1. Le scheduler tourne chaque seconde : `SELECT … WHERE mode = 'poll' AND next_poll_at <= now() AND status IN ('baseline', 'active') FOR UPDATE SKIP LOCKED LIMIT 100`. Plusieurs instances peuvent tourner sans double poll.
 2. Il publie `trigger.poll` et fixe `next_poll_at = now + intervalle + 10 % de jitter`.
 3. Le Worker appelle `poll(config, cursor)` et publie `trigger.polled { events, cursor }`.
 4. hook-service, dans une seule transaction : `INSERT INTO seen_events … ON CONFLICT DO NOTHING`, puis pour chaque ligne réellement insérée un `workflow.run` dans l'outbox, puis mise à jour du curseur.
@@ -371,7 +371,16 @@ hook-service décide quand regarder et ce qui est nouveau ; le Worker sait comme
 
 ### Webhooks
 
-`POST /hooks/{subscriptionId}` est exposé par la gateway, avec un secret par souscription. hook-service publie la requête brute sur `trigger.webhook` ; le Worker appelle `parseWebhook` (vérification HMAC du provider) et renvoie les événements par le même `trigger.polled`. La déduplication de l'étape 4 s'applique donc aussi aux webhooks relivrés.
+L'utilisateur crée une ressource `webhook` (`POST /api/v1/webhooks`, source `github`, `linear` ou `custom`) et reçoit une URL `POST /hooks/{webhookId}`. Le secret HMAC est chiffré au repos (`HOOK_ENCRYPTION_KEY`) ; sans secret enregistré, toute réception répond **401** sans écrire en base.
+
+Réception (`ADR 0011`) :
+
+1. La gateway transmet le corps brut à hook-service, qui **vérifie la signature** (GitHub `X-Hub-Signature-256`, Linear `Linear-Signature` + fraîcheur du `webhookTimestamp`, custom `X-Area-Signature-256`) avant toute écriture. Signature absente ou invalide → **401**, outbox vide.
+2. Les appels `ping` GitHub répondent **200** sans exemple ni job.
+3. Sinon, dans une transaction : `last_received_at`, remplacement de l'exemple `(webhook_id, event)` dans `webhook_samples`, puis un job `trigger.webhook` par souscription **active** en `mode = webhook` qui référence ce `webhookId` et appartient au même utilisateur. Seuls les en-têtes normalisés `X-Area-Event` et `X-Area-Delivery` accompagnent le corps vers le Worker.
+4. Le Worker exécute `webhook.received` (`ParseWebhook` : parse JSON uniquement, pas de HMAC) et publie `trigger.polled` ; la déduplication et les `workflow.run` suivent le même chemin que le polling (`cursor` vide).
+
+Les triggers GitHub / Linear en polling restent inchangés ; les webhooks les complètent.
 
 ### Échecs
 
@@ -391,7 +400,9 @@ PostgreSQL, une base et un utilisateur SQL par service sur la même instance. JS
 | workflow | workflows | id, user\_id, name, active\_version, enabled, status (ready, needs\_update), created\_at | index user\_id |
 | workflow | workflow\_versions | workflow\_id, version, definition (jsonb), catalog\_hash, created\_at | PK (workflow\_id, version), immuable |
 | workflow | catalog\_snapshots | catalog\_hash, catalog (jsonb), translations (jsonb), announced\_at, received\_at | PK catalog\_hash, index announced\_at desc (le plus récemment annoncé est servi) |
-| hook | trigger\_subscriptions | id, workflow\_id, version, user\_id, trigger\_type, config, connection\_id, mode, interval\_sec, next\_poll\_at, cursor, status, consecutive\_failures | index (status, next\_poll\_at) |
+| hook | trigger\_subscriptions | id, workflow\_id, version, user\_id, trigger\_type, config, connection\_id, mode (`poll`, `webhook`), interval\_sec, next\_poll\_at, cursor, status, consecutive\_failures | index (status, next\_poll\_at) |
+| hook | webhooks | id, user\_id, name, source, secret\_enc, created\_at, last\_received\_at | secret chiffré AES-256-GCM, AAD = webhook id |
+| hook | webhook\_samples | webhook\_id, event, body, received\_at | PK (webhook\_id, event) |
 | hook | seen\_events | subscription\_id, event\_key, seen\_at | PK (subscription\_id, event\_key) |
 | hook, workflow | outbox | id, exchange, routing\_key, payload, created\_at, sent\_at | index partiel sur sent\_at null |
 | run | runs | id, workflow\_id, workflow\_version, user\_id, trigger\_event\_key, mode, status, error, created\_at, started\_at, finished\_at | index (user\_id, created\_at desc, id desc), index (workflow\_id, created\_at desc) ; finished\_at renseigné si et seulement si le statut est terminal |
@@ -441,7 +452,8 @@ Le catalogue est généré par le Worker depuis le registre `area-nodes` et anno
 | `/workflows` | workflow | CRUD, `POST /{id}/enable`, `POST /{id}/disable`, `POST /{id}/test`, `GET /{id}/nodes/{nodeId}/options/{field}` |
 | `/catalog` | workflow | catalogue et traductions |
 | `/runs` | run | `GET /?workflowId=`, `GET /{id}`, `GET /{id}/events` (SSE) |
-| `/hooks` | hook | `POST /{subscriptionId}` pour les webhooks des providers |
+| `/webhooks` | hook | CRUD des webhooks utilisateur, `GET /{id}/samples` |
+| `/hooks` | hook | `POST /{webhookId}` réception provider (HMAC vérifié dans hook-service) |
 | `/.well-known/jwks.json` | auth | clés publiques |
 
 Les routes `/internal/*` ne sont jamais exposées par la gateway : réseau Docker interne et jeton de service obligatoires.

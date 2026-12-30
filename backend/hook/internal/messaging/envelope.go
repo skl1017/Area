@@ -2,6 +2,7 @@
 package messaging
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"time"
@@ -28,6 +29,7 @@ const (
 	TypeWorkflowActivated   = "workflow.activated"
 	TypeWorkflowDeactivated = "workflow.deactivated"
 	TypeTriggerPoll         = "trigger.poll"
+	TypeTriggerWebhook      = "trigger.webhook"
 	TypeTriggerPolled       = "trigger.polled"
 	TypeWorkflowRun         = "workflow.run"
 	TypeRunQueued           = "run.queued"
@@ -64,6 +66,17 @@ type TriggerDefinition struct {
 	ConnectionID    *string         `json:"connectionId,omitempty"`
 	Config          json.RawMessage `json:"config"`
 	PollIntervalSec *int            `json:"pollIntervalSec,omitempty"`
+}
+
+// TriggerWebhookData is consumed by the Worker to parse an authenticated inbound request.
+type TriggerWebhookData struct {
+	SubscriptionID int64             `json:"subscriptionId"`
+	Version        int               `json:"version"`
+	UserID         string            `json:"userId"`
+	Type           string            `json:"type"`
+	Config         json.RawMessage   `json:"config"`
+	Headers        map[string]string `json:"headers"`
+	Body           string            `json:"body"`
 }
 
 // TriggerPollData is consumed by the Worker to call TriggerNode.Poll.
@@ -143,6 +156,31 @@ type RunQueuedData struct {
 	Mode            string  `json:"mode"`
 	TriggerEventKey *string `json:"triggerEventKey"`
 	QueuedAt        string  `json:"queuedAt"`
+}
+
+// NewTriggerWebhookEnvelope builds a trigger.webhook outbox payload.
+func NewTriggerWebhookEnvelope(
+	subID int64,
+	version int,
+	userID, typ string,
+	config json.RawMessage,
+	headers map[string]string,
+	rawBody []byte,
+) (json.RawMessage, error) {
+	msgID, err := uuidFromV7()
+	if err != nil {
+		return nil, err
+	}
+	data := TriggerWebhookData{
+		SubscriptionID: subID,
+		Version:        version,
+		UserID:         userID,
+		Type:           typ,
+		Config:         config,
+		Headers:        headers,
+		Body:           base64.StdEncoding.EncodeToString(rawBody),
+	}
+	return NewEnvelope(msgID, TypeTriggerWebhook, 1, data)
 }
 
 // NewTriggerPollEnvelope builds a trigger.poll outbox payload.

@@ -182,13 +182,23 @@ Un même événement ne lance donc jamais deux runs, même si le poll est relivr
 
 Un poll en échec est journalisé par le Worker ; hook-service le relance à l'échéance suivante. Le statut `paused_auth` (connexion révoquée ou refresh refusé) existe dans le schéma, mais rien ne l'affecte encore (T116, #167).
 
+### Webhooks entrants (`webhook.received`)
+
+Parallèle au polling, l'utilisateur enregistre un webhook (`/api/v1/webhooks`), configure la même URL et le même secret chez GitHub, Linear ou un client custom, puis choisit le trigger `webhook.received` avec le `webhookId` dans le builder.
+
+1. `POST /hooks/{webhookId}` : hook-service vérifie le HMAC **avant** d'écrire (401 sinon). Il conserve un exemple par type d'événement et enqueue `trigger.webhook` pour chaque souscription active en `mode = webhook` liée à ce webhook.
+2. Le Worker parse le JSON (`event`, `body` sur les sorties du trigger) et publie `trigger.polled` ; `event_key` = `X-Area-Delivery`.
+3. Même déduplication que le poll : `seen_events`, puis `workflow.run`. Filtrer par type d'événement : condition sur `{{ trigger.event }}`.
+
+Détails des signatures et limites : `doc/adr/0011-webhook-received-trigger.md` et `doc/api/v0/hook.openapi.yaml`.
+
 ## Ce qui reste à livrer
 
 | Sujet | Ticket |
 |---|---|
 | Checkpoint : sauter les nodes déjà réussis lors d'un retry, clé d'idempotence `runId:nodeId` | T132 (#212) |
 | Backoff exponentiel des polls en échec (plafond 1 h), état du hook visible, purge de `seen_events` à 30 jours | T131 (#205) |
-| Webhooks GitHub et Linear (`POST /hooks/{id}`, HMAC) | T130 (#134) |
+| UI webhooks et explorateur des champs d'exemple dans le builder | ticket dérivé de T130 |
 | `run.queued` publié aussi par workflow-service pour les runs de test | T227 (#238) |
 | Listes dynamiques du builder (`node.options`) | T133 (#206) |
 | Statut `cancelled` | non planifié |

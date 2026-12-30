@@ -78,10 +78,12 @@ Enregistrer une version se fait dans une transaction qui verrouille le catalogue
 
 | Table | Rôle | Contraintes notables |
 |---|---|---|
-| `trigger_subscriptions` | Un trigger à surveiller par workflow actif : type, config, connexion, intervalle, prochaine échéance, curseur, statut (`baseline`, `active`, `paused_auth`), poll en cours (`poll_requested_at`). | Une souscription par workflow ; index `(status, next_poll_at)` pour le scheduler. |
+| `trigger_subscriptions` | Un trigger à surveiller par workflow actif : type, config, connexion, `mode` (`poll`, `webhook`), intervalle, prochaine échéance, curseur, statut (`baseline`, `active`, `paused_auth`), poll en cours (`poll_requested_at`). | Une souscription par workflow ; index `(status, next_poll_at)` pour le scheduler (`mode = poll` uniquement). |
+| `webhooks` | URL entrante créée par l'utilisateur : nom, `source` (`github`, `linear`, `custom`), secret HMAC chiffré (`secret_enc`), horodatages. | Le secret n'est jamais renvoyé par l'API (`hasSecret`). Suppression refusée (409) si un workflow actif référence ce webhook. |
+| `webhook_samples` | Dernier corps JSON reçu par couple `(webhook_id, event)`. | Alimente le builder via `GET /api/v1/webhooks/{id}/samples` ; supprimé avec le webhook. |
 | `seen_events` | Clés des événements déjà vus. | **Clé primaire `(subscription_id, event_key)`** : c'est elle qui empêche de traiter deux fois le même événement. |
 | `workflow_trigger_guard` | Dernière désactivation connue par workflow. | Ignore un `workflow.activated` arrivé en retard après un `deactivated` plus récent. |
-| `outbox` | `trigger.poll`, `workflow.run` et `run.queued` à publier ; `expiration_ms` donne une durée de vie à un `trigger.poll`. | Index partiel sur les messages non envoyés. |
+| `outbox` | `trigger.poll`, `trigger.webhook`, `workflow.run` et `run.queued` à publier ; `expiration_ms` donne une durée de vie à un `trigger.poll`. | Index partiel sur les messages non envoyés. |
 
 Le **curseur** est une chaîne opaque, propre à chaque trigger (pour GitHub : ETag et dernier id vu). La clé d'événement (`event_key`) vient d'un identifiant du fournisseur.
 
@@ -112,7 +114,7 @@ Ces structures ne sont pas des tables, mais elles portent le modèle entre servi
 | Enveloppe des messages | `doc/api/v0/*.asyncapi.yaml` | `messageId`, `type`, `schemaVersion`, `occurredAt`, `attempt`, `traceparent`, `data`. |
 | Job `workflow.run` | `doc/api/v0/jobs.asyncapi.yaml` | `runId`, `workflowId`, `version`, `userId`, `mode`, `triggerEvent { key, occurredAt, data }`. |
 | Événements `run.*` | `doc/api/v0/run.asyncapi.yaml` | Seule source de `run_db`. Items limités à 64 Kio, secrets masqués avant publication. |
-| Poll | `doc/api/v0/trigger.asyncapi.yaml` | `trigger.poll` et `trigger.polled { events[], cursor }`. |
+| Poll et webhooks | `doc/api/v0/trigger.asyncapi.yaml` | `trigger.poll`, `trigger.webhook`, `trigger.polled { events[], cursor }` (curseur vide pour le mode webhook). |
 
 ## Rétention et suppression
 
