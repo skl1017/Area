@@ -10,6 +10,8 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
+
+	"github.com/rayan-ouer/Area/backend/hook/internal/service"
 )
 
 const healthCheckTimeout = 2 * time.Second
@@ -17,22 +19,31 @@ const healthCheckTimeout = 2 * time.Second
 // Check reports whether one dependency is reachable.
 type Check func(ctx context.Context) error
 
-// HealthController serves liveness and readiness endpoints.
-type HealthController struct {
-	addr   string
-	checks map[string]Check
+// HTTPController serves health, OpenAPI UI, and public hook-service routes.
+type HTTPController struct {
+	addr     string
+	checks   map[string]Check
+	webhooks *service.WebhookService
+	userAuth UserAuthenticator
 }
 
-// NewHealthController returns a HealthController.
-func NewHealthController(port string, checks map[string]Check) *HealthController {
-	return &HealthController{
-		addr:   "0.0.0.0:" + port,
-		checks: checks,
+// NewHTTPController returns an HTTPController.
+func NewHTTPController(
+	port string,
+	checks map[string]Check,
+	userAuth UserAuthenticator,
+	webhooks *service.WebhookService,
+) *HTTPController {
+	return &HTTPController{
+		addr:     "0.0.0.0:" + port,
+		checks:   checks,
+		userAuth: userAuth,
+		webhooks: webhooks,
 	}
 }
 
 // Addr returns the listen address.
-func (c *HealthController) Addr() string {
+func (c *HTTPController) Addr() string {
 	return c.addr
 }
 
@@ -56,14 +67,22 @@ type readyOutput struct {
 
 // Handler returns the HTTP handler for health routes and the generated OpenAPI UI.
 // Spec: GET /openapi.json. UI: GET /docs.
-func (c *HealthController) Handler() http.Handler {
+func (c *HTTPController) Handler() http.Handler {
 	mux := http.NewServeMux()
 	cfg := huma.DefaultConfig("AREA hook-service", "0.1.0")
-	cfg.Info.Description = "Polling scheduler and webhook intake. " +
-		"These routes are not exposed by the gateway."
+	cfg.Info.Description = "Polling scheduler, webhook management, and provider intake."
 	// Keep the JSON body exactly {status} / {status, checks}, without huma's $schema field.
 	cfg.CreateHooks = nil
 	api := humago.New(mux, cfg)
+	components := api.OpenAPI().Components
+	if components.SecuritySchemes == nil {
+		components.SecuritySchemes = map[string]*huma.SecurityScheme{}
+	}
+	components.SecuritySchemes["bearerAuth"] = &huma.SecurityScheme{
+		Type:         "http",
+		Scheme:       "bearer",
+		BearerFormat: "JWT",
+	}
 
 	huma.Register(api, huma.Operation{
 		OperationID: "healthLive",
@@ -104,11 +123,15 @@ func (c *HealthController) Handler() http.Handler {
 		op.Responses["503"] = &unavailable
 	}
 
+	if c.webhooks != nil && c.userAuth != nil {
+		registerWebhookRoutes(api, c.userAuth, c.webhooks)
+	}
+
 	return mux
 }
 
 // Run listens until ctx is cancelled, then shuts down gracefully.
-func (c *HealthController) Run(ctx context.Context) error {
+func (c *HTTPController) Run(ctx context.Context) error {
 	srv := &http.Server{
 		Addr:              c.addr,
 		Handler:           c.Handler(),

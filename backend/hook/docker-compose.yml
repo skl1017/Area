@@ -1,11 +1,18 @@
 services:
   hook:
-    build: .
+    build:
+      context: ..
+      dockerfile: hook/Dockerfile
     restart: unless-stopped
     environment:
       PORT: "8080"
       DATABASE_URL: postgres://hook_svc:${HOOK_DB_PASSWORD:-dev-hook}@postgres:5432/hook_db
       AMQP_URL: amqp://${RABBITMQ_USER:-area}:${RABBITMQ_PASSWORD:-area}@rabbitmq:5672/
+      JWKS_URL: ${JWKS_URL:-http://auth:8080/.well-known/jwks.json}
+      JWT_ISSUER: ${JWT_ISSUER:-http://localhost}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-area-api}
+      # 32-byte dev key (distinct from CONNECTOR_ENCRYPTION_KEY). Generate: openssl rand -base64 32
+      HOOK_ENCRYPTION_KEY: ${HOOK_ENCRYPTION_KEY:-QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVphYmNkZWY=}
     depends_on:
       postgres:
         condition: service_healthy

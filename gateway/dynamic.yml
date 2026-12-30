@@ -22,7 +22,7 @@ http:
       service: run
     hook:
       entryPoints: [web]
-      rule: "PathPrefix(`/hooks`)"
+      rule: "PathPrefix(`/hooks`) || PathPrefix(`/api/v1/webhooks`)"
       service: hook
     doc:
       entryPoints: [web]

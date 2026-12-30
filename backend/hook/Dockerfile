@@ -1,9 +1,13 @@
+# syntax=docker/dockerfile:1
+# Build context: backend/ (hook imports ../serviceauth).
 FROM golang:1.27-alpine AS build
-WORKDIR /src
-ENV CGO_ENABLED=0 GOWORK=off
-COPY go.mod go.sum ./
+ENV GOWORK=off CGO_ENABLED=0
+WORKDIR /src/hook
+COPY serviceauth/go.mod serviceauth/go.sum /src/serviceauth/
+COPY hook/go.mod hook/go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
-COPY . .
+COPY serviceauth /src/serviceauth
+COPY hook ./
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     go build -trimpath -ldflags "-s -w" -o /out/hook ./cmd/hook
 

@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
+
+	"github.com/rayan-ouer/Area/backend/hook/internal/secret"
 )
 
 // Config holds runtime settings for hook-service.
@@ -13,6 +16,11 @@ type Config struct {
 	AMQPURL             string
 	Port                string
 	DefaultPollInterval int
+	WebhookSecrets      *secret.Cipher
+	JWKSURL             string
+	JWTIssuer           string
+	JWTAudience         string
+	GatewayOrigin       string
 }
 
 // Load reads configuration from the environment.
@@ -25,10 +33,35 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	jwksURL, err := requireEnv("JWKS_URL")
+	if err != nil {
+		return Config{}, err
+	}
+	jwtIssuer, err := requireEnv("JWT_ISSUER")
+	if err != nil {
+		return Config{}, err
+	}
+	jwtAudience, err := requireEnv("JWT_AUDIENCE")
+	if err != nil {
+		return Config{}, err
+	}
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
 	}
+	encRaw, err := requireEnv("HOOK_ENCRYPTION_KEY")
+	if err != nil {
+		return Config{}, err
+	}
+	encKey, err := secret.ParseKey(encRaw)
+	if err != nil {
+		return Config{}, fmt.Errorf("invalid HOOK_ENCRYPTION_KEY: %w", err)
+	}
+	webhookSecrets, err := secret.NewCipher(encKey)
+	if err != nil {
+		return Config{}, fmt.Errorf("HOOK_ENCRYPTION_KEY: %w", err)
+	}
+
 	defaultPoll := 60
 	if v := os.Getenv("HOOK_DEFAULT_POLL_INTERVAL_SEC"); v != "" {
 		n, err := strconv.Atoi(v)
@@ -37,11 +70,20 @@ func Load() (Config, error) {
 		}
 		defaultPoll = n
 	}
+	gatewayOrigin := os.Getenv("GATEWAY_PUBLIC_URL")
+	if gatewayOrigin == "" {
+		gatewayOrigin = jwtIssuer
+	}
 	return Config{
 		DatabaseURL:         dbURL,
 		AMQPURL:             amqpURL,
 		Port:                port,
 		DefaultPollInterval: defaultPoll,
+		WebhookSecrets:      webhookSecrets,
+		JWKSURL:             jwksURL,
+		JWTIssuer:           jwtIssuer,
+		JWTAudience:         jwtAudience,
+		GatewayOrigin:       strings.TrimRight(gatewayOrigin, "/"),
 	}, nil
 }
 
