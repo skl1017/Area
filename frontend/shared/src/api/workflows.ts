@@ -81,6 +81,16 @@ export function disableWorkflow(api: ApiClients, workflowId: string): Promise<Wo
   )
 }
 
+// The template file, byte for byte as the server wrote it: save it unchanged.
+export function exportWorkflow(api: ApiClients, workflowId: string): Promise<Blob> {
+  return send(() =>
+    api.workflow.GET('/api/v1/workflows/{workflowId}/export', {
+      params: { path: { workflowId } },
+      parseAs: 'blob',
+    }),
+  )
+}
+
 export type TestWorkflow = { workflowId: string; triggerData?: TestInput['triggerData'] }
 
 // Queues a test run of the latest version and answers before it starts:

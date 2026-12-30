@@ -7,7 +7,7 @@ Sélection du groupe : 18 points pour un minimum de D ≥ 8 (équipe de 4). Une 
 | [ENG-ASYNC](#eng-async--exécution-asynchrone) | 3 | Livrée, démonstration à rédiger (T072) |
 | [SYS-OBS](#sys-obs--observabilité) | 3 | 2 critères sur 6 |
 | [ENG-EXT](#eng-ext--connecteurs-extensibles) | 2 | 3 critères sur 5 |
-| [ENG-TEMPLATES](#eng-templates--modèles-partageables) | 3 | À faire |
+| [ENG-TEMPLATES](#eng-templates--modèles-partageables) | 3 | 1 critère sur 5 |
 | [AI-NODE](#ai-node--node-ia-autonome) | 3 | Mécanisme des clés prêt, node à faire |
 | [AI-MULTIMODAL](#ai-multimodal--entrées-multimodales) | 2 | À faire |
 | [AI-EVAL](#ai-eval--évaluation-du-modèle) | 2 | À faire (dépend d'AI-NODE) |
@@ -49,11 +49,11 @@ Sélection du groupe : 18 points pour un minimum de D ≥ 8 (équipe de 4). Une 
 
 | # | Critère | Où l'observer | État |
 |---|---|---|---|
-| 1 | Export d'une AREA depuis le web en un fichier portable, sans identifiants ni jetons. | — | À faire (T146, #136) |
+| 1 | Export d'une AREA depuis le web en un fichier portable, sans identifiants ni jetons. | Page Workflows, bouton « Exporter » d'une ligne : télécharge `<nom>.area.json`. Aucun `connectionId` ni input `secret` : `grep connectionId <fichier>` ne renvoie rien. Même contenu par `GET /api/v1/workflows/{id}/export`. Format : [`workflow.md`](../backend/workflow/workflow.md#export-en-modèle). | Livré |
 | 2 | Un autre utilisateur l'importe et la lie à ses propres abonnements. | — | À faire (T147, #150) |
 | 3 | Un abonnement manquant est nommé, et rien n'est créé. | — | À faire (T147) |
-| 4 | Une définition modifiée ou invalide est refusée à l'import, et rien n'est créé. | — | À faire (T148, #170) |
-| 5 | Le format est documenté et versionné, politique des anciennes versions comprise. | — | À faire (T148), format à décider (T107, #111) |
+| 4 | Une définition modifiée ou invalide est refusée à l'import, et rien n'est créé. | Export signé en HMAC-SHA256 (champ `signature`). Vérification à l'import : — | À faire (T148, #170) |
+| 5 | Le format est documenté et versionné, politique des anciennes versions comprise. | Format 1 : [`workflow.md`](../backend/workflow/workflow.md#export-en-modèle). Politique des versions : ADR 0012. | Partiel (T148, #170) |
 
 ## AI-NODE : node IA autonome
 

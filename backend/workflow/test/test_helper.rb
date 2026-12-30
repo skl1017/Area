@@ -5,6 +5,7 @@ ENV["JWKS_URL"] ||= "http://localhost:9999/jwks"
 ENV["JWT_ISSUER"] ||= "https://area.local/auth"
 ENV["JWT_AUDIENCE"] ||= "area-api"
 ENV["SECRET_KEY_BASE"] ||= "test-secret-key-base-test-secret-key-base"
+ENV["TEMPLATE_SIGNING_KEY"] ||= "ZGV2LW9ubHktdGVtcGxhdGUtc2lnbmluZy1rZXktISE="
 
 require_relative "../config/environment"
 require "rails/test_help"

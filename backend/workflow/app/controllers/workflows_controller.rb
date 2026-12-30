@@ -88,6 +88,11 @@ class WorkflowsController < ApplicationController
     render json: result, status: :accepted
   end
 
+  # Clients save these exact bytes: the signature covers them.
+  def export
+    render json: TemplateSignature.sign(WorkflowTemplate.export(find_owned_workflow!))
+  end
+
   private
 
   def find_owned_workflow!

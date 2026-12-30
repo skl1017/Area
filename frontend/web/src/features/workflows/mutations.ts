@@ -8,12 +8,14 @@ import {
   deleteWorkflow,
   disableWorkflow,
   enableWorkflow,
+  exportWorkflow,
   testWorkflow,
   workflowKeys,
 } from '@/api/workflows'
 import { apiErrorCode, apiErrorMessage } from '@/lib/api-error'
+import { downloadFile, templateFileName } from '@/lib/download'
 
-// Enabling and testing answer 409 WORKFLOW_NEEDS_UPDATE when a node changed in
+// Enabling, testing and exporting answer 409 WORKFLOW_NEEDS_UPDATE when a node changed in
 // the catalog: the toast leads to the builder, where saving a new version fixes
 // it, and the list is read again so its "needs update" mark is current.
 function useWorkflowActionError() {
@@ -79,6 +81,27 @@ export function useTestWorkflow() {
     },
     onError: (error, workflowId) => {
       console.error('Failed to test the workflow', error)
+      return onActionError(error, workflowId)
+    },
+  })
+}
+
+// Downloads the latest version as a template file to share.
+export function useExportWorkflow() {
+  const { t } = useTranslation()
+  const onActionError = useWorkflowActionError()
+
+  return useMutation({
+    mutationFn: ({ workflowId }: { workflowId: string; name: string }) =>
+      exportWorkflow(workflowId),
+    onSuccess: (file, { name }) => {
+      downloadFile(file, templateFileName(name))
+      toast.success(t('workflows.toast.exported', { name }), {
+        description: t('workflows.toast.exportedHint'),
+      })
+    },
+    onError: (error, { workflowId }) => {
+      console.error('Failed to export the workflow', error)
       return onActionError(error, workflowId)
     },
   })

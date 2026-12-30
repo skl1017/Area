@@ -61,6 +61,31 @@ class WorkflowsControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "export gives a template without any connection or owner" do
+    post_workflow(sample_payload)
+    workflow_id = JSON.parse(response.body)["id"]
+
+    get "/api/v1/workflows/#{workflow_id}/export", headers: auth_headers(sub: USER_A)
+    assert_response :success
+    assert_response_schema_confirm
+    assert_equal "area.workflow-template", JSON.parse(response.body)["format"]
+    assert_match(/,\n  "signature": "\h{64}"\n\}\z/, response.body)
+    assert_no_match(/connectionId/, response.body)
+    [ workflow_id, USER_A, *sample_payload.to_json.scan(/"connectionId":"([^"]+)"/).flatten ].each do |id|
+      assert_not_includes response.body, id
+    end
+  end
+
+  test "export requires authentication and the owner" do
+    post_workflow(sample_payload)
+    path = "/api/v1/workflows/#{JSON.parse(response.body)["id"]}/export"
+
+    get path
+    assert_response :unauthorized
+    get path, headers: auth_headers(sub: USER_B)
+    assert_response :not_found
+  end
+
   test "invalid schema returns 422" do
     post "/api/v1/workflows",
          params: { name: "" }.to_json,

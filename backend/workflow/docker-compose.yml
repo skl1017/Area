@@ -7,6 +7,9 @@ services:
       DATABASE_URL: postgres://workflow_svc:${WORKFLOW_DB_PASSWORD:-dev-workflow}@postgres:5432/workflow_db
       AMQP_URL: amqp://${RABBITMQ_USER:-area}:${RABBITMQ_PASSWORD:-area}@rabbitmq:5672/
       SECRET_KEY_BASE: ${WORKFLOW_SECRET_KEY_BASE:-dev-only-insecure-secret-key-base-change-me}
+      # Signs exported templates (ADR 0012): base64, 32 bytes. Public fallback, for
+      # local use only.
+      TEMPLATE_SIGNING_KEY: ${TEMPLATE_SIGNING_KEY:-ZGV2LW9ubHktdGVtcGxhdGUtc2lnbmluZy1rZXktISE=}
       JWKS_URL: ${JWKS_URL:-http://auth:8080/.well-known/jwks.json}
       # Exact `iss` of access tokens: the origin of AUTH_PUBLIC_URL.
       JWT_ISSUER: ${JWT_ISSUER:-http://localhost}

@@ -13,6 +13,7 @@ Rails.application.routes.draw do
         post :enable
         post :disable
         post :test
+        get :export, format: false
       end
     end
   end

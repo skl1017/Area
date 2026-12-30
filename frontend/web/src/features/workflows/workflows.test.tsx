@@ -1,7 +1,8 @@
 import type { Catalog, WorkflowPage, WorkflowSummary } from '@area/shared/api/types'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
 import { resetSessionForTests, saveTokens } from '@/lib/session'
 import { json, mockApi, problem, tokenPair } from '@/test/api'
@@ -70,6 +71,11 @@ beforeEach(async () => {
   resetSessionForTests()
   saveTokens(tokenPair())
   await i18n.changeLanguage('en')
+})
+
+// Sonner keeps its toasts outside React: they would show up in the next test.
+afterEach(() => {
+  toast.dismiss()
 })
 
 describe('workflows list', () => {
@@ -293,6 +299,52 @@ describe('workflow actions', () => {
 
     expect(await screen.findByText(`Run ID: ${RUN_ID}`)).toBeInTheDocument()
     expect(requests.find((r) => r.path.endsWith('/test'))?.body).toEqual({})
+  })
+
+  it('downloads the template file as the server wrote it', async () => {
+    const file = '{\n  "format": "area.workflow-template"\n}'
+    let saved: Blob | undefined
+    let fileName = ''
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+      saved = blob as Blob
+      return 'blob:template'
+    })
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      fileName = this.download
+    })
+    mockWorkflows([summary()], {
+      [`GET /api/v1/workflows/${ISSUES}/export`]: () =>
+        new Response(file, { headers: { 'Content-Type': 'application/json' } }),
+    })
+    await renderApp('/workflows')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Export Issues to Discord' }))
+
+    expect(await screen.findByText('“Issues to Discord” is exported.')).toBeInTheDocument()
+    expect(click).toHaveBeenCalledOnce()
+    expect(fileName).toBe('issues-to-discord.area.json')
+    expect(await saved?.text()).toBe(file)
+    await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:template'))
+    vi.restoreAllMocks()
+  })
+
+  it('downloads nothing when the workflow must be saved again first', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click')
+    mockWorkflows([summary({ status: 'needs_update' })], {
+      [`GET /api/v1/workflows/${ISSUES}/export`]: () => problem(409, 'WORKFLOW_NEEDS_UPDATE'),
+    })
+    await renderApp('/workflows')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Export Issues to Discord' }))
+
+    expect(await screen.findByText(/Save the workflow again/)).toBeInTheDocument()
+    expect(click).not.toHaveBeenCalled()
+    click.mockRestore()
+    log.mockRestore()
   })
 
   it('deletes a workflow only once confirmed', async () => {
