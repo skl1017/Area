@@ -46,7 +46,8 @@
     "disabled": "« {{name}} » est désactivé.",
     "deleted": "Workflow supprimé.",
     "testQueued": "Exécution de test mise en file.",
-    "runId": "Identifiant de l'exécution : {{runId}}"
+    "runId": "Identifiant de l'exécution : {{runId}}",
+    "webhookSampleMissing": "Envoyez un appel webhook sur ce hook avant de tester."
   },
   "lastRun": {
     "never": "Jamais exécuté"

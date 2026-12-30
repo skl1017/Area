@@ -89,7 +89,7 @@ Toute création ou modification est validée en entier avant d'être stockée. U
 | `UNKNOWN_INPUT`, `MISSING_INPUT` | `config` ne contient que des inputs déclarés, et tous les inputs requis. |
 | `INVALID_INPUT_TYPE` | Une valeur littérale respecte le type de l'input et sa liste de valeurs (`enum`). |
 | `NOT_TEMPLATABLE` | `{{ }}` n'est accepté que dans un input `templatable`. |
-| `TEMPLATE_SYNTAX` | Seul `{{ nodeId.key }}` (ou `nodeId.key.sous_cle`) est accepté entre les accolades. |
+| `TEMPLATE_SYNTAX` | Seul `{{ nodeId.key }}` (ou `nodeId.key.sous_cle`, ou `nodeId.key[0]` avec un index numérique sans zéro en tête) est accepté entre les accolades. Aucun filtre ni expression. |
 | `TEMPLATE_NOT_ANCESTOR` | `nodeId` est un **ancêtre** du node : on ne lit que ce qui a déjà été exécuté sur ce chemin. |
 | `TEMPLATE_UNKNOWN_KEY` | `key` est une sortie déclarée de ce node. Pour un node à sorties par instance (input marqué `outputs`), ce sont les clés saisies dans sa config. Sous une sortie de type `object` ou `file`, un chemin plus profond est accepté. |
 
@@ -201,8 +201,8 @@ Le flux va du premier appel webhook jusqu'à l'insertion d'une référence :
 1. Un service externe (ou `curl`) appelle l'URL du webhook. hook-service vérifie l'auth, enregistre le dernier corps par type d'événement, et le garde comme exemple.
 2. Dans le builder, le workflow a un trigger `webhook.received` lié à ce webhook. Sur une étape suivante, l'utilisateur ouvre « Insérer une valeur ».
 3. Le picker lit le `webhookId` du trigger, puis appelle `GET /api/v1/webhooks/{id}/samples`.
-4. `samplePaths` (`frontend/shared/src/workflow/sample-paths.ts`) parcourt chaque corps reçu et liste les champs valides (`issue.title`, etc.) : identifiants seulement, pas de descente dans les tableaux, profondeur et nombre de résultats bornés. `sampleReferences` les transforme en `{{ trigger.body.issue.title }}`.
-5. L'utilisateur clique un champ : la référence est collée dans l'input. À l'exécution, le moteur lit cette clé dans le `body` du run, sans évaluer de code.
+4. `samplePaths` (`frontend/shared/src/workflow/sample-paths.ts`) parcourt chaque corps reçu et liste les champs valides (`issue.title`, `fields[0].value`, etc.) : clés identifiant et index entre crochets, profondeur, nombre de chemins et nombre d’éléments par tableau bornés. `sampleReferences` les transforme en `{{ trigger.body.issue.title }}` ou `{{ trigger.body.fields[0].value }}`.
+5. L'utilisateur clique un champ : la référence est collée dans l'input. À l'exécution, le moteur lit cette clé dans le `body` du run, sans évaluer de code. Un index dépend de l’ordre du tableau dans l’événement reçu (si le formulaire ou la liste change, `fields[2]` peut désigner un autre élément).
 
 Sans exemple encore reçu, le picker affiche les sorties du catalogue (`event`, `body`) et invite à envoyer un premier appel.
 

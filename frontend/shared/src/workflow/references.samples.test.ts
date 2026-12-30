@@ -81,4 +81,13 @@ describe('webhook sample references', () => {
     expect(refs.map((r) => r.template)).toContain('{{ trigger.body.issue.title }}')
     expect(refs.find((r) => r.path === 'body.issue.title')?.preview).toBe('Fix')
   })
+
+  it('includes indexed array paths in templates', () => {
+    const refs = sampleReferences(
+      webhookBodySources(draft, { catalog: catalogIndex, nodeId: 'node_1' }),
+      [{ event: 'form.submit', body: { fields: [{ value: 'rayan@example.com' }] } }],
+    )
+
+    expect(refs.map((r) => r.template)).toContain('{{ trigger.body.fields[0].value }}')
+  })
 })

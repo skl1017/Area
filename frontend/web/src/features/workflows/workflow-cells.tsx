@@ -113,7 +113,7 @@ export function WorkflowActions({ workflow, onDelete, labelled = false }: Workfl
         aria-label={testLabel}
         title={testLabel}
         disabled={test.isPending}
-        onClick={() => test.mutate(workflowId)}
+        onClick={() => test.mutate({ workflowId, triggerType: workflow.triggerType })}
       >
         {test.isPending ? (
           <PendingIcon />

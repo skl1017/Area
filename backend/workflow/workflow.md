@@ -80,7 +80,7 @@ Toutes les erreurs volontaires sont du JSON `application/problem+json` avec un `
 
 Une chaîne d'un input `templatable` peut contenir `{{ nodeId.key }}`. `TemplateReference` est le portage de `Validate` de `shared-node/template` : son test rejoue `shared-node/template/testdata/cases.json`, comme le Worker.
 
-- Syntaxe stricte `nodeId.key(.key)*`, jamais évaluée, sinon `TEMPLATE_SYNTAX`. Un `{{` dans un input non templatable : `NOT_TEMPLATABLE`.
+- Syntaxe stricte `nodeId.key(.key|[index])*` (index `0` ou `[1-9][0-9]*` entre crochets, après une clé), jamais évaluée, sinon `TEMPLATE_SYNTAX`. Un chemin indexé n’est accepté à l’enregistrement que sous une sortie `object` ou `file` (ex. `body.fields[0]`), pas directement sous une sortie `array`. Un `{{` dans un input non templatable : `NOT_TEMPLATABLE`.
 - `nodeId` doit être un ancêtre : un sommet qui atteint le node par les arêtes (`trigger` compris, jamais lui-même, ni une autre branche). Sinon `TEMPLATE_NOT_ANCESTOR`.
 - `key` doit être une sortie déclarée de cet ancêtre (`outputs[].key` du catalogue), sinon `TEMPLATE_UNKNOWN_KEY`. Sous une sortie de type `object` ou `file`, tout chemin est accepté (`{{ trigger.author.login }}`) : le catalogue ne décrit pas sa forme, une valeur absente sera `MISSING_VALUE` au run.
 - Pour un node `dynamicOutputs`, les clés sont les chaînes de l'input `outputKeys` **dans la `config` de cette instance** : `ai.extract` avec `fields: ["customer"]` publie `customer`, et rien d'autre. Ces clés doivent être des identifiants distincts.

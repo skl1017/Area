@@ -6,7 +6,7 @@ import { ancestorsOf } from './graph'
 import { type SamplePathsOptions, samplePaths } from './sample-paths'
 import { formatReference, isIdentifier, type TemplateScope } from './template'
 
-const WEBHOOK_RECEIVED = 'webhook.received'
+export const WEBHOOK_RECEIVED = 'webhook.received'
 
 export type PublishedKey = {
   key: string

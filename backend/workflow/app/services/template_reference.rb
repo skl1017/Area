@@ -1,16 +1,18 @@
 # Save-time check of the {{ nodeId.key }} references of a templatable input.
 # A port of Validate in shared-node/template (template.go), which the Worker
 # uses to resolve them: both replay shared-node/template/testdata/cases.json.
-# Only node.key(.key)* is accepted between {{ and }}; nothing is evaluated.
+# Only node.key(.key|[index])* is accepted between {{ and }}; nothing is evaluated.
 module TemplateReference
   SYNTAX = "SYNTAX"
   NOT_AN_ANCESTOR = "NOT_AN_ANCESTOR"
   UNDECLARED_KEY = "UNDECLARED_KEY"
 
   IDENT = "[A-Za-z_][A-Za-z0-9_]*"
+  INDEX = "(?:0|[1-9][0-9]*)"
+  PATH_TAIL = "(?:\\.#{IDENT}|\\[#{INDEX}\\])"
   # Spelled out, as in Go: \s would also match other spaces.
   SPACE = "[ \\t\\r\\n]*"
-  REF = /\A#{SPACE}(#{IDENT})\.(#{IDENT}(?:\.#{IDENT})*)#{SPACE}\z/
+  REF = /\A#{SPACE}(#{IDENT})\.(#{IDENT}#{PATH_TAIL}*)#{SPACE}\z/
   KEY = /\A#{IDENT}\z/
 
   Error = Struct.new(:code, :detail)
@@ -33,7 +35,7 @@ module TemplateReference
       return Error.new(NOT_AN_ANCESTOR, node) unless ancestors.include?(node)
       next if Array(declared[node]).include?(path)
 
-      head, below = path.split(".", 2)
+      head, below = path.split(/[.\[]/, 2)
       next if below && Array(objects[node]).include?(head)
 
       return Error.new(UNDECLARED_KEY, "#{node}.#{path}")

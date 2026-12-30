@@ -295,6 +295,87 @@ describe('workflow actions', () => {
     expect(requests.find((r) => r.path.endsWith('/test'))?.body).toEqual({})
   })
 
+  it('tests a webhook workflow with the latest stored sample', async () => {
+    const webhookId = '0190b7a2-1c1e-7000-8000-000000000001'
+    const { requests } = mockWorkflows(
+      [summary({ name: 'Tally to Discord', triggerType: 'webhook.received' })],
+      {
+        [`GET /api/v1/workflows/${ISSUES}`]: () =>
+          json({
+            id: ISSUES,
+            name: 'Tally to Discord',
+            enabled: false,
+            version: 3,
+            status: 'ready',
+            trigger: { type: 'webhook.received', config: { webhookId } },
+            nodes: [],
+            edges: [],
+            createdAt: '2026-12-10T12:00:00Z',
+            updatedAt: '2026-12-10T12:00:00Z',
+          }),
+        [`GET /api/v1/webhooks/${webhookId}/samples`]: () =>
+          json({
+            items: [
+              {
+                event: 'ping',
+                body: { formName: 'Old' },
+                receivedAt: '2026-12-27T10:00:00Z',
+              },
+              {
+                event: 'default',
+                body: { formName: 'Université' },
+                receivedAt: '2026-12-28T02:28:31Z',
+              },
+            ],
+          }),
+        [`POST /api/v1/workflows/${ISSUES}/test`]: () =>
+          json({ runId: RUN_ID, workflowId: ISSUES, version: 3 }, 202),
+      },
+    )
+    await renderApp('/workflows')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Test Tally to Discord' }))
+
+    await waitFor(() =>
+      expect(requests.find((r) => r.path.endsWith('/test'))?.body).toEqual({
+        triggerData: { event: 'default', body: { formName: 'Université' } },
+      }),
+    )
+  })
+
+  it('does not queue a webhook test before the first sample', async () => {
+    const webhookId = '0190b7a2-1c1e-7000-8000-000000000001'
+    const { requests } = mockWorkflows(
+      [summary({ name: 'Tally to Discord', triggerType: 'webhook.received' })],
+      {
+        [`GET /api/v1/workflows/${ISSUES}`]: () =>
+          json({
+            id: ISSUES,
+            name: 'Tally to Discord',
+            enabled: false,
+            version: 3,
+            status: 'ready',
+            trigger: { type: 'webhook.received', config: { webhookId } },
+            nodes: [],
+            edges: [],
+            createdAt: '2026-12-10T12:00:00Z',
+            updatedAt: '2026-12-10T12:00:00Z',
+          }),
+        [`GET /api/v1/webhooks/${webhookId}/samples`]: () => json({ items: [] }),
+        [`POST /api/v1/workflows/${ISSUES}/test`]: () =>
+          json({ runId: RUN_ID, workflowId: ISSUES, version: 3 }, 202),
+      },
+    )
+    await renderApp('/workflows')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Test Tally to Discord' }))
+
+    expect(
+      await screen.findByText('Send a webhook call to this hook before testing.'),
+    ).toBeInTheDocument()
+    expect(requests.some((r) => r.path.endsWith('/test'))).toBe(false)
+  })
+
   it('deletes a workflow only once confirmed', async () => {
     const { state, requests } = mockWorkflows([summary()], {
       [`DELETE /api/v1/workflows/${ISSUES}`]: () => {

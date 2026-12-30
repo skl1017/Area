@@ -46,7 +46,8 @@
     "disabled": "“{{name}}” is disabled.",
     "deleted": "Workflow deleted.",
     "testQueued": "Test run queued.",
-    "runId": "Run ID: {{runId}}"
+    "runId": "Run ID: {{runId}}",
+    "webhookSampleMissing": "Send a webhook call to this hook before testing."
   },
   "lastRun": {
     "never": "Never ran"
