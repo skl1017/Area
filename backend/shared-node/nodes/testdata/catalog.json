@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0",
-  "catalogHash": "sha256:3b20f933c1cbdb1b4bccd5c9e1d0055a5037ed9a854da9ffbb22765ce8b96f4d",
+  "catalogHash": "sha256:935f33d5935fef48394e55818a2a809f6f4c59af1a04b62e11629c8f24de5aa8",
   "services": [
     {
       "id": "core",
@@ -361,6 +361,48 @@
               "key": "createdAt",
               "type": "datetime",
               "labelKey": "github.pull_request_opened.createdAt"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "webhook",
+      "nameKey": "services.webhook.name",
+      "auth": {
+        "type": "none",
+        "scopes": []
+      },
+      "nodes": [
+        {
+          "type": "webhook.received",
+          "kind": "trigger",
+          "version": 1,
+          "cardinality": "one",
+          "nameKey": "webhook.received.name",
+          "descriptionKey": "webhook.received.description",
+          "inputs": [
+            {
+              "key": "webhookId",
+              "type": "string",
+              "required": true,
+              "templatable": false,
+              "secret": false,
+              "labelKey": "webhook.received.webhookId",
+              "hasOptions": false,
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            }
+          ],
+          "outputs": [
+            {
+              "key": "event",
+              "type": "string",
+              "labelKey": "webhook.received.event"
+            },
+            {
+              "key": "body",
+              "type": "object",
+              "labelKey": "webhook.received.body"
             }
           ]
         }

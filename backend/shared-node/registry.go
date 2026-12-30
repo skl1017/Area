@@ -56,6 +56,7 @@ type entry struct {
 	dynamic bool
 	run     runFunc
 	poll    triggerPollFunc
+	webhook triggerWebhookFunc
 }
 
 func NewRegistry() *Registry {
@@ -124,6 +125,27 @@ func RegisterTrigger[T, U any](r *Registry, factory func(NodeContext) TriggerNod
 		return
 	}
 	e.poll = newTriggerPollFunc(factory)
+	r.add(e, nil)
+}
+
+// RegisterWebhookTrigger adds a trigger fed by webhook only (no Poll).
+func RegisterWebhookTrigger[T, U any](r *Registry, factory func(NodeContext) WebhookTrigger[T, U]) {
+	n, err := construct(factory)
+	if err != nil {
+		r.errs = append(r.errs, err)
+		return
+	}
+	meta := n.Meta()
+	if meta.Kind != KindTrigger {
+		r.fail(meta, fmt.Errorf("kind %q: RegisterWebhookTrigger takes a trigger", meta.Kind))
+		return
+	}
+	e, err := newEntry[T, U](meta, n)
+	if err != nil {
+		r.fail(meta, err)
+		return
+	}
+	e.webhook = newTriggerWebhookFunc(factory)
 	r.add(e, nil)
 }
 

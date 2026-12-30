@@ -9,8 +9,9 @@ import (
 )
 
 const (
-	QueueTriggerPoll = "q.trigger.poll"
-	QueueHookEvents  = "q.hook.events"
+	QueueTriggerPoll    = "q.trigger.poll"
+	QueueTriggerWebhook = "q.trigger.webhook"
+	QueueHookEvents     = "q.hook.events"
 )
 
 var quorumArgs = amqp.Table{"x-queue-type": "quorum"}
@@ -53,6 +54,16 @@ func DeclareTopology(ch declarer) error {
 	}
 	if err := BindConsumerDLXReturn(ch, QueueTriggerPoll); err != nil {
 		return fmt.Errorf("bind %s dlx return: %w", QueueTriggerPoll, err)
+	}
+
+	if _, err := ch.QueueDeclare(QueueTriggerWebhook, true, false, false, false, jobQueue()); err != nil {
+		return fmt.Errorf("declare %s: %w", QueueTriggerWebhook, err)
+	}
+	if err := ch.QueueBind(QueueTriggerWebhook, messaging.RKTriggerWebhook, messaging.ExchangeJobs, false, nil); err != nil {
+		return fmt.Errorf("bind %s to %s: %w", QueueTriggerWebhook, messaging.ExchangeJobs, err)
+	}
+	if err := BindConsumerDLXReturn(ch, QueueTriggerWebhook); err != nil {
+		return fmt.Errorf("bind %s dlx return: %w", QueueTriggerWebhook, err)
 	}
 
 	if _, err := ch.QueueDeclare(QueueHookEvents, true, false, false, false, quorumArgs); err != nil {

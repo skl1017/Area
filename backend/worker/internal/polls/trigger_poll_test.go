@@ -140,10 +140,14 @@ func TestDecodeTriggerPoll(t *testing.T) {
 }
 
 type recordPub struct {
-	last amqp.Publishing
+	exchange string
+	key      string
+	last     amqp.Publishing
 }
 
-func (r *recordPub) Publish(_ context.Context, _, _ string, _ bool, msg amqp.Publishing) error {
+func (r *recordPub) Publish(_ context.Context, exchange, key string, _ bool, msg amqp.Publishing) error {
+	r.exchange = exchange
+	r.key = key
 	r.last = msg
 	return nil
 }

@@ -3,11 +3,17 @@ info:
   title: AREA trigger poll cycle
   version: 0.1.0
   description: |
-    Contract v0 (MVP, milestone M2) for `trigger.poll` and `trigger.polled` (T059, #194).
+    Contract v0 (MVP, milestone M2) for `trigger.poll`, `trigger.webhook` and
+    `trigger.polled` (T059 #194, T130 #134).
     Producer of `trigger.poll`: hook-service (transactional outbox after the scheduler claim).
     Consumer of `trigger.poll`: the Worker (`Poll` on `area-nodes` triggers).
-    Producer of `trigger.polled`: the Worker after a successful `Poll`.
+    Producer of `trigger.webhook`: hook-service after a verified `POST /hooks/{webhookId}`.
+    Consumer of `trigger.webhook`: the Worker (`WebhookTrigger` nodes such as
+    `webhook.received`).
+    Producer of `trigger.polled`: the Worker after a successful `Poll` or webhook parse.
     Consumer of `trigger.polled`: hook-service (`seen_events` dedup, then `workflow.run` outbox).
+
+    For webhook-driven subscriptions, `TriggerPolledData.cursor` is the empty string.
 
     ## Topology
 
@@ -25,6 +31,20 @@ info:
     - Manual ack, prefetch 10, at-least-once. If `Poll` fails, the Worker acks without
       publishing `trigger.polled`; hook-service schedules another poll when
       `poll_requested_at` times out.
+
+    ### trigger.webhook (job)
+
+    - Exchange `area.jobs`, type `direct`, durable. Routing key `trigger.webhook`.
+    - Quorum queue `q.trigger.webhook`, bound to `trigger.webhook` on `area.jobs` and to
+      `q.trigger.webhook` on `area.dlx`. Declared idempotently by hook-service and the
+      Worker with exactly these arguments:
+      `x-queue-type: quorum`, `x-delivery-limit: 20`, `x-dead-letter-exchange: area.dlx`,
+      `x-dead-letter-routing-key: q.dead`, `x-dead-letter-strategy: at-least-once`,
+      `x-overflow: reject-publish`.
+    - Manual ack, prefetch 10, at-least-once. If parsing fails with a retryable error,
+      the Worker uses the shared retry ladder; otherwise the message goes to `q.dead`.
+      hook-service only enqueues already authenticated requests (HMAC verified on the
+      HTTP handler).
 
     ### trigger.polled (fact)
 
@@ -67,6 +87,19 @@ channels:
           type: topic
           durable: true
         bindingVersion: 0.3.0
+  triggerWebhook:
+    address: trigger.webhook
+    title: trigger.webhook
+    messages:
+      triggerWebhook: { $ref: '#/components/messages/TriggerWebhook' }
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: area.jobs
+          type: direct
+          durable: true
+        bindingVersion: 0.3.0
 
 operations:
   receiveTriggerPoll:
@@ -79,6 +112,22 @@ operations:
       amqp:
         ack: true
         bindingVersion: 0.3.0
+  receiveTriggerWebhook:
+    action: receive
+    summary: Worker parses an authenticated inbound webhook for one subscription.
+    channel: { $ref: '#/channels/triggerWebhook' }
+    messages:
+      - $ref: '#/channels/triggerWebhook/messages/triggerWebhook'
+    bindings:
+      amqp:
+        ack: true
+        bindingVersion: 0.3.0
+  publishTriggerWebhook:
+    action: send
+    summary: hook-service enqueues one job per active webhook-mode subscription.
+    channel: { $ref: '#/channels/triggerWebhook' }
+    messages:
+      - $ref: '#/channels/triggerWebhook/messages/triggerWebhook'
   publishTriggerPolled:
     action: send
     summary: Worker reports poll results for hook-service dedup and run enqueue.
@@ -98,6 +147,16 @@ components:
             properties:
               type: { const: trigger.poll }
               data: { $ref: '#/components/schemas/TriggerPollData' }
+    TriggerWebhook:
+      name: trigger.webhook
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/Envelope'
+          - type: object
+            required: [type, data]
+            properties:
+              type: { const: trigger.webhook }
+              data: { $ref: '#/components/schemas/TriggerWebhookData' }
     TriggerPolled:
       name: trigger.polled
       payload:
@@ -138,6 +197,29 @@ components:
           type: [string, 'null']
           description: Opaque provider cursor; empty at baseline.
 
+    TriggerWebhookData:
+      type: object
+      additionalProperties: false
+      required: [subscriptionId, version, userId, type, config, headers, body]
+      properties:
+        subscriptionId: { type: integer, minimum: 1 }
+        version: { type: integer, minimum: 1 }
+        userId: { type: string, format: uuid }
+        type:
+          type: string
+          description: Catalog trigger id, e.g. `webhook.received`.
+        config: { type: object }
+        headers:
+          type: object
+          additionalProperties: { type: string }
+          description: |
+            Normalized delivery metadata. Always includes `X-Area-Event` and
+            `X-Area-Delivery` (source-specific parsing happens in hook-service).
+        body:
+          type: string
+          contentEncoding: base64
+          description: Raw JSON request body as received on `POST /hooks/{webhookId}`.
+
     TriggerPolledData:
       type: object
       additionalProperties: false
@@ -145,7 +227,9 @@ components:
       properties:
         subscriptionId: { type: integer, minimum: 1 }
         version: { type: integer, minimum: 1 }
-        cursor: { type: string }
+        cursor:
+          type: string
+          description: Opaque provider cursor; empty string for webhook-mode subscriptions.
         events:
           type: array
           items: { $ref: '#/components/schemas/TriggerPolledEvent' }

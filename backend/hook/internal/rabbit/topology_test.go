@@ -47,6 +47,9 @@ func TestDeclareTopologyJobQueues(t *testing.T) {
 	if !reflect.DeepEqual(r.queues[QueueTriggerPoll], jobQueue()) {
 		t.Errorf("%s args = %v, want %v", QueueTriggerPoll, r.queues[QueueTriggerPoll], jobQueue())
 	}
+	if !reflect.DeepEqual(r.queues[QueueTriggerWebhook], jobQueue()) {
+		t.Errorf("%s args = %v, want %v", QueueTriggerWebhook, r.queues[QueueTriggerWebhook], jobQueue())
+	}
 	quorumOnly := amqp.Table{"x-queue-type": "quorum"}
 	if !reflect.DeepEqual(r.queues[QueueHookEvents], quorumOnly) {
 		t.Errorf("%s args = %v, want %v", QueueHookEvents, r.queues[QueueHookEvents], quorumOnly)
@@ -58,5 +61,11 @@ func TestDeclareTopologyJobQueues(t *testing.T) {
 	}
 	if !slices.Contains(r.bindings, messaging.ExchangeJobs+"/"+messaging.RKTriggerPoll+" -> "+QueueTriggerPoll) {
 		t.Errorf("missing jobs bind for %s; bindings = %v", QueueTriggerPoll, r.bindings)
+	}
+	if !slices.Contains(r.bindings, ExchangeDLX+"/"+QueueTriggerWebhook+" -> "+QueueTriggerWebhook) {
+		t.Errorf("missing DLX return bind for %s; bindings = %v", QueueTriggerWebhook, r.bindings)
+	}
+	if !slices.Contains(r.bindings, messaging.ExchangeJobs+"/"+messaging.RKTriggerWebhook+" -> "+QueueTriggerWebhook) {
+		t.Errorf("missing jobs bind for %s; bindings = %v", QueueTriggerWebhook, r.bindings)
 	}
 }

@@ -14,11 +14,13 @@ const (
 	ExchangeRetry  = "area.retry"
 	ExchangeDLX    = "area.dlx"
 
-	QueueWorkflowRun = "q.workflow.run"
-	KeyWorkflowRun   = "workflow.run"
-	QueueTriggerPoll = "q.trigger.poll"
-	KeyTriggerPoll   = "trigger.poll"
-	QueueDead        = "q.dead"
+	QueueWorkflowRun    = "q.workflow.run"
+	KeyWorkflowRun      = "workflow.run"
+	QueueTriggerPoll    = "q.trigger.poll"
+	KeyTriggerPoll      = "trigger.poll"
+	QueueTriggerWebhook = "q.trigger.webhook"
+	KeyTriggerWebhook   = "trigger.webhook"
+	QueueDead           = "q.dead"
 
 	QueueRetry5s  = "q.retry.5s"
 	QueueRetry30s = "q.retry.30s"
@@ -108,6 +110,10 @@ var queues = []queue{
 	{QueueTriggerPoll, jobQueue(), []binding{
 		{ExchangeJobs, KeyTriggerPoll},
 		{ExchangeDLX, QueueTriggerPoll},
+	}},
+	{QueueTriggerWebhook, jobQueue(), []binding{
+		{ExchangeJobs, KeyTriggerWebhook},
+		{ExchangeDLX, QueueTriggerWebhook},
 	}},
 	// Same arguments as workflow-service (app/services/catalog_consumer.rb).
 	{QueueWorkflowCatalog, quorum(), []binding{{ExchangeEvents, KeyCatalogAnnounced}}},
