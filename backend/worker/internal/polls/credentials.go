@@ -12,6 +12,8 @@ import (
 // TokenSource fetches a delegated provider token for one user connection.
 type TokenSource interface {
 	AccessToken(ctx context.Context, connectionID, userID string) (connector.AccessToken, error)
+	// RenewAccessToken replaces a token the provider refused.
+	RenewAccessToken(ctx context.Context, connectionID, userID, rejected string) (connector.AccessToken, error)
 }
 
 type connectionCredentials struct {
@@ -21,7 +23,15 @@ type connectionCredentials struct {
 }
 
 func (c connectionCredentials) AccessToken(ctx context.Context) (string, error) {
-	tok, err := c.src.AccessToken(ctx, c.connID, c.userID)
+	return result(c.src.AccessToken(ctx, c.connID, c.userID))
+}
+
+// Renew implements authretry.Renewer.
+func (c connectionCredentials) Renew(ctx context.Context, rejected string) (string, error) {
+	return result(c.src.RenewAccessToken(ctx, c.connID, c.userID, rejected))
+}
+
+func result(tok connector.AccessToken, err error) (string, error) {
 	if err != nil {
 		switch {
 		case errors.Is(err, connector.ErrReauthRequired):

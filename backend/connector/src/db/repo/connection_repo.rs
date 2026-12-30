@@ -20,6 +20,7 @@ const REFRESH_MARGIN: TimeDelta = TimeDelta::seconds(30);
 pub struct ConnectionTokens {
     pub service_id: String,
     pub status: String,
+    pub account_label: String,
     pub scopes: Vec<String>,
     pub needs_refresh: bool,
     pub tokens: EncryptedData,
@@ -41,6 +42,7 @@ impl From<oauth_connection::Model> for ConnectionTokens {
         Self {
             service_id: connection.service_id,
             status: connection.status,
+            account_label: connection.account_label,
             scopes: connection.scopes,
             needs_refresh,
             tokens: EncryptedData {
@@ -190,9 +192,25 @@ impl<'a, C: ConnectionTrait> ConnectionRepo<'a, C> {
     }
 }
 
-/// Row locks only make sense inside a transaction, so this method is only
+/// Row locks only make sense inside a transaction, so these methods are only
 /// available on a repository built from one.
 impl ConnectionRepo<'_, DatabaseTransaction> {
+    /// Reads the connection a user already has for a service, if any, and locks
+    /// its row until the transaction ends.
+    pub async fn lock_for_service(
+        &self,
+        user_id: Uuid,
+        service_id: &str,
+    ) -> Result<Option<ConnectionTokens>, DbErr> {
+        Ok(Entity::find()
+            .filter(Column::UserId.eq(user_id))
+            .filter(Column::ServiceId.eq(service_id))
+            .lock_exclusive()
+            .one(self.db)
+            .await?
+            .map(ConnectionTokens::from))
+    }
+
     /// Reads a connection and locks its row until the transaction ends.
     pub async fn lock_tokens(
         &self,

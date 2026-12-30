@@ -14,6 +14,7 @@ import (
 
 	sharednode "github.com/rayan-ouer/Area/backend/shared-node"
 	"github.com/rayan-ouer/Area/backend/shared-node/template"
+	"github.com/rayan-ouer/Area/backend/worker/internal/authretry"
 )
 
 const (
@@ -293,7 +294,7 @@ func (e *Engine) step(ctx context.Context, n planned, items []scope, run Run, st
 		Log:    e.Log.With("run_id", run.ID, "node_id", n.ID),
 	}
 	if n.runner.Meta.Requires != nil && e.Credentials != nil {
-		nc.Credentials = e.Credentials(n.ConnectionID, run.UserID)
+		authretry.Bind(&nc, e.Credentials(n.ConnectionID, run.UserID))
 	}
 
 	var children []child

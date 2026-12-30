@@ -34,13 +34,14 @@ impl OAuth2ProviderConfig {
             return Err(OAuth2Error::ProviderNotFound);
         }
         let prefix = format!("OAUTH2_{}", service_id.to_ascii_uppercase());
-        let authorization_url = parse_url(&prefix, "AUTHORIZATION_URL")?;
-        let token_url = parse_url(&prefix, "TOKEN_URL")?;
-        let redirect_uri = parse_url(&prefix, "REDIRECT_URI")?;
+        // Checked first: without a client ID the service is simply not configured.
         let client_id = env::var(format!("{prefix}_CLIENT_ID"))
             .ok()
             .filter(|value| !value.is_empty())
             .ok_or(OAuth2Error::ProviderNotFound)?;
+        let authorization_url = parse_url(&prefix, "AUTHORIZATION_URL")?;
+        let token_url = parse_url(&prefix, "TOKEN_URL")?;
+        let redirect_uri = parse_url(&prefix, "REDIRECT_URI")?;
         let client_secret = env::var(format!("{prefix}_CLIENT_SECRET"))
             .ok()
             .filter(|value| !value.is_empty());
@@ -96,4 +97,17 @@ pub(super) fn required_env(name: &str) -> Result<String, OAuth2Error> {
 fn parse_url(prefix: &str, suffix: &str) -> Result<Url, OAuth2Error> {
     let variable = format!("{prefix}_{suffix}");
     Url::parse(&required_env(&variable)?).map_err(|_| OAuth2Error::InvalidConfiguration(variable))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{OAuth2Error, OAuth2ProviderConfig};
+
+    #[test]
+    fn service_without_client_id_is_not_found() {
+        assert!(matches!(
+            OAuth2ProviderConfig::from_env("never_configured"),
+            Err(OAuth2Error::ProviderNotFound)
+        ));
+    }
 }

@@ -14,6 +14,7 @@ import (
 	amqp "github.com/rabbitmq/amqp091-go"
 
 	sharednode "github.com/rayan-ouer/Area/backend/shared-node"
+	"github.com/rayan-ouer/Area/backend/worker/internal/authretry"
 	"github.com/rayan-ouer/Area/backend/worker/internal/broker"
 	"github.com/rayan-ouer/Area/backend/worker/internal/consume"
 	"github.com/rayan-ouer/Area/backend/worker/internal/message"
@@ -218,6 +219,6 @@ func (c *Consumer) nodeContext(poll TriggerPollData, meta sharednode.Meta) (shar
 	if c.tokens == nil {
 		return nc, fmt.Errorf("connector not configured for trigger %q", meta.Type)
 	}
-	nc.Credentials = connectionCredentials{src: c.tokens, connID: *poll.ConnectionID, userID: poll.UserID}
+	authretry.Bind(&nc, connectionCredentials{src: c.tokens, connID: *poll.ConnectionID, userID: poll.UserID})
 	return nc, nil
 }

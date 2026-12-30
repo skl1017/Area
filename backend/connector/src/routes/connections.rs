@@ -235,6 +235,9 @@ async fn callback(
     {
         Ok(result) => redirect_with_connection(&result.client_redirect_uri, result.connection_id),
         Err(OAuth2Error::InvalidState) => problem(StatusCode::BAD_REQUEST, "INVALID_STATE"),
+        Err(OAuth2Error::MissingScopes) => {
+            redirect_with_error(&client_redirect_uri, "missing_scopes")
+        }
         Err(_) => redirect_with_error(&client_redirect_uri, "server_error"),
     }
 }
