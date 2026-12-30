@@ -12,6 +12,7 @@
     "register": "Créer un compte",
     "logout": "Se déconnecter",
     "connections": "Connexions",
+    "webhooks": "Webhooks",
     "workflows": "Workflows",
     "runs": "Exécutions",
     "services": "Services",

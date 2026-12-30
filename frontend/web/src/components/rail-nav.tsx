@@ -16,6 +16,7 @@ import {
   LogOutIcon,
   type LucideIcon,
   PlugIcon,
+  WebhookIcon,
   WorkflowIcon,
 } from 'lucide-react'
 import { type CSSProperties, useEffect, useRef } from 'react'
@@ -26,14 +27,15 @@ import { AvatarSkeleton, TextSkeleton } from '@/components/ui-kit/skeletons'
 import { useLogout } from '@/features/auth/mutations'
 
 type NavItem = {
-  to: '/workflows' | '/runs' | '/connections' | '/'
-  label: 'nav.workflows' | 'nav.runs' | 'nav.connections' | 'nav.services'
+  to: '/workflows' | '/webhooks' | '/runs' | '/connections' | '/'
+  label: 'nav.workflows' | 'nav.webhooks' | 'nav.runs' | 'nav.connections' | 'nav.services'
   icon: LucideIcon
   exact?: boolean
 }
 
 const APP_NAV: readonly NavItem[] = [
   { to: '/workflows', label: 'nav.workflows', icon: WorkflowIcon },
+  { to: '/webhooks', label: 'nav.webhooks', icon: WebhookIcon },
   { to: '/runs', label: 'nav.runs', icon: ActivityIcon },
   { to: '/connections', label: 'nav.connections', icon: PlugIcon },
   { to: '/', label: 'nav.services', icon: LayoutGridIcon, exact: true },

@@ -14,12 +14,14 @@ import enBuilder from './en/builder.json'
 import enCommon from './en/common.json'
 import enConnections from './en/connections.json'
 import enRuns from './en/runs.json'
+import enWebhooks from './en/webhooks.json'
 import enWorkflows from './en/workflows.json'
 import frAuth from './fr/auth.json'
 import frBuilder from './fr/builder.json'
 import frCommon from './fr/common.json'
 import frConnections from './fr/connections.json'
 import frRuns from './fr/runs.json'
+import frWebhooks from './fr/webhooks.json'
 import frWorkflows from './fr/workflows.json'
 
 // English is the reference: French must have exactly the same keys
@@ -30,6 +32,7 @@ type Features = {
   builder: typeof enBuilder
   connections: typeof enConnections
   runs: typeof enRuns
+  webhooks: typeof enWebhooks
   workflows: typeof enWorkflows
 }
 
@@ -44,6 +47,7 @@ export const webLocales: Record<Language, { common: Common } & Features> = {
     builder: frBuilder,
     connections: frConnections,
     runs: frRuns,
+    webhooks: frWebhooks,
     workflows: frWorkflows,
   },
   en: {
@@ -52,6 +56,7 @@ export const webLocales: Record<Language, { common: Common } & Features> = {
     builder: enBuilder,
     connections: enConnections,
     runs: enRuns,
+    webhooks: enWebhooks,
     workflows: enWorkflows,
   },
 }
