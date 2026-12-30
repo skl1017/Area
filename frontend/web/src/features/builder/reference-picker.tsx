@@ -1,7 +1,15 @@
-import { type AllowedReference, allowedReferences } from '@area/shared/workflow'
+import {
+  type AllowedReference,
+  allowedReferences,
+  type SampleReference,
+  sampleReferences,
+  webhookBodySources,
+} from '@area/shared/workflow'
+import { useQuery } from '@tanstack/react-query'
 import { BracesIcon } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { webhookSamplesQuery } from '@/api/webhooks'
 import { Button } from '@/components/ui/button'
 import {
   Command,
@@ -40,6 +48,28 @@ function byStep(references: readonly AllowedReference[]): [string, AllowedRefere
   return [...groups.entries()]
 }
 
+function byEvent(references: readonly SampleReference[]): [string, SampleReference[]][] {
+  const groups = new Map<string, SampleReference[]>()
+  for (const reference of references) {
+    const group = groups.get(reference.event) ?? []
+    group.push(reference)
+    groups.set(reference.event, group)
+  }
+  return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b))
+}
+
+function insertAtCaret(
+  inputElementId: string,
+  text: string,
+  template: string,
+  onChange: (text: string) => void,
+  caret: { current: number | null },
+) {
+  const [start, end] = caretRange(document.getElementById(inputElementId), text)
+  onChange(text.slice(0, start) + template + text.slice(end))
+  caret.current = start + template.length
+}
+
 // Inserts `{{ nodeId.key }}` into a templatable input. Only the outputs the
 // step may use are offered: those of the steps before it (its ancestors),
 // with the keys they declare. Nothing is ever evaluated.
@@ -56,17 +86,43 @@ export function ReferencePicker({
   const [open, setOpen] = useState(false)
   const caret = useRef<number | null>(null)
   const references = allowedReferences(draft, { catalog, nodeId })
+  const bodySources = useMemo(
+    () => webhookBodySources(draft, { catalog, nodeId }),
+    [draft, catalog, nodeId],
+  )
+  const webhookId = bodySources[0]?.webhookId
+  const samples = useQuery({
+    ...webhookSamplesQuery(webhookId ?? ''),
+    enabled: open && webhookId !== undefined,
+  })
+  const sampleRefs = useMemo(
+    () =>
+      bodySources.length > 0 && samples.data
+        ? sampleReferences(bodySources, samples.data.items)
+        : [],
+    [bodySources, samples.data],
+  )
 
-  if (references.length === 0) return null
+  const awaitingSamples =
+    open &&
+    bodySources.length > 0 &&
+    !samples.isPending &&
+    !samples.isError &&
+    sampleRefs.length === 0
+
+  if (references.length === 0 && bodySources.length === 0) return null
 
   function outputLabel(reference: AllowedReference): string {
     return reference.labelKey ? label(reference.labelKey, reference.key) : reference.key
   }
 
-  function insert(reference: AllowedReference) {
-    const [start, end] = caretRange(document.getElementById(inputElementId), text)
-    onChange(text.slice(0, start) + reference.template + text.slice(end))
-    caret.current = start + reference.template.length
+  function insertCatalog(reference: AllowedReference) {
+    insertAtCaret(inputElementId, text, reference.template, onChange, caret)
+    setOpen(false)
+  }
+
+  function insertSample(reference: SampleReference) {
+    insertAtCaret(inputElementId, text, reference.template, onChange, caret)
     setOpen(false)
   }
 
@@ -103,6 +159,11 @@ export function ReferencePicker({
             aria-label={t('builder.references.search')}
           />
           <CommandList>
+            {awaitingSamples && (
+              <p className="px-3 py-2 text-sm text-muted-foreground">
+                {t('builder.references.samplesAwaiting')}
+              </p>
+            )}
             <CommandEmpty>{t('builder.references.noMatch')}</CommandEmpty>
             {byStep(references).map(([stepId, group]) => {
               const step = names(stepId).name
@@ -112,7 +173,7 @@ export function ReferencePicker({
                     <CommandItem
                       key={reference.template}
                       value={`${step} ${outputLabel(reference)} ${reference.template}`}
-                      onSelect={() => insert(reference)}
+                      onSelect={() => insertCatalog(reference)}
                     >
                       <span>{outputLabel(reference)}</span>
                       <span className="ml-auto font-mono text-xs text-muted-foreground">
@@ -123,6 +184,25 @@ export function ReferencePicker({
                 </CommandGroup>
               )
             })}
+            {byEvent(sampleRefs).map(([event, group]) => (
+              <CommandGroup
+                key={`sample-${event}`}
+                heading={t('builder.references.sampleEvent', { event })}
+              >
+                {group.map((reference) => (
+                  <CommandItem
+                    key={reference.template}
+                    value={`${event} ${reference.path} ${reference.preview} ${reference.template}`}
+                    onSelect={() => insertSample(reference)}
+                  >
+                    <span className="truncate">{reference.path}</span>
+                    <span className="ml-auto max-w-[45%] truncate font-mono text-xs text-muted-foreground">
+                      {reference.preview}
+                    </span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            ))}
           </CommandList>
         </Command>
       </PopoverContent>

@@ -536,6 +536,13 @@ components:
             RE2 regular expression a literal string value must match at save
             time and in clients. Template references are not checked against it.
             Absent means no extra format check beyond `type`.
+        resource:
+          type: string
+          minLength: 1
+          description: |
+            Hints which resource picker clients should render for this input
+            (e.g. `webhook`). Absent means a plain text field unless another
+            control is implied by `type` or `hasOptions`.
 
     CatalogOutput:
       type: object

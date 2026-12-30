@@ -97,7 +97,9 @@
     "insert": "Insérer une valeur",
     "insertInto": "Insérer une valeur d'une étape précédente dans « {{field}} »",
     "search": "Chercher parmi les valeurs des étapes précédentes",
-    "noMatch": "Aucune valeur ne correspond."
+    "noMatch": "Aucune valeur ne correspond.",
+    "sampleEvent": "Exemple · {{event}}",
+    "samplesAwaiting": "Envoyez un appel webhook sur ce hook pour proposer des champs du corps."
   },
   "fields": {
     "required": "(obligatoire)",
@@ -122,6 +124,14 @@
     "paused": "{{account}} (à reconnecter)",
     "missingScopes": "{{account}} (permissions manquantes)",
     "pausedHint": "Ce compte doit être connecté de nouveau : le workflow ne peut pas s'exécuter avec."
+  },
+  "webhook": {
+    "create": "Nouveau webhook",
+    "hint": "L'URL entrante doit envoyer des requêtes vers ce webhook.",
+    "none": "Aucun webhook n'existe encore.",
+    "manage": "Gérer vos webhooks",
+    "missing": "{{id}} (absent de votre liste)",
+    "missingHint": "Ce webhook est introuvable ou appartient à quelqu'un d'autre : vérifiez la valeur ou choisissez-en un autre."
   },
   "editor": {
     "close": "Fermer les réglages",

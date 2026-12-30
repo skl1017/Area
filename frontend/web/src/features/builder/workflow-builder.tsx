@@ -17,6 +17,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useTranslation } from 'react-i18next'
 import { catalogQuery, indexCatalog } from '@/api/catalog'
 import { connectionsQuery } from '@/api/connections'
+import { builderWebhooksQuery } from '@/api/webhooks'
 import { workflowQuery } from '@/api/workflows'
 import { MotionProvider } from '@/components/motion/motion-provider'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -121,6 +122,8 @@ function WorkflowBuilder({ workflow }: { workflow: Workflow | undefined }) {
   const catalog = useMemo(() => indexCatalog(catalogData), [catalogData])
   const { data: connectionList } = useQuery(connectionsQuery())
   const connections = connectionList?.items
+  const { data: webhookList } = useQuery(builderWebhooksQuery())
+  const webhooks = webhookList?.items
   const label = useCatalogLabels()
   const save = useSaveWorkflow()
 
@@ -219,6 +222,7 @@ function WorkflowBuilder({ workflow }: { workflow: Workflow | undefined }) {
     label,
     locked: save.isPending,
     connections,
+    webhooks,
     issues,
     clientIssues,
     dismissServerIssues: (nodeId: string, field: IssueField, inputKey?: string) =>

@@ -149,14 +149,10 @@ func mapWebhookError(err error) error {
 	return err
 }
 
-type authHeader struct {
-	Authorization string `header:"Authorization" doc:"Bearer access token"`
-}
-
 type listWebhooksInput struct {
-	authHeader
-	Limit  int    `query:"limit" minimum:"1" maximum:"100" default:"20"`
-	Cursor string `query:"cursor" maxLength:"256"`
+	Authorization string `header:"Authorization" doc:"Bearer access token"`
+	Limit         int    `query:"limit" minimum:"1" maximum:"100" default:"20"`
+	Cursor        string `query:"cursor" maxLength:"256"`
 }
 
 type listWebhooksOutput struct {
@@ -164,8 +160,8 @@ type listWebhooksOutput struct {
 }
 
 type createWebhookInput struct {
-	authHeader
-	Body service.CreateInput
+	Authorization string `header:"Authorization" doc:"Bearer access token"`
+	Body          service.CreateInput
 }
 
 type createWebhookOutput struct {
@@ -173,9 +169,9 @@ type createWebhookOutput struct {
 }
 
 type updateWebhookInput struct {
-	authHeader
-	WebhookID uuid.UUID `path:"webhookId" format:"uuid"`
-	Body      service.UpdateInput
+	Authorization string    `header:"Authorization" doc:"Bearer access token"`
+	WebhookID     uuid.UUID `path:"webhookId" format:"uuid"`
+	Body          service.UpdateInput
 }
 
 type updateWebhookOutput struct {
@@ -183,13 +179,13 @@ type updateWebhookOutput struct {
 }
 
 type deleteWebhookInput struct {
-	authHeader
-	WebhookID uuid.UUID `path:"webhookId" format:"uuid"`
+	Authorization string    `header:"Authorization" doc:"Bearer access token"`
+	WebhookID     uuid.UUID `path:"webhookId" format:"uuid"`
 }
 
 type rotateWebhookTokenInput struct {
-	authHeader
-	WebhookID uuid.UUID `path:"webhookId" format:"uuid"`
+	Authorization string    `header:"Authorization" doc:"Bearer access token"`
+	WebhookID     uuid.UUID `path:"webhookId" format:"uuid"`
 }
 
 type rotateWebhookTokenOutput struct {
@@ -197,8 +193,8 @@ type rotateWebhookTokenOutput struct {
 }
 
 type listSamplesInput struct {
-	authHeader
-	WebhookID uuid.UUID `path:"webhookId" format:"uuid"`
+	Authorization string    `header:"Authorization" doc:"Bearer access token"`
+	WebhookID     uuid.UUID `path:"webhookId" format:"uuid"`
 }
 
 type listSamplesOutput struct {

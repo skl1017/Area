@@ -3,7 +3,7 @@
 // the step editor stay views of one draft.
 
 import type { CatalogEntry } from '@area/shared/api/catalog'
-import type { Branch, CatalogNode, Connection, StepStatus } from '@area/shared/api/types'
+import type { Branch, CatalogNode, Connection, StepStatus, Webhook } from '@area/shared/api/types'
 import type { CatalogIndex, Draft, IssueField } from '@area/shared/workflow'
 import { createContext, type ReactNode, useContext } from 'react'
 import type { IssueIndex } from '@/features/builder/issues'
@@ -23,6 +23,7 @@ export type BuilderContextValue = {
   locked: boolean
   // Undefined while they load.
   connections: readonly Connection[] | undefined
+  webhooks: readonly Webhook[] | undefined
   // The issues to show: the client's once a save was tried, the server's always.
   issues: IssueIndex
   // Every issue the client finds, for an input the user already filled in.

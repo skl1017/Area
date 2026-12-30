@@ -3,7 +3,10 @@
 import type { CatalogNode, Config, FieldType } from '../api/types'
 import { type CatalogIndex, type Draft, findNode } from './draft'
 import { ancestorsOf } from './graph'
+import { type SamplePathsOptions, samplePaths } from './sample-paths'
 import { formatReference, isIdentifier, type TemplateScope } from './template'
+
+const WEBHOOK_RECEIVED = 'webhook.received'
 
 export type PublishedKey = {
   key: string
@@ -74,4 +77,62 @@ export function allowedReferences(draft: Draft, context: NodeContext): AllowedRe
       acceptsPath: key.type !== null && OBJECT_TYPES.includes(key.type),
     }))
   })
+}
+
+export type WebhookBodySource = {
+  nodeId: string
+  bodyKey: string
+  webhookId: string
+}
+
+// Steps whose body output can be filled from stored webhook samples.
+export function webhookBodySources(draft: Draft, context: NodeContext): WebhookBodySource[] {
+  return ancestorsOf(draft.edges, context.nodeId).flatMap((id) => {
+    const instance = findNode(draft, id)
+    const entry = instance ? context.catalog.get(instance.type) : undefined
+    if (!instance || !entry || entry.node.type !== WEBHOOK_RECEIVED) return []
+    const bodyKey = entry.node.outputs.find((output) => output.type === 'object')?.key
+    if (!bodyKey) return []
+    const webhookId = instance.config.webhookId
+    if (typeof webhookId !== 'string' || webhookId === '') return []
+    return [{ nodeId: id, bodyKey, webhookId }]
+  })
+}
+
+export type WebhookSamplePayload = { event: string; body: unknown }
+
+export type SampleReference = {
+  nodeId: string
+  event: string
+  path: string
+  template: string
+  preview: string
+}
+
+export function sampleReferences(
+  sources: readonly Pick<WebhookBodySource, 'nodeId' | 'bodyKey'>[],
+  samples: readonly WebhookSamplePayload[],
+  options?: SamplePathsOptions,
+): SampleReference[] {
+  const seen = new Set<string>()
+  const out: SampleReference[] = []
+  for (const sample of samples) {
+    for (const source of sources) {
+      for (const { path, preview } of samplePaths(sample.body, options)) {
+        const fullPath = `${source.bodyKey}.${path}`
+        const template = formatReference(source.nodeId, fullPath)
+        const dedupe = `${sample.event}\0${template}`
+        if (seen.has(dedupe)) continue
+        seen.add(dedupe)
+        out.push({
+          nodeId: source.nodeId,
+          event: sample.event,
+          path: fullPath,
+          template,
+          preview,
+        })
+      }
+    }
+  }
+  return out
 }

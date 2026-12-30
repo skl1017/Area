@@ -43,6 +43,8 @@ type Input struct {
 	// Pattern is a RE2 regular expression a literal string value must match
 	// (save-time and clients). Templates are not checked against it.
 	Pattern string `json:"pattern,omitempty"`
+	// Resource tells clients which picker to render (e.g. "webhook").
+	Resource string `json:"resource,omitempty"`
 }
 
 // Output is a published key: the only thing later nodes can reference.
@@ -177,6 +179,11 @@ func parseField(key string, sf reflect.StructField) (field, error) {
 				return f, fmt.Errorf("invalid pattern: %w", err)
 			}
 			f.Pattern = value
+		case "resource":
+			if value == "" {
+				return f, fmt.Errorf("empty resource")
+			}
+			f.Resource = value
 		default:
 			return f, fmt.Errorf("unknown area option %q", opt)
 		}

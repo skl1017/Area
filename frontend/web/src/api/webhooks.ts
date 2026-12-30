@@ -18,6 +18,13 @@ import { api } from '@/api/client'
 
 export { type UpdateWebhook, type WebhookListParams, webhookKeys }
 
+/** Upper bound of GET /webhooks; enough for the builder picker. */
+export const BUILDER_WEBHOOK_LIST_LIMIT = 100
+
+export function builderWebhooksQuery() {
+  return webhookListQuery({ limit: BUILDER_WEBHOOK_LIST_LIMIT })
+}
+
 // Keeps the current page on screen while the next one loads (no skeleton on
 // a page change, see .claude/rules/loading-states.md).
 export function webhookListQuery(params: WebhookListParams) {

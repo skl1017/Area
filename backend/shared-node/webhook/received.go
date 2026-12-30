@@ -20,7 +20,7 @@ const (
 
 // ReceivedConfig is the trigger instance configuration.
 type ReceivedConfig struct {
-	WebhookID string `json:"webhookId" area:"required,pattern=^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$,label=webhook.received.webhookId"`
+	WebhookID string `json:"webhookId" area:"required,resource=webhook,pattern=^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$,label=webhook.received.webhookId"`
 }
 
 // ReceivedEvent is published when a signed request hits the configured webhook URL.
